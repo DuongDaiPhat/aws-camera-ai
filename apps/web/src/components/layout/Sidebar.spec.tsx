@@ -13,13 +13,18 @@ const user: CurrentUser = {
   createdAt: '2026-11-17T00:00:00Z',
 };
 describe('Merged sidebar navigation', () => {
-  const render = (role: CurrentUser['role'], unresolvedEventCount?: number) =>
+  const render = (
+    role: CurrentUser['role'],
+    unresolvedEventCount?: number,
+    onlineCameraCount?: number,
+  ) =>
     renderToStaticMarkup(
       <Sidebar
         expanded
         user={{ ...user, role }}
         activeNav="dashboard"
         unresolvedEventCount={unresolvedEventCount}
+        onlineCameraCount={onlineCameraCount}
         onToggle={() => {}}
         onSelectNav={() => {}}
         onLogout={() => {}}
@@ -60,6 +65,7 @@ describe('Merged sidebar navigation', () => {
   it('hides a zero notification badge and keeps positive counts visible', () => {
     expect(render('CAREGIVER', 0)).not.toContain('aria-label="Thông báo (0)"');
     expect(render('CAREGIVER', 3)).toContain('aria-label="Thông báo (3)"');
+    expect(render('CAREGIVER', 3, 5)).toContain('aria-label="Camera (5)"');
   });
   it('shows only Viewer pages and hides Caregiver/Admin pages for VIEWER', () => {
     const html = render('VIEWER');

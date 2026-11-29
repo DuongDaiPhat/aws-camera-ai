@@ -123,3 +123,33 @@ it('promotes P0 only while within three hours and reorders on expiry without mar
   await render({ events: notifications, now: expiresAt, readIds: new Set([p0.id]) });
   expect(document.querySelectorAll('li button')[1]?.hasAttribute('data-unread')).toBe(false);
 });
+
+it('shows unread badge count for active P3 person notifications and updates when read', async () => {
+  const now = Date.parse('2026-11-16T10:10:00Z');
+  const p3Events = Array.from({ length: 3 }, (_, i) =>
+    toUIEventItem({
+      id: `person-${i}`,
+      detectedAt: `2026-11-16T10:0${i}:00Z`,
+      eventType: 'PERSON_DETECTED',
+      priority: 'P3',
+      status: 'DETECTED',
+      camera: { id: 'c1', name: 'Camera thu nghiem' },
+    }),
+  );
+
+  await render({ events: p3Events, now, readIds: new Set() });
+  expect(button('Thông báo mới nhất').textContent).toContain('3');
+
+  await click('Thông báo mới nhất');
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('3 chưa đọc');
+
+  await render({ events: p3Events, now, readIds: new Set(['person-0']) });
+  expect(button('Thông báo mới nhất').textContent).toContain('2');
+
+  await render({
+    events: p3Events,
+    now,
+    readIds: new Set(['person-0', 'person-1', 'person-2']),
+  });
+  expect(button('Thông báo mới nhất').textContent).toBe('');
+});

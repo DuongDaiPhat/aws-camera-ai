@@ -463,9 +463,9 @@
   color: #ffffff !important;
 }
 
-.badge[data-critical='true'] {
-  background: #a52e4a;
-  color: #fff;
+.wrapper .trigger .badge[data-critical='true'] {
+  background: #a52e4a !important;
+  color: #ffffff !important;
 }
 
 .itemMeta {

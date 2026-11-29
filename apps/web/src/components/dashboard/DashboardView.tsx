@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CameraSignalsProvider } from '@/components/cameras/live/CameraSignals';
 import { PlaybackView } from '@/components/playback/PlaybackView';
-import { NotificationBell, isPendingNotification } from './NotificationBell';
+import { NotificationBell, isPendingNotification, isUnreadNotification } from './NotificationBell';
 import { DashboardOverview } from './DashboardOverview';
 import { triggerSosHelp } from '@/lib/events-client';
 import { FamilyView } from '@/components/household/FamilyView';
@@ -18,6 +18,7 @@ import { fireReviewKey } from '@/lib/fire-alerts';
 import { KnownFacesView } from '@/components/known-faces/KnownFacesView';
 import type { UIEventItem } from '@/types';
 import { useAuth, useEvents, useEventStats } from '@/hooks';
+import { useLiveCameraCount } from '@/hooks/useCameras';
 import { Sidebar, TopHeader } from '@/components/layout';
 import { MetricCards } from '@/components/dashboard/MetricCards';
 import { EventCard, EventDetailModal, EventFilter } from '@/components/events';
@@ -278,10 +279,15 @@ export function DashboardView() {
     eventState.isLoading || eventState.error
       ? null
       : events.filter((event) => isPendingNotification(event, notificationNow)).length;
+  const unreadNotificationCount =
+    eventState.isLoading || eventState.error
+      ? null
+      : events.filter((event) => isUnreadNotification(event, read, notificationNow)).length;
 
   // Telegram confirmations update an existing event without changing the list length.
   const statsRefreshToken = events.map((event) => `${event.id}:${event.status}`).join('|');
   const metrics = useEventStats(statsRefreshToken);
+  const currentCameraCount = useLiveCameraCount(metrics.stats?.cameraTotalCount, user?.id);
 
   const [activeNav, setActiveNav] = useState('dashboard');
   const [eventActionVersion, setEventActionVersion] = useState(0);
@@ -418,8 +424,8 @@ export function DashboardView() {
             if (window.matchMedia('(max-width: 700px)').matches) setSidebarExpanded(false);
           }}
           onLogout={handleLogout}
-          unresolvedEventCount={notificationCount ?? undefined}
-          onlineCameraCount={metrics.stats?.cameraOnlineCount}
+          unresolvedEventCount={unreadNotificationCount ?? undefined}
+          onlineCameraCount={currentCameraCount}
         />
 
         {sidebarExpanded && (

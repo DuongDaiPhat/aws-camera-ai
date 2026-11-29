@@ -26,6 +26,16 @@ export function isPendingNotification(item: UIEventItem, now = Date.now()) {
   return item.priority !== 'P3' && notificationState(item, now) === 'pending';
 }
 
+export function isUnreadNotification(
+  item: UIEventItem,
+  readIds?: ReadonlySet<string>,
+  now = Date.now(),
+): boolean {
+  if (notificationState(item, now) !== 'pending') return false;
+  if (item.priority !== 'P3') return true;
+  return !readIds?.has(item.id);
+}
+
 const EVENT_ICON_MAP: Record<
   UIEventItem['eventType'],
   'face' | 'flame' | 'fall' | 'zone' | 'users' | 'heart'
@@ -74,6 +84,15 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       return count;
     }, 0);
   }, [events, now]);
+
+  const unreadCount = useMemo(() => {
+    return events.reduce((count, item) => {
+      if (isUnreadNotification(item, readIds, now)) {
+        return count + 1;
+      }
+      return count;
+    }, 0);
+  }, [events, readIds, now]);
 
   const hasCritical = events.some((item) => alertEmphasis(item, now) === 'urgent');
   const recentEvents = useMemo(() => {
@@ -208,13 +227,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
         aria-controls={isOpen ? popoverId : undefined}
       >
         <Icon name="bell" className={styles.bellIcon} />
-        {pendingCount > 0 && (
+        {unreadCount > 0 && (
           <span
             className={styles.badge}
             data-critical={hasCritical || undefined}
             aria-hidden="true"
           >
-            {pendingCount > 99 ? '99+' : pendingCount}
+            {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>
@@ -247,10 +266,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
             <div className={styles.header}>
               <div className={styles.titleContainer}>
                 <span className={styles.title}>Thông báo mới nhất</span>
-                {pendingCount > 0 && (
+                {pendingCount > 0 ? (
                   <span className={styles.headerCountBadge}>
                     {pendingCount > 99 ? '99+' : pendingCount} cần xử lý
                   </span>
+                ) : (
+                  unreadCount > 0 && (
+                    <span className={styles.headerCountBadge}>
+                      {unreadCount > 99 ? '99+' : unreadCount} chưa đọc
+                    </span>
+                  )
                 )}
               </div>
               <button
