@@ -67,7 +67,8 @@ export class CamerasService implements CameraConfigPortV1 {
     string,
     { url: string | null; key: string | null; expiresAt: number }
   >();
-  private readonly debugRefreshInFlight = new Set<string>();
+  private readonly debugRefreshInFlight = new Map<string, number>();
+  private readonly debugCacheGeneration = new Map<string, number>();
 
   constructor(
     private readonly camerasRepository: CamerasRepository,
@@ -260,6 +261,7 @@ export class CamerasService implements CameraConfigPortV1 {
       const isStateChanged = existing.is_enabled !== isEnabled;
       if (isStateChanged) {
         await this.camerasRepository.updateState(id, isEnabled);
+        this.invalidateDebugCache(id);
         await this.camerasRepository.bumpFrigateConfigVersion(id);
       }
 
@@ -354,6 +356,7 @@ export class CamerasService implements CameraConfigPortV1 {
       detection_enabled: dto.detectionEnabled,
       retention_days: dto.retentionDays,
     });
+    this.invalidateDebugCache(id);
 
     await this.syncUpdatedCamera(id, dto);
     this.invalidateDebugCache(id);
@@ -773,6 +776,7 @@ export class CamerasService implements CameraConfigPortV1 {
     await this.frigateSyncService.syncCamera(cameraId).catch((error) => {
       this.logger.warn(`Đồng bộ Frigate khi khởi động nguồn camera ${cameraId} thất bại:`, error);
     });
+    this.invalidateDebugCache(cameraId);
 
     const refreshed = await this.camerasRepository.findSourceByCameraId(cameraId);
     return this.mapToSourceDetail(refreshed ?? source, role);
@@ -788,6 +792,7 @@ export class CamerasService implements CameraConfigPortV1 {
     }
 
     await this.cameraSourcesService.stopCameraSource(cameraId);
+    this.invalidateDebugCache(cameraId);
 
     const refreshed = await this.camerasRepository.findSourceByCameraId(cameraId);
     if (!refreshed) {
@@ -799,50 +804,67 @@ export class CamerasService implements CameraConfigPortV1 {
     return this.mapToSourceDetail(refreshed, role);
   }
 
+  private getDebugCacheGeneration(cameraId: string): number {
+    return this.debugCacheGeneration.get(cameraId) ?? 0;
+  }
+
   private invalidateDebugCache(cameraId: string): void {
+    this.debugCacheGeneration.set(cameraId, this.getDebugCacheGeneration(cameraId) + 1);
     this.debugCameraCache.delete(cameraId);
     this.debugSnapshotCache.delete(cameraId);
   }
 
   private async refreshDebugCamera(cameraId: string): Promise<CameraAggregateRecord | null> {
+    const generation = this.getDebugCacheGeneration(cameraId);
     const rawRecord = await this.camerasRepository.findById(cameraId);
     if (!rawRecord) {
-      this.invalidateDebugCache(cameraId);
+      if (this.getDebugCacheGeneration(cameraId) === generation) {
+        this.invalidateDebugCache(cameraId);
+      }
       return null;
     }
     const reconciled = await this.reconcileRuntimeStatus(rawRecord);
-    this.debugCameraCache.set(cameraId, { camera: reconciled, expiresAt: Date.now() + 15_000 });
+    if (this.getDebugCacheGeneration(cameraId) === generation) {
+      this.debugCameraCache.set(cameraId, { camera: reconciled, expiresAt: Date.now() + 15_000 });
+    }
     return reconciled;
   }
 
   private async refreshDebugSnapshot(cameraId: string): Promise<string | null> {
+    const generation = this.getDebugCacheGeneration(cameraId);
     const cachedSnapshot = this.debugSnapshotCache.get(cameraId);
     const latestSnapshotKey = await this.camerasRepository.findLatestSnapshotKey(cameraId);
     if (!latestSnapshotKey) {
-      this.debugSnapshotCache.set(cameraId, {
-        url: null,
-        key: null,
-        expiresAt: Date.now() + 15_000,
-      });
+      if (this.getDebugCacheGeneration(cameraId) === generation) {
+        this.debugSnapshotCache.set(cameraId, {
+          url: null,
+          key: null,
+          expiresAt: Date.now() + 15_000,
+        });
+      }
       return null;
     }
     if (cachedSnapshot?.key === latestSnapshotKey && cachedSnapshot.url) {
-      this.debugSnapshotCache.set(cameraId, {
-        url: cachedSnapshot.url,
-        key: latestSnapshotKey,
-        expiresAt: Date.now() + 15_000,
-      });
+      if (this.getDebugCacheGeneration(cameraId) === generation) {
+        this.debugSnapshotCache.set(cameraId, {
+          url: cachedSnapshot.url,
+          key: latestSnapshotKey,
+          expiresAt: Date.now() + 15_000,
+        });
+      }
       return cachedSnapshot.url;
     }
     const snapshotResult = await this.storageService
       .getPresignedUrl(latestSnapshotKey)
       .catch(() => null);
     const url = snapshotResult?.url ?? null;
-    this.debugSnapshotCache.set(cameraId, {
-      url,
-      key: latestSnapshotKey,
-      expiresAt: Date.now() + 15_000,
-    });
+    if (this.getDebugCacheGeneration(cameraId) === generation) {
+      this.debugSnapshotCache.set(cameraId, {
+        url,
+        key: latestSnapshotKey,
+        expiresAt: Date.now() + 15_000,
+      });
+    }
     return url;
   }
 
@@ -851,15 +873,18 @@ export class CamerasService implements CameraConfigPortV1 {
     refreshCamera: boolean,
     refreshSnapshot: boolean,
   ): void {
-    if (this.debugRefreshInFlight.has(cameraId)) return;
-    this.debugRefreshInFlight.add(cameraId);
+    const generation = this.getDebugCacheGeneration(cameraId);
+    if (this.debugRefreshInFlight.get(cameraId) === generation) return;
+    this.debugRefreshInFlight.set(cameraId, generation);
     void Promise.all([
       refreshCamera ? this.refreshDebugCamera(cameraId) : Promise.resolve(),
       refreshSnapshot ? this.refreshDebugSnapshot(cameraId) : Promise.resolve(),
     ])
       .catch(() => undefined)
       .finally(() => {
-        this.debugRefreshInFlight.delete(cameraId);
+        if (this.debugRefreshInFlight.get(cameraId) === generation) {
+          this.debugRefreshInFlight.delete(cameraId);
+        }
       });
   }
 
