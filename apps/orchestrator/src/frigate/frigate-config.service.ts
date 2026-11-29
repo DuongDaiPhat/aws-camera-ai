@@ -255,9 +255,15 @@ export class FrigateConfigService {
       '-probesize',
       '32768',
       '-fflags',
-      'nobuffer',
+      'nobuffer+discardcorrupt',
       '-flags',
       'low_delay',
+      '-max_delay',
+      '0',
+      '-reorder_queue_size',
+      '0',
+      '-thread_type',
+      'slice',
     ];
   }
 
