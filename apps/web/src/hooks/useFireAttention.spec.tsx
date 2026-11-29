@@ -163,6 +163,68 @@ describe('persistent mandatory fire attention', () => {
     expect(current()).toBe('none');
   });
 
+  it('keeps newer polled ESCALATED state when stale live list still holds NOTIFIED, unblocking viewers', async () => {
+    const staleNotified = {
+      ...event('fire-missed-sse'),
+      status: 'NOTIFIED' as const,
+      confidence: 0.81,
+    };
+    const polledEscalated = {
+      ...staleNotified,
+      status: 'ESCALATED' as const,
+      confidence: 0.92,
+      thumbnailUrl: 'https://cdn.example/escalated.jpg',
+    };
+
+    // Viewer initially sees mandatory NOTIFIED alert while both sources agree.
+    await show([staleNotified], 'viewer-missed-sse', false);
+    expect(current()).toBe('fire-missed-sse');
+    expect(isMandatory()).toBe('true');
+
+    // Backend escalates, SSE update is missed (events prop stays NOTIFIED),
+    // but polling returns ESCALATED.
+    vi.mocked(fetchPendingCriticalEvents).mockResolvedValue([polledEscalated]);
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+
+    expect(current()).toBe('fire-missed-sse');
+    expect(isMandatory()).toBe('false');
+
+    // Viewer can now acknowledge and dismiss the escalated alert.
+    await act(async () => container.querySelector('button')?.click());
+    expect(current()).toBe('none');
+  });
+
+  it('does not let stale polled NOTIFIED override a newer live RESOLVED or ESCALATED event', async () => {
+    const notified = event('fire-live-ahead');
+    await show([notified], 'viewer-ahead', false);
+    expect(current()).toBe('fire-live-ahead');
+    expect(isMandatory()).toBe('true');
+
+    // Polling still returns stale NOTIFIED, while live SSE advances to ESCALATED then RESOLVED.
+    vi.mocked(fetchPendingCriticalEvents).mockResolvedValue([notified]);
+    await act(async () =>
+      root.render(
+        <Harness
+          events={[{ ...notified, status: 'ESCALATED' }]}
+          userId="viewer-ahead"
+          canCloseEmergency={false}
+        />,
+      ),
+    );
+    expect(isMandatory()).toBe('false');
+
+    await act(async () =>
+      root.render(
+        <Harness
+          events={[{ ...notified, status: 'RESOLVED' }]}
+          userId="viewer-ahead"
+          canCloseEmergency={false}
+        />,
+      ),
+    );
+    expect(current()).toBe('none');
+  });
+
   it('does not show historical incidents and scopes non-fire receipts per account', async () => {
     await show([{ ...event('old', NOW - 10800001), status: 'ESCALATED' }]);
     expect(current()).toBe('none');

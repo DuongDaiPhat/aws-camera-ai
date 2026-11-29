@@ -52,6 +52,42 @@ function usePendingFireEvents(userId: string | undefined, token: string) {
 
 const CLOCK_SKEW_WAKE_WINDOW_MS = 10000;
 
+const EVENT_STATUS_RANK: Record<UIEventItem['status'], number> = {
+  DETECTED: 0,
+  AI_FAILED: 1,
+  LOGGED_ONLY: 2,
+  NOTIFIED: 3,
+  ESCALATED: 4,
+  RESOLVED: 5,
+  CLOSED: 5,
+};
+
+function eventProgressRank(event: UIEventItem): number {
+  if (event.isFalseAlarm) return 6;
+  return EVENT_STATUS_RANK[event.status] ?? 0;
+}
+
+function mergeEventSnapshot(polled: UIEventItem, live: UIEventItem): UIEventItem {
+  const polledRank = eventProgressRank(polled);
+  const liveRank = eventProgressRank(live);
+  if (liveRank < polledRank) {
+    return {
+      ...live,
+      ...polled,
+      thumbnailUrl: polled.thumbnailUrl ?? live.thumbnailUrl,
+      confidence: polled.confidence ?? live.confidence,
+      escalationDeadlineAt: polled.escalationDeadlineAt ?? live.escalationDeadlineAt,
+    };
+  }
+  return {
+    ...polled,
+    ...live,
+    thumbnailUrl: live.thumbnailUrl ?? polled.thumbnailUrl,
+    confidence: live.confidence ?? polled.confidence,
+    escalationDeadlineAt: live.escalationDeadlineAt ?? polled.escalationDeadlineAt,
+  };
+}
+
 function mergeCriticalSources(
   liveEvents: UIEventItem[],
   pendingEvents: UIEventItem[] | null | undefined,
@@ -62,19 +98,7 @@ function mergeCriticalSources(
   for (const item of pendingEvents) merged.set(item.id, item);
   for (const item of liveEvents) {
     const existing = merged.get(item.id);
-    if (!existing) {
-      merged.set(item.id, item);
-      continue;
-    }
-    if (
-      ['RESOLVED', 'CLOSED', 'ESCALATED'].includes(item.status) ||
-      item.isFalseAlarm ||
-      item.status !== existing.status ||
-      item.thumbnailUrl !== existing.thumbnailUrl ||
-      item.confidence !== existing.confidence
-    ) {
-      merged.set(item.id, { ...existing, ...item });
-    }
+    merged.set(item.id, existing ? mergeEventSnapshot(existing, item) : item);
   }
   return Array.from(merged.values());
 }
