@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
 
-const POLL_MS = 100;
+const POLL_MS = 35;
 const ERROR_RETRY_MS = 2000;
 interface Snapshot {
   data: CameraDebugStream | null;
