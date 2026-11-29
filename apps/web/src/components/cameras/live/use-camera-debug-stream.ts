@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
 
-const POLL_MS = 35;
+export const DEBUG_STREAM_POLL_MS = 35;
 const ERROR_RETRY_MS = 2000;
 interface Snapshot {
   data: CameraDebugStream | null;
@@ -51,7 +51,7 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
     if (!current.stopped) {
       current.timer = setTimeout(
         () => void poll(),
-        current.snapshot.error ? ERROR_RETRY_MS : POLL_MS,
+        current.snapshot.error ? ERROR_RETRY_MS : DEBUG_STREAM_POLL_MS,
       );
     }
   }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Camera, PlaybackMetadata, RecordingSegment } from '@/types';
 import { fetchCameraDebugStream } from '@/lib/cameras-client';
 import { CameraPreview } from '../CameraPreview';
+import { DEBUG_STREAM_POLL_MS } from '../live/use-camera-debug-stream';
 import { LiveCameraViewport } from '../LiveCameraViewport';
 import { DashboardOverview } from '@/components/dashboard/DashboardOverview';
 import { PlaybackAnnotations } from '@/components/playback/PlaybackAnnotations';
@@ -134,7 +135,7 @@ it('renders the same cyan person layer in source, dashboard, area live video and
   const area = host.querySelector('[aria-labelledby="area-cameras-title"]')!;
   expect(area.querySelector<HTMLVideoElement>('video[data-stream-url]')).not.toBeNull();
   expect(area.querySelector('img')).toBeNull();
-  expect(fetchCameraDebugStream).toHaveBeenCalledTimes(2);
+  expect(fetchCameraDebugStream).toHaveBeenCalledTimes(1 + Math.floor(120 / DEBUG_STREAM_POLL_MS));
   const playback = host.querySelector('[aria-label="Nhận diện trong bản ghi"]')!;
   expect(playback.textContent).toContain('person 92%');
   // Pausing a recording keeps its annotation even while live samples advance.
