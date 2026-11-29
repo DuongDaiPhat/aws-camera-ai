@@ -759,9 +759,12 @@ export class EventsRepository {
   private async countCameraAvailability(actor?: string): Promise<CameraAvailabilityRecord> {
     const query = `
       SELECT COUNT(*)::int AS total_count,
-             COUNT(*) FILTER (WHERE c.is_enabled AND d.status = 'ONLINE')::int AS online_count
+             COUNT(*) FILTER (
+               WHERE c.is_enabled AND COALESCE(s.status::text, d.status::text) = 'ONLINE'
+             )::int AS online_count
       FROM cameras c
       JOIN devices d ON d.id = c.device_id
+      LEFT JOIN camera_sources s ON s.camera_id = c.id
       ${actor ? 'WHERE can_access_camera($1, c.id)' : ''};
     `;
     const res = await this.pool.query<CameraAvailabilityRecord>(query, actor ? [actor] : []);
