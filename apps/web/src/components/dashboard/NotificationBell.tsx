@@ -31,9 +31,12 @@ export function isUnreadNotification(
   readIds?: ReadonlySet<string>,
   now = Date.now(),
 ): boolean {
-  if (notificationState(item, now) !== 'pending') return false;
-  if (item.priority !== 'P3') return true;
-  return !readIds?.has(item.id);
+  const state = notificationState(item, now);
+  if (state === 'done' || item.isFalseAlarm) return false;
+  if (state === 'logged' || item.priority === 'P3') {
+    return !readIds?.has(item.id);
+  }
+  return true;
 }
 
 const EVENT_ICON_MAP: Record<
