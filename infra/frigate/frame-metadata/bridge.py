@@ -18,13 +18,19 @@ else:
 
 LOGGER = logging.getLogger(__name__)
 
-MAX_OBJECT_AGE_SECONDS = float(os.getenv("FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS", "0.25"))
+MAX_OBJECT_AGE_SECONDS = float(
+    os.getenv("FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS", "0.25")
+)
 MAX_BRIDGE_FRAME_AGE_SECONDS = 2.0
-FRIGATE_POSE_FRAMES_ENABLED = os.getenv("FRIGATE_POSE_FRAMES_ENABLED", "false").lower() in (
+FRIGATE_POSE_FRAMES_ENABLED = os.getenv(
+    "FRIGATE_POSE_FRAMES_ENABLED", "false"
+).lower() in (
     "true",
     "1",
 ) or os.getenv("FRIGATE_FACE_FRAMES_ENABLED", "true").lower() in ("true", "1")
-MQTT_TOPIC_POSE_FRAMES = os.getenv("MQTT_TOPIC_POSE_FRAMES", "frigate/camerai/pose/frames")
+MQTT_TOPIC_POSE_FRAMES = os.getenv(
+    "MQTT_TOPIC_POSE_FRAMES", "frigate/camerai/pose/frames"
+)
 MAX_POSE_FPS = float(os.getenv("FRIGATE_POSE_MAX_FPS", "5.0"))
 POSE_SAMPLING_JITTER_RATIO = 0.1
 MAX_ENVELOPE_BYTES = 1024 * 1024  # 1 MiB
@@ -44,7 +50,9 @@ def reset_track_stabilizer() -> None:
     _DEFAULT_TRACK_STABILIZER.reset()
 
 
-def normalize_box(box: list[float], frame_w: int = 1280, frame_h: int = 720) -> dict[str, float]:
+def normalize_box(
+    box: list[float], frame_w: int = 1280, frame_h: int = 720
+) -> dict[str, float]:
     """Chuyen doi Frigate box [ymin, xmin, ymax, xmax] sang NormalizedBox."""
     if not box or len(box) < 4:
         return {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}
@@ -160,29 +168,17 @@ def frame_payload(payload, max_age=MAX_OBJECT_AGE_SECONDS, stabilizer=None):
                     "score": obj["score"],
                     "box": obj["box"],
                     "observedAt": obs_time,
-                    "isMoving": obj.get("motionless_count") == 0 and obj.get("stationary") is False,
+                    "isMoving": obj.get("motionless_count") == 0
+                    and obj.get("stationary") is False,
                     "sourceSessionId": f"{camera}:{float(obj['start_time']):.6f}"
                     if isinstance(obj.get("start_time"), (int, float))
                     else None,
                 }
             )
-            print(
-                f"[PERSON_DEBUG][BRIDGE] camera={camera} objectId={obj['id']} "
-                f"frameTime={frame_time:.3f} observedAt={obs_time:.3f} "
-                f"ageMs={(frame_time - obs_time) * 1000:.1f} box={obj['box']} action=PUBLISH",
-                flush=True,
-            )
-        elif obj.get("label") == "person":
-            obj_time = obj.get("frame_time")
-            age_ms = (frame_time - obj_time) * 1000 if isinstance(obj_time, (int, float)) else -1
-            print(
-                f"[PERSON_DEBUG][BRIDGE] camera={camera} objectId={obj.get('id')} "
-                f"frameTime={frame_time:.3f} observedAt={obj_time} "
-                f"ageMs={age_ms:.1f} box={obj.get('box')} action=DROP",
-                flush=True,
-            )
     if is_track_stabilizer_enabled():
-        active_stabilizer = _DEFAULT_TRACK_STABILIZER if stabilizer is None else stabilizer
+        active_stabilizer = (
+            _DEFAULT_TRACK_STABILIZER if stabilizer is None else stabilizer
+        )
         canonical_ids = active_stabilizer.update(camera, frame_time, people)
         for person, canonical_id in zip(people, canonical_ids, strict=True):
             person["canonicalTrackId"] = canonical_id
@@ -212,7 +208,9 @@ class PoseFramePublisher:
         self.session_id = str(uuid.uuid4())
         self.queue = queue.Queue(maxsize=2)
         self.stopped = threading.Event()
-        self.thread = threading.Thread(target=self._run, daemon=True, name="pose-encoder")
+        self.thread = threading.Thread(
+            target=self._run, daemon=True, name="pose-encoder"
+        )
 
     def start(self):
         self.thread.start()
@@ -277,7 +275,9 @@ class PoseFramePublisher:
                 LOGGER.exception("Pose encode/publish failed")
 
 
-def offer_pose_capture(publisher, frame_manager, config, metadata, frame_name, next_pose_time):
+def offer_pose_capture(
+    publisher, frame_manager, config, metadata, frame_name, next_pose_time
+):
     """Copy only sampled named frames; metadata publication never waits for encoding."""
     if not metadata.get("objects"):
         return
@@ -313,19 +313,21 @@ def main():
     with open("/config/config.yml", encoding="utf-8") as config_file:
         full_config = yaml.safe_load(os.path.expandvars(config_file.read()))
         config = full_config["mqtt"]
-    client = mqtt.Client(client_id="camerai-frame-metadata")
-    if config.get("user"):
-        client.username_pw_set(config["user"], config.get("password"))
-    client.max_queued_messages_set(2)
-    client.connect(config["host"], config.get("port", 1883))
-    client.loop_start()
+    metadata_client = mqtt.Client(client_id="camerai-frame-metadata")
+    media_client = mqtt.Client(client_id="camerai-frame-media")
+    for mqtt_client, max_queue in ((metadata_client, 16), (media_client, 4)):
+        if config.get("user"):
+            mqtt_client.username_pw_set(config["user"], config.get("password"))
+        mqtt_client.max_queued_messages_set(max_queue)
+        mqtt_client.connect(config["host"], config.get("port", 1883))
+        mqtt_client.loop_start()
     frame_manager = None
     pose_publisher = None
     if FRIGATE_POSE_FRAMES_ENABLED:
         from frigate.util.image import SharedMemoryFrameManager
 
         frame_manager = SharedMemoryFrameManager()
-        pose_publisher = PoseFramePublisher(client)
+        pose_publisher = PoseFramePublisher(media_client)
         pose_publisher.start()
     fire_settings = FirePublisherSettings.from_env()
     if fire_settings.enabled:
@@ -335,7 +337,7 @@ def main():
     else:
         fire_manager = None
     fire_publisher = FireFramePublisher(
-        fire_settings, full_config.get("cameras", {}), fire_manager, client
+        fire_settings, full_config.get("cameras", {}), fire_manager, media_client
     )
     context = zmq.Context()
     socket = context.socket(zmq.SUB)
@@ -363,7 +365,7 @@ def main():
                 frame_time = result["frameTime"]
                 if time.time() - frame_time > MAX_BRIDGE_FRAME_AGE_SECONDS:
                     continue
-                client.publish(
+                metadata_client.publish(
                     os.getenv("MQTT_TOPIC_CAMERA_FRAMES", "frigate/camerai/frames"),
                     json.dumps(result, separators=(",", ":")),
                     qos=0,
@@ -388,8 +390,9 @@ def main():
         fire_publisher.close()
         socket.close(linger=0)
         context.term()
-        client.loop_stop()
-        client.disconnect()
+        for mqtt_client in (metadata_client, media_client):
+            mqtt_client.loop_stop()
+            mqtt_client.disconnect()
 
 
 if __name__ == "__main__":
