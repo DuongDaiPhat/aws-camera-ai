@@ -151,4 +151,76 @@ describe('US-18 fire evidence and ingestion', () => {
     expect(repository.confirm).not.toHaveBeenCalled();
     await module.close();
   });
+
+  it('accepts fresh frames whose CPU inference finishes within maxAge + timeout and rejects hung responses', async () => {
+    jest.useFakeTimers();
+    const baseTime = Date.parse('2026-11-30T03:00:00.000Z');
+    jest.setSystemTime(baseTime);
+    const repository = {
+      findEnabledCamera: jest.fn().mockResolvedValue('camera-id'),
+      confirm: jest.fn().mockResolvedValue({
+        id: 'incident-budget',
+        eventId: 'event-budget',
+        cameraId: 'camera-id',
+        created: true,
+      }),
+      clearActive: jest.fn(),
+    };
+    const ai = { detect: jest.fn() };
+    const module = await Test.createTestingModule({
+      providers: [
+        FireProcessorService,
+        FireTelemetry,
+        {
+          provide: FireConfig,
+          useValue: fireConfig({
+            FIRE_FRAME_MAX_AGE_SECONDS: '1',
+            FIRE_REQUEST_TIMEOUT_MS: '2000',
+          }),
+        },
+        { provide: FireAiClient, useValue: ai },
+        { provide: FireIncidentsRepository, useValue: repository },
+        {
+          provide: MediaService,
+          useValue: { storeCameraSnapshot: jest.fn().mockResolvedValue(null) },
+        },
+        { provide: EventsService, useValue: { publishCommittedUpdate: jest.fn() } },
+      ],
+    }).compile();
+
+    try {
+      const service = module.get(FireProcessorService);
+      const telemetry = module.get(FireTelemetry);
+      // Each frame arrives 600ms after capture (fresh <= 1000ms), then inference takes 600ms
+      // (total age 1200ms > 1000ms admission age, but well within 1000 + 2000 = 3000ms budget).
+      const frames = [
+        fireFrame(baseTime - 600),
+        fireFrame(baseTime - 100),
+        fireFrame(baseTime + 400),
+      ];
+      for (const [index, frame] of frames.entries()) {
+        jest.setSystemTime(Date.parse(frame.header.frameTimestamp) + 600);
+        ai.detect.mockImplementationOnce(async () => {
+          jest.advanceTimersByTime(600);
+          return fireResponse(frame, frames.slice(0, index + 1));
+        });
+        await service.process(frame);
+      }
+      expect(repository.confirm).toHaveBeenCalledTimes(1);
+      expect(telemetry.counters.staleFrames).toBe(0);
+
+      // A hung response exceeding maxAge (1s) + timeout (2s) must still be rejected as stale.
+      const hungFrame = fireFrame(baseTime + 900);
+      jest.setSystemTime(baseTime + 1400);
+      ai.detect.mockImplementationOnce(async () => {
+        jest.advanceTimersByTime(2600);
+        return fireResponse(hungFrame, [hungFrame]);
+      });
+      await service.process(hungFrame);
+      expect(telemetry.counters.staleFrames).toBe(1);
+    } finally {
+      await module.close();
+      jest.useRealTimers();
+    }
+  });
 });

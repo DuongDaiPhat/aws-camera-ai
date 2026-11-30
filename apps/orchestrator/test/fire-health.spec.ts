@@ -167,3 +167,43 @@ it('counts queue and camera-capacity drops while processing remains bounded', as
     await module.close();
   }
 });
+
+it('processes the newest queued frame after busy inference instead of older superseded frames', async () => {
+  let releaseFirst = (): void => {};
+  const firstBlocked = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const processedIds: string[] = [];
+  const processor = {
+    process: jest.fn().mockImplementation(async (frame: ReturnType<typeof fireFrame>) => {
+      processedIds.push(frame.header.frameId);
+      if (processedIds.length === 1) {
+        await firstBlocked;
+      }
+    }),
+  };
+  const module = await Test.createTestingModule({
+    providers: [
+      FireFramesConsumer,
+      FireTelemetry,
+      { provide: ConfigService, useValue: new ConfigService() },
+      { provide: FireConfig, useValue: fireConfig() },
+      { provide: FireProcessorService, useValue: processor },
+    ],
+  }).compile();
+  const consumer = module.get(FireFramesConsumer);
+  try {
+    const base = Date.now();
+    consumer.accept(fireFrame(base, 'frame-0'));
+    consumer.accept(fireFrame(base + 200, 'frame-1'));
+    consumer.accept(fireFrame(base + 400, 'frame-2'));
+    releaseFirst();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(processedIds).toEqual(['frame-0', 'frame-2']);
+    expect(module.get(FireTelemetry).counters.queueDroppedFrames).toBe(1);
+  } finally {
+    consumer.onModuleDestroy();
+    releaseFirst();
+    await module.close();
+  }
+});
