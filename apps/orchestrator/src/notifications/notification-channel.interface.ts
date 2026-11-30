@@ -1,7 +1,14 @@
 export const TELEGRAM_CHANNEL = Symbol('TELEGRAM_CHANNEL');
 
+export type TelegramInlineButton =
+  { text: string; callback_data: string } | { text: string; url: string };
+
 export interface TelegramButtons {
-  inline_keyboard: { text: string; callback_data: string }[][];
+  inline_keyboard: TelegramInlineButton[][];
+}
+
+export interface TelegramChatInviteLink {
+  inviteLink: string;
 }
 
 export interface TelegramSentMessage {
@@ -21,4 +28,8 @@ export interface TelegramChannel {
   editMessageCaption(chatId: string, messageId: string, caption: string): Promise<void>;
   editMessageText(chatId: string, messageId: string, text: string): Promise<void>;
   editMessageReplyMarkup(chatId: string, messageId: string): Promise<void>;
+  createChatInviteLink?(
+    chatId: string,
+    options: { memberLimit?: number; expireDateUnix?: number; name?: string },
+  ): Promise<TelegramChatInviteLink>;
 }

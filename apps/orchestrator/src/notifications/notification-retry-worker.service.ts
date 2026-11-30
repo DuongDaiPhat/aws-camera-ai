@@ -109,7 +109,8 @@ export class NotificationRetryWorker implements OnModuleInit, OnModuleDestroy {
       await this.repository.markSkipped(job);
       return;
     }
-    if (!this.hasVerifiedRecipient(job)) {
+    const targetChatId = this.resolveTargetChatId(job);
+    if (!targetChatId) {
       await this.repository.markFailed(job, 'TELEGRAM_LINK_NOT_VERIFIED', null);
       return;
     }
@@ -131,8 +132,8 @@ export class NotificationRetryWorker implements OnModuleInit, OnModuleDestroy {
       const buttons = buildTelegramButtons(job.id);
       const text = buildTelegramAlert({ ...event, snapshotAnnotated: snapshot?.annotated }, !photo);
       const message = photo
-        ? await this.telegram.sendPhoto(job.chatId, photo, text, buttons)
-        : await this.telegram.sendMessage(job.chatId, text, buttons);
+        ? await this.telegram.sendPhoto(targetChatId, photo, text, buttons)
+        : await this.telegram.sendMessage(targetChatId, text, buttons);
       await this.repository.markSent(
         job,
         message.chatId,
@@ -145,10 +146,19 @@ export class NotificationRetryWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private hasVerifiedRecipient(
-    job: TelegramNotificationJob,
-  ): job is TelegramNotificationJob & { chatId: string } {
-    return Boolean(job.recipientActive && job.chatId && job.telegramUserId && job.telegramLinkedAt);
+  private resolveTargetChatId(job: TelegramNotificationJob): string | null {
+    if (!job.recipientActive) return null;
+    if (
+      job.eventType !== 'WELLNESS_TIMEOUT' &&
+      job.groupChatId &&
+      job.groupAlertsEnabled !== false
+    ) {
+      return job.groupChatId;
+    }
+    if (job.chatId && job.telegramUserId && job.telegramLinkedAt) {
+      return job.chatId;
+    }
+    return null;
   }
 
   private canDeliverForStatus(status: string, escalationLevel: number): boolean {

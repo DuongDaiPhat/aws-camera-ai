@@ -9,6 +9,7 @@ export class TelegramWorkConfig {
   readonly maxAttempts: number;
   readonly batchSize: number;
   readonly callbackTtlSeconds: number;
+  readonly groupInviteTtlSeconds: number;
 
   constructor(config: ConfigService) {
     this.enabled = config.get<string>('TELEGRAM_ENABLED') === 'true';
@@ -17,6 +18,7 @@ export class TelegramWorkConfig {
     this.maxAttempts = positiveInteger(config, 'TELEGRAM_WORK_MAX_ATTEMPTS', 8);
     this.batchSize = positiveInteger(config, 'TELEGRAM_WORK_BATCH_SIZE', 20);
     this.callbackTtlSeconds = positiveInteger(config, 'TELEGRAM_CALLBACK_TTL_SECONDS', 86400);
+    this.groupInviteTtlSeconds = positiveInteger(config, 'TELEGRAM_GROUP_INVITE_TTL_SECONDS', 600);
     const timeoutMs = positiveInteger(config, 'TELEGRAM_TIMEOUT_MS', 5000);
     if (this.leaseSeconds * 1000 <= timeoutMs * 2) {
       throw new Error('Telegram work lease phải dài hơn hai lần HTTP timeout.');

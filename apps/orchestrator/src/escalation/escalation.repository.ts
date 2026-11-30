@@ -272,13 +272,24 @@ export class EscalationRepository {
       `SELECT n.id FROM notifications n
        JOIN events e ON e.id = n.event_id
        JOIN cameras c ON c.id = e.camera_id JOIN devices d ON d.id = c.device_id
-       JOIN users u ON u.id = n.recipient_user_id
+       JOIN users recipient ON recipient.id = n.recipient_user_id
+       JOIN users u ON u.id = $3
+       LEFT JOIN household_settings hs
+         ON hs.owner_user_id = COALESCE(recipient.household_owner_id, recipient.id)
        WHERE n.id = $1 AND n.event_id = $2 AND n.channel = 'TELEGRAM'
          AND n.escalation_level = 0 AND n.status IN ('SENT', 'CONFIRMED')
-         AND u.id = $3 AND u.is_active = TRUE AND u.role IN ('ADMIN', 'CAREGIVER')
-         AND can_access_camera(u.id,c.id)
+         AND u.is_active = TRUE AND u.role IN ('ADMIN', 'CAREGIVER')
+         AND can_access_camera(u.id, c.id)
          AND u.telegram_user_id = $4 AND u.telegram_linked_at IS NOT NULL
-         AND u.telegram_chat_id = $5 AND n.provider_chat_id = $5 AND n.provider_message_id = $6
+         AND n.provider_chat_id = $5 AND n.provider_message_id = $6
+         AND (
+           (u.id = n.recipient_user_id AND u.telegram_chat_id = $5)
+           OR (
+             hs.telegram_group_chat_id IS NOT NULL
+             AND hs.telegram_group_chat_id = $5
+             AND shares_camera_household(u.id, recipient.id)
+           )
+         )
          AND n.sent_at > now() - ($7 * interval '1 second')
        FOR SHARE OF u, n`,
       [

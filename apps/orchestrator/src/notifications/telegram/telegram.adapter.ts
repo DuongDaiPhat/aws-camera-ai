@@ -5,6 +5,7 @@ export { TelegramApiError } from './telegram-api.error';
 import type {
   TelegramButtons,
   TelegramChannel,
+  TelegramChatInviteLink,
   TelegramSentMessage,
 } from '../notification-channel.interface';
 
@@ -109,6 +110,22 @@ export class TelegramAdapter implements TelegramChannel {
       message_id: messageId,
       reply_markup: { inline_keyboard: [] },
     });
+  }
+
+  async createChatInviteLink(
+    chatId: string,
+    options: { memberLimit?: number; expireDateUnix?: number; name?: string },
+  ): Promise<TelegramChatInviteLink> {
+    const result = await this.call<{ invite_link?: string }>('createChatInviteLink', {
+      chat_id: chatId,
+      ...(options.memberLimit !== undefined ? { member_limit: options.memberLimit } : {}),
+      ...(options.expireDateUnix !== undefined ? { expire_date: options.expireDateUnix } : {}),
+      ...(options.name !== undefined ? { name: options.name } : {}),
+    });
+    if (!result?.invite_link) {
+      throw new TelegramApiError('Thiếu invite_link từ Telegram.', null);
+    }
+    return { inviteLink: result.invite_link };
   }
 
   private async call<Result>(method: string, body: object | FormData): Promise<Result | undefined> {

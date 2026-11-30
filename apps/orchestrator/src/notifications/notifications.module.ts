@@ -10,6 +10,7 @@ import { NotificationRetryWorker } from './notification-retry-worker.service';
 import { TELEGRAM_CHANNEL } from './notification-channel.interface';
 import { NotificationsRepository } from './notifications.repository';
 import { TelegramAdapter } from './telegram/telegram.adapter';
+import { TelegramHouseholdController } from './telegram/telegram-household.controller';
 import { TelegramLinkController } from './telegram/telegram-link.controller';
 import { TelegramLinkRepository } from './telegram/telegram-link.repository';
 import { TelegramLinkService } from './telegram/telegram-link.service';
@@ -22,7 +23,7 @@ import { FfmpegAlertImageRenderer } from './ffmpeg-alert-image.renderer';
 
 @Module({
   imports: [EscalationModule, EventsModule, WellnessModule],
-  controllers: [TelegramLinkController, TelegramWebhookController],
+  controllers: [TelegramLinkController, TelegramHouseholdController, TelegramWebhookController],
   providers: [
     TelegramCallbackService,
     TelegramWorkConfig,

@@ -14,6 +14,8 @@ export interface TelegramNotificationJob {
   status: string;
   correlationId: string;
   chatId: string | null;
+  groupChatId?: string | null;
+  groupAlertsEnabled?: boolean;
   telegramUserId: string | null;
   telegramLinkedAt: Date | null;
   recipientActive: boolean | null;
@@ -36,6 +38,8 @@ interface ClaimedRow {
   status: string;
   correlation_id: string;
   telegram_chat_id: string | null;
+  telegram_group_chat_id: string | null;
+  telegram_group_alerts_enabled: boolean | null;
   telegram_user_id: string | null;
   telegram_linked_at: Date | null;
   is_active: boolean | null;
@@ -86,7 +90,9 @@ const claimTelegramSql = (scoped: boolean): string => `
               n.lease_token, n.attempt_count, n.max_attempts, n.escalation_level
   )
   SELECT n.id, n.event_id, n.lease_token, n.attempt_count, n.max_attempts, n.escalation_level,
-         e.status, e.correlation_id, u.telegram_chat_id, u.telegram_user_id,
+         e.status, e.correlation_id, u.telegram_chat_id,
+         hs.telegram_group_chat_id, hs.telegram_group_alerts_enabled,
+         u.telegram_user_id,
          u.telegram_linked_at, u.is_active, e.event_type,
          c.name AS camera_name, z.name AS zone_name, e.detected_at,
          COALESCE(c.timezone, 'Asia/Ho_Chi_Minh') AS timezone,
@@ -94,6 +100,7 @@ const claimTelegramSql = (scoped: boolean): string => `
   FROM claimed n
   JOIN events e ON e.id = n.event_id
   LEFT JOIN users u ON u.id = n.recipient_user_id
+  LEFT JOIN household_settings hs ON hs.owner_user_id = COALESCE(u.household_owner_id, u.id)
   LEFT JOIN cameras c ON c.id = e.camera_id
   LEFT JOIN zones z ON z.id = e.zone_id
   LEFT JOIN LATERAL (
@@ -114,6 +121,8 @@ function toTelegramJob(row: ClaimedRow): TelegramNotificationJob {
     status: row.status,
     correlationId: row.correlation_id,
     chatId: row.telegram_chat_id,
+    groupChatId: row.telegram_group_chat_id,
+    groupAlertsEnabled: row.telegram_group_alerts_enabled ?? true,
     telegramUserId: row.telegram_user_id,
     telegramLinkedAt: row.telegram_linked_at,
     recipientActive: row.is_active,
