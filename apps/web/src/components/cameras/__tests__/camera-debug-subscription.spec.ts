@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
-import { subscribeCameraDebug } from '../live/use-camera-debug-stream';
+import { DEBUG_STREAM_POLL_MS, subscribeCameraDebug } from '../live/use-camera-debug-stream';
 
 vi.mock('@/lib/cameras-client', () => ({ fetchCameraDebugStream: vi.fn() }));
 const disposers: (() => void)[] = [];
@@ -30,7 +30,7 @@ it('shares one request per camera, keeps other consumers alive and stops after t
   expect(fetchCameraDebugStream).toHaveBeenCalledTimes(1);
   expect(first.mock.lastCall?.[0].data).toBe(second.mock.lastCall?.[0].data);
   stopFirst();
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(DEBUG_STREAM_POLL_MS);
   expect(fetchCameraDebugStream).toHaveBeenCalledTimes(2);
   stopSecond();
   expect(vi.mocked(fetchCameraDebugStream).mock.calls[0]?.[1]?.aborted).toBe(true);
@@ -68,7 +68,7 @@ it('backs off API failures without discarding established video, then recovers',
     .mockResolvedValue(data('a'));
   const notify = vi.fn();
   subscribe('a', notify);
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(DEBUG_STREAM_POLL_MS);
   expect(notify.mock.lastCall?.[0]).toMatchObject({
     error: true,
     data: { streamUrl: '/stream?token=a' },
@@ -77,7 +77,7 @@ it('backs off API failures without discarding established video, then recovers',
   expect(fetchCameraDebugStream).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(1);
   expect(notify.mock.lastCall?.[0].error).toBe(false);
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(DEBUG_STREAM_POLL_MS);
   expect(fetchCameraDebugStream).toHaveBeenCalledTimes(4);
 });
 

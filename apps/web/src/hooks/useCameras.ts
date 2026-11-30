@@ -16,6 +16,35 @@ export interface UseCamerasReturn {
   toggleCamera: (cameraId: string, desiredState?: boolean) => Promise<boolean>;
 }
 
+type CameraCountListener = (count: number) => void;
+const cameraCountListeners = new Set<CameraCountListener>();
+let latestCameraCount: { scope?: string; value: number } | null = null;
+
+function publishCameraCount(count: number, scopeKey?: string): void {
+  latestCameraCount = { scope: scopeKey, value: count };
+  for (const listener of cameraCountListeners) listener(count);
+}
+
+/** Keep navigation camera count aligned immediately with the live /cameras list. */
+export function useLiveCameraCount(fallback?: number, scopeKey?: string): number | undefined {
+  const [liveCount, setLiveCount] = useState<{ scope?: string; value: number } | null>(() =>
+    latestCameraCount && latestCameraCount.scope === scopeKey ? latestCameraCount : null,
+  );
+
+  useEffect(() => {
+    const onCount: CameraCountListener = (count) => {
+      latestCameraCount = { scope: scopeKey, value: count };
+      setLiveCount({ scope: scopeKey, value: count });
+    };
+    cameraCountListeners.add(onCount);
+    return () => {
+      cameraCountListeners.delete(onCount);
+    };
+  }, [scopeKey]);
+
+  return liveCount && liveCount.scope === scopeKey ? liveCount.value : fallback;
+}
+
 interface ToggleParams {
   cameraId: string;
   desiredState?: boolean;
@@ -71,6 +100,7 @@ export function useCameras(initialCameraId?: string): UseCamerasReturn {
     try {
       const data = await fetchCameras();
       setCameras(data);
+      publishCameraCount(data.length);
       setSelectedCameraId((current) => current ?? data[0]?.id ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách camera');

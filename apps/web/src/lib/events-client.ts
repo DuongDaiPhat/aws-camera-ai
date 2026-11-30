@@ -16,7 +16,7 @@ import type {
 } from '@/types';
 
 /** Số sự kiện tải về mỗi lần mở dashboard (tối đa openapi cho phép là 100). */
-export const DEFAULT_EVENTS_PAGE_SIZE = 50;
+export const DEFAULT_EVENTS_PAGE_SIZE = 100;
 
 type ListEventsResponse = operations['listEvents']['responses'][200]['content']['application/json'];
 

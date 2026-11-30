@@ -240,4 +240,43 @@ describe('LivePersonTracker', () => {
     // After TRACK_HOLD_MS from 1200: track expires
     expect(tracker.get(1200 + TRACK_HOLD_MS + 50)).toEqual([]);
   });
+
+  it('tracks steady close-up webcam movement smoothly with bounded lead and stops without overshoot', () => {
+    const tracker = new LivePersonTracker();
+    // Large close-up person (width=0.60, height=0.80) moving steadily right across 5 FPS samples
+    tracker.update([frame(1000, [detection(0.1, 0.6, 'close-person', 1000)])]);
+    expect(tracker.get(1000)[0].x).toBeCloseTo(0.1, 6);
+
+    tracker.update([frame(1200, [detection(0.14, 0.6, 'close-person', 1200)])]);
+    const step1 = tracker.get(1216)[0];
+    expect(step1.x).toBeCloseTo(0.14, 4);
+
+    // Third sample in the same direction activates smooth velocity lead between 5 FPS samples
+    tracker.update([frame(1400, [detection(0.18, 0.6, 'close-person', 1400)])]);
+    const mid1 = tracker.get(1460, undefined, 160)[0];
+    const mid2 = tracker.get(1520, undefined, 160)[0];
+    expect(mid1.x).toBeGreaterThan(0.18);
+    expect(mid2.x).toBeGreaterThan(mid1.x);
+    expect(mid2.x).toBeLessThanOrEqual(0.4);
+
+    // Stopping resets velocity immediately so the box settles back without overshooting
+    tracker.update([frame(1600, [detection(0.22, 0.6, 'close-person', 1600)])]);
+    tracker.update([frame(1800, [detection(0.22, 0.6, 'close-person', 1800)])]);
+    expect(tracker.get(1950)[0].x).toBeCloseTo(0.22, 2);
+  });
+
+  it('keeps animating smoothly on the monotonic render clock even when a late frame freezes streamNow', () => {
+    const tracker = new LivePersonTracker();
+    tracker.update([frame(1000, [detection(0.1, 0.4, 'runner', 1000)])], 100);
+    tracker.update([frame(1200, [detection(0.22, 0.4, 'runner', 1200)])], 300);
+    tracker.update([frame(1400, [detection(0.34, 0.4, 'runner', 1400)])], 560);
+
+    // Simulate clamped streamNow stuck at 1460 while render clock advances smoothly by 16ms ticks
+    const tick1 = tracker.get(1460, undefined, 180, 576)[0].x;
+    const tick2 = tracker.get(1460, undefined, 180, 592)[0].x;
+    const tick3 = tracker.get(1460, undefined, 180, 608)[0].x;
+
+    expect(tick2).toBeGreaterThan(tick1);
+    expect(tick3).toBeGreaterThan(tick2);
+  });
 });

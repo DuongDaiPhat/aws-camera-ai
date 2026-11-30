@@ -122,15 +122,8 @@ export class FrigateFrameBuffer {
 
     const observedAtMs = toMilliseconds(rawObserved);
     if (observedAtMs > frameTimeMs + 50) {
-      console.warn(
-        `[PERSON_DEBUG][BUFFER_RECEIVE] camera=${camera} objectId=${id} frameTime=${frameTimeMs} observedAt=${observedAtMs} receivedAt=${now} action=DROP reason=future_observed_at`,
-      );
       return null;
     }
-
-    console.warn(
-      `[PERSON_DEBUG][BUFFER_RECEIVE] camera=${camera} objectId=${id} frameTime=${frameTimeMs} observedAt=${observedAtMs} receivedAt=${now} action=ACCEPT`,
-    );
 
     return {
       id,

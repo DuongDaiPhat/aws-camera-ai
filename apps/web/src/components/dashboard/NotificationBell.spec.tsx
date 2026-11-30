@@ -123,3 +123,82 @@ it('promotes P0 only while within three hours and reorders on expiry without mar
   await render({ events: notifications, now: expiresAt, readIds: new Set([p0.id]) });
   expect(document.querySelectorAll('li button')[1]?.hasAttribute('data-unread')).toBe(false);
 });
+
+it('shows unread badge count for active P3 person notifications and updates when read', async () => {
+  const now = Date.parse('2026-11-16T10:10:00Z');
+  const p3Events = Array.from({ length: 3 }, (_, i) =>
+    toUIEventItem({
+      id: `person-${i}`,
+      detectedAt: `2026-11-16T10:0${i}:00Z`,
+      eventType: 'PERSON_DETECTED',
+      priority: 'P3',
+      status: 'DETECTED',
+      camera: { id: 'c1', name: 'Camera thu nghiem' },
+    }),
+  );
+
+  await render({ events: p3Events, now, readIds: new Set() });
+  expect(button('Thông báo mới nhất').textContent).toContain('3');
+
+  await click('Thông báo mới nhất');
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('3 chưa đọc');
+
+  await render({ events: p3Events, now, readIds: new Set(['person-0']) });
+  expect(button('Thông báo mới nhất').textContent).toContain('2');
+
+  await render({
+    events: p3Events,
+    now,
+    readIds: new Set(['person-0', 'person-1', 'person-2']),
+  });
+  expect(button('Thông báo mới nhất').textContent).toBe('');
+});
+
+it('counts unread P3 LOGGED_ONLY person notifications in bell badge while excluding them from pending', async () => {
+  const now = Date.parse('2026-11-16T10:10:00Z');
+  const loggedOnlyP3 = [
+    toUIEventItem({
+      id: 'person-log-1',
+      detectedAt: '2026-11-16T10:01:00Z',
+      eventType: 'PERSON_DETECTED',
+      priority: 'P3',
+      status: 'LOGGED_ONLY',
+      camera: { id: 'c1', name: 'Camera thu nghiem' },
+    }),
+    toUIEventItem({
+      id: 'person-log-2',
+      detectedAt: '2026-11-16T10:02:00Z',
+      eventType: 'PERSON_DETECTED',
+      priority: 'P3',
+      status: 'LOGGED_ONLY',
+      camera: { id: 'c1', name: 'Camera thu nghiem' },
+    }),
+    toUIEventItem({
+      id: 'person-log-false-alarm',
+      detectedAt: '2026-11-16T10:03:00Z',
+      eventType: 'PERSON_DETECTED',
+      priority: 'P3',
+      status: 'LOGGED_ONLY',
+      isFalseAlarm: true,
+      camera: { id: 'c1', name: 'Camera thu nghiem' },
+    }),
+  ];
+
+  await render({ events: loggedOnlyP3, now, readIds: new Set() });
+  expect(button('Thông báo mới nhất').textContent).toContain('2');
+
+  await click('Thông báo mới nhất');
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain('2 chưa đọc');
+  expect(dialog.textContent).not.toContain('cần xử lý');
+
+  await render({ events: loggedOnlyP3, now, readIds: new Set(['person-log-1']) });
+  expect(button('Thông báo mới nhất').textContent).toContain('1');
+
+  await render({
+    events: loggedOnlyP3,
+    now,
+    readIds: new Set(['person-log-1', 'person-log-2']),
+  });
+  expect(button('Thông báo mới nhất').textContent).toBe('');
+});

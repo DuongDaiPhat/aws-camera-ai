@@ -26,13 +26,13 @@ export function useLivePersonDetections(
     detections: [],
   });
   const [tracker] = useState(() => new LivePersonTracker());
-  const clockRef = useRef<{ frameTime: number; receivedAt: number } | null>(null);
-  const renderLogRef = useRef<{ count: number; ids: string } | null>(null);
+  const clockRef = useRef<{ frameTime: number; receivedAt: number; pipelineAgeMs: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     tracker.clear();
     clockRef.current = null;
-    renderLogRef.current = null;
     setPeople({ cameraId, detections: [] });
     if (!enabled) return;
     const boxFit = personBoxFitForSource(sourceType);
@@ -41,33 +41,14 @@ export function useLivePersonDetections(
     const draw = () => {
       const clock = clockRef.current;
       if (clock) {
-        const streamNow = clock.frameTime + performance.now() - clock.receivedAt;
+        const renderNow = performance.now();
+        const streamNow = clock.frameTime + renderNow - clock.receivedAt;
         if (streamNow < lastTime - 2000) {
           lastTime = streamNow;
         } else {
           lastTime = Math.max(lastTime, streamNow);
         }
-        const detections = tracker.get(lastTime, boxFit);
-
-        const currentIds = detections
-          .map((d) => d.id ?? '')
-          .sort()
-          .join(',');
-        const prev = renderLogRef.current;
-        if (!prev || prev.count !== detections.length || prev.ids !== currentIds) {
-          if (detections.length === 0 && prev && prev.count > 0) {
-            console.warn(`[PERSON_DEBUG][RENDER] camera=${cameraId} action=HIDE count=0`);
-          } else if (detections.length === 1) {
-            console.warn(
-              `[PERSON_DEBUG][RENDER] camera=${cameraId} action=SHOW count=1 objectId=${detections[0].id}`,
-            );
-          } else if (detections.length > 1) {
-            console.warn(
-              `[PERSON_DEBUG][RENDER] camera=${cameraId} action=MULTIPLE_BOXES count=${detections.length} ids=${currentIds}`,
-            );
-          }
-          renderLogRef.current = { count: detections.length, ids: currentIds };
-        }
+        const detections = tracker.get(lastTime, boxFit, clock.pipelineAgeMs, renderNow);
 
         setPeople((previous) => {
           const unchanged =
@@ -97,17 +78,10 @@ export function useLivePersonDetections(
   useEffect(() => {
     if (!enabled || data?.cameraId !== cameraId || !data.detectionFrames) return;
 
-    for (const frame of data.detectionFrames) {
-      for (const detection of frame.detections) {
-        console.warn(
-          `[PERSON_DEBUG][FRONTEND_RECEIVE] camera=${cameraId} frameTime=${frame.frameTime} observedAt=${detection.observedAt} receivedAt=${data.serverTime} objectId=${detection.id}`,
-        );
-      }
-    }
-
+    const receivedAt = performance.now();
     // Keep the tracker and render loop across HTTP responses. A duplicate poll
     // must not reset boxes, filtering history, or their expiry timestamps.
-    tracker.update(data.detectionFrames);
+    tracker.update(data.detectionFrames, receivedAt);
 
     const latestFrame =
       data.detectionFrames.length > 0
@@ -120,7 +94,14 @@ export function useLivePersonDetections(
         latestFrame.frameTime > clockRef.current.frameTime ||
         latestFrame.frameTime < clockRef.current.frameTime - 2000
       ) {
-        clockRef.current = { frameTime: latestFrame.frameTime, receivedAt: performance.now() };
+        const rawAge =
+          typeof data.serverTime === 'number' ? data.serverTime - latestFrame.frameTime : 0;
+        const pipelineAgeMs = Math.max(0, Math.min(350, rawAge));
+        clockRef.current = {
+          frameTime: latestFrame.frameTime,
+          receivedAt,
+          pipelineAgeMs,
+        };
       }
     }
   }, [data, cameraId, enabled, tracker]);

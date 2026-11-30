@@ -690,6 +690,119 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       expect(debug.activeZones).toEqual(['vung_1']);
     });
 
+    it('drops stale in-flight background debug cache refresh if camera is disabled concurrently', async () => {
+      const enabledCamera: CameraAggregateRecord = { ...mockCamera, is_enabled: true };
+      const disabledCamera: CameraAggregateRecord = {
+        ...mockCamera,
+        is_enabled: false,
+        source_status: 'OFFLINE',
+      };
+      const baseTime = 1_700_000_000_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(baseTime);
+
+      try {
+        mockDetectionTracker.frames.accept(
+          {
+            camera: mockCamera.slug,
+            frameTime: baseTime / 1000,
+            objects: [
+              {
+                id: 'live-person',
+                label: 'person',
+                score: 0.94,
+                box: [128, 144, 512, 576],
+                observedAt: baseTime / 1000,
+              },
+            ],
+          },
+          baseTime,
+        );
+        mockDetectionTracker.getActiveDetections.mockReturnValue([
+          {
+            id: 'track-1',
+            label: 'person',
+            confidence: 0.91,
+            box: [128, 72, 384, 432],
+            currentZones: ['vung_1'],
+            updatedAt: baseTime,
+          },
+        ]);
+        mockDetectionTracker.getActiveZones.mockReturnValue(['vung_1']);
+        repository.findLatestSnapshotKey.mockResolvedValue(null);
+
+        // 1. Prime cache while camera is enabled.
+        repository.findById.mockResolvedValueOnce(enabledCamera);
+        const initial = await service.getCameraDebugStream(mockCamera.id);
+        expect(initial.detectionFrames).toHaveLength(1);
+        expect(initial.detections).toHaveLength(1);
+
+        // 2. Expire cache (15s later) so debug-stream starts a background refresh
+        //    that reads stale is_enabled=true before completing.
+        let resolveStaleRefresh!: (record: CameraAggregateRecord) => void;
+        const staleRefreshPromise = new Promise<CameraAggregateRecord>((resolve) => {
+          resolveStaleRefresh = resolve;
+        });
+        repository.findById.mockImplementationOnce(() => staleRefreshPromise);
+        nowSpy.mockReturnValue(baseTime + 15_001);
+        await service.getCameraDebugStream(mockCamera.id);
+
+        // 3. Concurrently disable the camera while the background refresh is still in flight.
+        repository.findById
+          .mockResolvedValueOnce(enabledCamera)
+          .mockResolvedValueOnce(disabledCamera);
+        repository.updateState.mockResolvedValueOnce(disabledCamera);
+        await service.updateCameraState(mockCamera.id, false, 'ADMIN');
+
+        // 4. Stale background refresh finishes late with is_enabled=true.
+        resolveStaleRefresh(enabledCamera);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        // 5. Next debug-stream call must NOT receive the stale enabled cache;
+        //    it must read disabled state and return empty detections/frames/zones.
+        repository.findById.mockResolvedValueOnce(disabledCamera);
+        const afterDisable = await service.getCameraDebugStream(mockCamera.id);
+        expect(afterDisable.detectionFrames).toEqual([]);
+        expect(afterDisable.detections).toEqual([]);
+        expect(afterDisable.activeZones).toEqual([]);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('drops stale in-flight debug refresh if camera is deleted concurrently', async () => {
+      const enabledCamera: CameraAggregateRecord = { ...mockCamera, is_enabled: true };
+      const baseTime = 1_700_000_000_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(baseTime);
+
+      try {
+        repository.findLatestSnapshotKey.mockResolvedValue(null);
+        repository.findById.mockResolvedValueOnce(enabledCamera);
+        await service.getCameraDebugStream(mockCamera.id);
+
+        let resolveStaleRefresh!: (record: CameraAggregateRecord) => void;
+        const staleRefreshPromise = new Promise<CameraAggregateRecord>((resolve) => {
+          resolveStaleRefresh = resolve;
+        });
+        repository.findById.mockImplementationOnce(() => staleRefreshPromise);
+        nowSpy.mockReturnValue(baseTime + 15_001);
+        await service.getCameraDebugStream(mockCamera.id);
+
+        repository.findById.mockResolvedValueOnce(enabledCamera);
+        repository.delete.mockResolvedValueOnce(true);
+        await service.deleteCamera(mockCamera.id, 'ADMIN');
+
+        resolveStaleRefresh(enabledCamera);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        repository.findById.mockResolvedValueOnce(null);
+        await expect(service.getCameraDebugStream(mockCamera.id)).rejects.toThrow(
+          NotFoundException,
+        );
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
     it('retryFrigateSync goi frigateSyncService cho ADMIN', async () => {
       repository.findById.mockResolvedValueOnce(mockCamera);
       mockFrigateSyncService.syncCamera.mockResolvedValueOnce({
