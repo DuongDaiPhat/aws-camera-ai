@@ -11,7 +11,7 @@ export class CognitoVerifierService {
       userPoolId: this.config.getOrThrow<string>('COGNITO_USER_POOL_ID'),
       tokenUse: 'access', // BẮT BUỘC: chỉ chấp nhận access token
       clientId: this.config.getOrThrow<string>('COGNITO_CLIENT_ID'),
-      scope: 'openid',
+      scope: ['openid', 'aws.cognito.signin.user.admin'],
     });
   }
 
