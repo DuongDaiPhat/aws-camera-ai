@@ -55,6 +55,20 @@
       "source": "Fine-tuned YOLO26n checkpoint (26/11: Indoor Fire Smoke + Home Fire + 5x Small Fire + clean hard negatives); preserves checkpoint head; 6-image parity, 1,061-image Dataset_1k (F1 91.93%, FPR 2.18%) and 4/4 local indoor videos",
       "license": "Review checkpoint training data and Ultralytics licensing before distribution"
     },
+    "verifier": {
+      "status": "OPTIONAL_STAGE2",
+      "filename": "fire-verifier-mobilenetv3-v1.onnx",
+      "modelVersion": "fire-verifier-mobilenetv3-v1",
+      "sha256": "b9d4c2f5c506cbf083e144595c1898677fd05d870f0ea8a213d26dd407905202",
+      "sizeBytes": 6089234,
+      "inputShape": [1, 3, 224, 224],
+      "outputShape": [1, 2],
+      "outputLayout": "logits [false_alarm, real_fire]; softmax index 1 is P(real_fire)",
+      "precision": "FP32",
+      "defaultContextScale": 2.5,
+      "defaultThreshold": 0.55,
+      "note": "Optional local Stage-2 MobileNetV3 context classifier to suppress lights, glare, and screens. Disabled by default (FIRE_VERIFIER_ENABLED=false); requires FIRE_VERIFIER_MODEL_SHA256 when enabled."
+    },
     "previousArtifacts": [
       {
         "filename": "fire-smoke-yolo26n-checkpoint-nms.onnx",

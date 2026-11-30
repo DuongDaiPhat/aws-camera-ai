@@ -144,3 +144,17 @@ def test_fire_service_suppresses_false_alarm_before_tracker(
     assert response.reason == "NEGATIVE"
     assert response.detections == []
     assert response.max_confidence is None
+
+
+def test_model_manifest_registers_stage2_fire_verifier_metadata() -> None:
+    import json
+
+    manifest_path = Path(__file__).resolve().parents[1] / "model-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    verifier = manifest["fire"]["verifier"]
+    assert verifier["filename"] == "fire-verifier-mobilenetv3-v1.onnx"
+    assert verifier["inputShape"] == [1, 3, VERIFIER_INPUT_SIZE, VERIFIER_INPUT_SIZE]
+    assert verifier["outputShape"] == [1, 2]
+    assert verifier["sizeBytes"] > 0
+    sha256 = verifier["sha256"]
+    assert len(sha256) == 64 and all(ch in "0123456789abcdef" for ch in sha256)
