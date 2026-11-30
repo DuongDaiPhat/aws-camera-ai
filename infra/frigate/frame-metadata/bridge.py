@@ -33,6 +33,7 @@ MQTT_TOPIC_POSE_FRAMES = os.getenv(
 )
 MAX_POSE_FPS = float(os.getenv("FRIGATE_POSE_MAX_FPS", "5.0"))
 POSE_SAMPLING_JITTER_RATIO = 0.1
+POSE_JPEG_QUALITY = max(1, min(100, int(os.getenv("POSE_JPEG_QUALITY", "85"))))
 MAX_ENVELOPE_BYTES = 1024 * 1024  # 1 MiB
 MAX_HEADER_BYTES = 32 * 1024  # 32 KiB
 _DEFAULT_TRACK_STABILIZER = TrackStabilizer()
@@ -122,7 +123,7 @@ def build_pose_frame_header(
     for p in people[:8]:  # Gioi han toi da 8 persons/frame
         persons.append(
             {
-                "trackId": str(p["id"]),
+                "trackId": str(p.get("canonicalTrackId") or p["id"]),
                 "boundingBox": normalize_box(p["box"], frame_w, frame_h),
                 "observedAt": p["observedAt"],
             }
@@ -259,7 +260,9 @@ class PoseFramePublisher:
                     self.session_id,
                 )
                 header["frameId"] = f"{frame_name}:{metadata['frameTime']}"
-                ok, jpeg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 98])
+                ok, jpeg = cv2.imencode(
+                    ".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, POSE_JPEG_QUALITY]
+                )
                 if not ok:
                     LOGGER.warning("Pose JPEG encode failed")
                     continue
