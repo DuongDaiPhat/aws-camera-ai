@@ -43,11 +43,16 @@ const ACCOUNT_LOCKED_STATUS = 423;
 @Injectable()
 export class CognitoPasswordAuthService {
   private readonly logger = new Logger(CognitoPasswordAuthService.name);
-  private readonly client: CognitoIdentityProviderClient;
+  private client: CognitoIdentityProviderClient | null = null;
 
-  constructor(private readonly config: ConfigService) {
-    const region = this.resolveRegion();
-    this.client = new CognitoIdentityProviderClient({ region });
+  constructor(private readonly config: ConfigService) {}
+
+  private getClient(): CognitoIdentityProviderClient {
+    if (!this.client) {
+      const region = this.resolveRegion();
+      this.client = new CognitoIdentityProviderClient({ region });
+    }
+    return this.client;
   }
 
   async initiateAuth(
@@ -55,6 +60,15 @@ export class CognitoPasswordAuthService {
     password: string,
     clientId: string,
   ): Promise<CognitoTokenResult> {
+    if (this.config.get<string>('AUTH_PROVIDER') !== 'cognito') {
+      throw new ConflictException({
+        error: {
+          code: 'AUTH_PROVIDER_MISMATCH',
+          message: 'Tính năng đăng nhập Cognito chỉ khả dụng khi AUTH_PROVIDER=cognito.',
+        },
+      });
+    }
+
     // Validate that the requested clientId belongs to this deployment to prevent
     // the endpoint from being used as a proxy for arbitrary Cognito app clients.
     const allowedClientId = this.config.getOrThrow<string>('COGNITO_CLIENT_ID');
@@ -80,7 +94,7 @@ export class CognitoPasswordAuthService {
         },
       });
 
-      const response = await this.client.send(command);
+      const response = await this.getClient().send(command);
       const result = response.AuthenticationResult;
 
       if (!result?.AccessToken) {
