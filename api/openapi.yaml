@@ -927,8 +927,9 @@ paths:
       tags: [auth]
       summary: Tao ma lien ket Telegram mot lan cho tai khoan da dang nhap
       description: |
-        US-14. Token chi tra ve mot lan, het han sau 10 phut. Gui `/start <token>`
-        trong private chat voi bot. Gioi han mot yeu cau moi phut; token cu bi vo hieu.
+        US-14. Token chi tra ve mot lan, het han sau 10 phut. Ho tro quet QR Code / Deep Link
+        `https://t.me/<bot>?start=join_<token>` hoac gui `/start <token>` trong private chat voi bot.
+        Gioi han mot yeu cau moi phut; token cu bi vo hieu.
       operationId: createTelegramLink
       responses:
         "201":
@@ -937,11 +938,88 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [linkToken, expiresAt]
+                required: [linkToken, deepLink, expiresAt]
                 properties:
                   linkToken: { type: string }
+                  deepLink: { type: ["string", "null"] }
                   expiresAt: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { description: Yeu cau lien ket qua thuong xuyen }
+
+  /household/telegram/group:
+    get:
+      tags: [household]
+      summary: Lay trang thai nhom Telegram gia dinh hien tai
+      operationId: getHouseholdTelegramGroup
+      responses:
+        "200":
+          description: Trang thai nhom Telegram cua ho gia dinh
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked, groupTitle, linkedAt, groupAlertsEnabled]
+                properties:
+                  linked: { type: boolean }
+                  groupTitle: { type: ["string", "null"] }
+                  linkedAt: { type: ["string", "null"], format: date-time }
+                  groupAlertsEnabled: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /household/telegram/group-link:
+    post:
+      tags: [household]
+      summary: Tao Deep Link gan nhom Telegram gia dinh (chu ho)
+      operationId: createHouseholdTelegramGroupLink
+      responses:
+        "201":
+          description: Ma va Deep Link gan nhom co hieu luc 10 phut
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linkToken, deepLink, expiresAt]
+                properties:
+                  linkToken: { type: string }
+                  deepLink: { type: ["string", "null"] }
+                  expiresAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { description: Yeu cau lien ket qua thuong xuyen }
+    delete:
+      tags: [household]
+      summary: Huy lien ket nhom Telegram gia dinh (chu ho)
+      operationId: unlinkHouseholdTelegramGroup
+      responses:
+        "204": { description: Da huy lien ket nhom Telegram gia dinh }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /household/telegram/members/{memberId}/link:
+    post:
+      tags: [household]
+      summary: Chu ho tao ma QR lien ket Telegram cho thanh vien trong gia dinh
+      operationId: createHouseholdMemberTelegramLink
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Ma lien ket va Deep Link cho thanh vien
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linkToken, deepLink, expiresAt]
+                properties:
+                  linkToken: { type: string }
+                  deepLink: { type: ["string", "null"] }
+                  expiresAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { description: Yeu cau lien ket qua thuong xuyen }
 
   # ===================================================================
