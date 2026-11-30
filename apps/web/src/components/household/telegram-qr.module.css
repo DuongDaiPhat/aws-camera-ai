@@ -1,0 +1,94 @@
+.qrPanel {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #e6dfee;
+  border-radius: 10px;
+  background: #faf8fc;
+  display: grid;
+  gap: 10px;
+}
+
+.qrHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qrHeader strong {
+  font-size: 13px;
+  color: #2f233c;
+}
+
+.countdown {
+  font-size: 12px;
+  color: #694489;
+  font-variant-numeric: tabular-nums;
+}
+
+.expired {
+  color: #b42318;
+}
+
+.qrBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #eee8f4;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: #5b4e68;
+  line-height: 1.45;
+}
+
+.qrActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.openLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #694489;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.openLink:hover {
+  background: #553572;
+}
+
+.fallback {
+  font-size: 12px;
+  color: #6f637b;
+}
+
+.fallback summary {
+  cursor: pointer;
+  color: #694489;
+}
+
+.fallback code {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid #e6dfee;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}

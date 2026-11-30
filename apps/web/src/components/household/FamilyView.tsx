@@ -1,9 +1,10 @@
 'use client';
-import { useState } from 'react';
-import { Users, UserPlus, ShieldCheck, Phone, Trash2, Pencil } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Users, UserPlus, ShieldCheck, Phone, Trash2, Pencil, QrCode } from 'lucide-react';
 import { useHousehold } from '@/hooks/useHousehold';
 import {
   createMember,
+  createMemberTelegramLink,
   removeMember,
   setCameraGrants,
   saveContact,
@@ -12,7 +13,9 @@ import {
   type HouseholdMember,
   type HouseholdContact,
   type CameraGrant,
+  type TelegramLinkPayload,
 } from '@/lib/household-client';
+import { TelegramQrPanel } from './TelegramQrPanel';
 import styles from './household.module.css';
 
 type Run = ReturnType<typeof useHousehold>['run'];
@@ -273,11 +276,29 @@ export function FamilyView() {
   const state = useHousehold();
   const [adding, setAdding] = useState(false),
     [selected, setSelected] = useState<HouseholdMember | null>(null),
+    [memberQr, setMemberQr] = useState<{
+      member: HouseholdMember;
+      payload: TelegramLinkPayload;
+    } | null>(null),
     [contact, setContact] = useState<HouseholdContact | null | undefined>(undefined),
     [remove, setRemove] = useState<{ id: string; name: string; kind: 'member' | 'contact' } | null>(
       null,
     );
-  const { data, busy, run } = state;
+  const { data, busy, run, reload } = state;
+  useEffect(() => {
+    if (!memberQr) return;
+    const timer = window.setInterval(() => {
+      void reload().catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [memberQr, reload]);
+  useEffect(() => {
+    if (!memberQr || !data) return;
+    const current = data.members.find((m) => m.id === memberQr.member.id);
+    if (current?.telegramLinked) {
+      setMemberQr(null);
+    }
+  }, [data, memberQr]);
   if (state.loading) return <p role="status">Đang tải gia đình…</p>;
   return (
     <section className={styles.page} aria-labelledby="family-title">
@@ -325,25 +346,54 @@ export function FamilyView() {
                   <p>{member.email}</p>
                   <p>{member.telegramLinked ? 'Đã liên kết Telegram' : 'Chưa liên kết Telegram'}</p>
                 </div>
-                {member.role === 'VIEWER' && (
-                  <div className={styles.actions}>
-                    <button disabled={busy} onClick={() => setSelected(member)}>
-                      <ShieldCheck size={15} /> Quyền camera
-                    </button>
-                    <button
-                      className={styles.danger}
-                      disabled={busy}
-                      onClick={() =>
-                        setRemove({ id: member.id, name: member.fullName, kind: 'member' })
-                      }
-                    >
-                      <Trash2 size={15} /> Xóa khỏi hộ
-                    </button>
-                  </div>
-                )}
+                <div className={styles.actions}>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const payload = await createMemberTelegramLink(member.id);
+                        setMemberQr({ member, payload });
+                      }, `Đã tạo mã QR Telegram cho ${member.fullName}.`)
+                    }
+                  >
+                    <QrCode size={15} /> QR Telegram
+                  </button>
+                  {member.role === 'VIEWER' && (
+                    <>
+                      <button disabled={busy} onClick={() => setSelected(member)}>
+                        <ShieldCheck size={15} /> Quyền camera
+                      </button>
+                      <button
+                        className={styles.danger}
+                        disabled={busy}
+                        onClick={() =>
+                          setRemove({ id: member.id, name: member.fullName, kind: 'member' })
+                        }
+                      >
+                        <Trash2 size={15} /> Xóa khỏi hộ
+                      </button>
+                    </>
+                  )}
+                </div>
               </article>
             ))}
           </div>
+          {memberQr && (
+            <TelegramQrPanel
+              title={`QR kết nối Telegram — ${memberQr.member.fullName}`}
+              hint="Thành viên quét mã QR bằng điện thoại → bấm Start trong Bot Telegram → bấm nút vào nhóm gia đình."
+              payload={memberQr.payload}
+              commandPrefix="join_"
+              busy={busy}
+              onRefresh={() =>
+                void run(async () => {
+                  const payload = await createMemberTelegramLink(memberQr.member.id);
+                  setMemberQr({ member: memberQr.member, payload });
+                }, `Đã tạo lại mã QR Telegram cho ${memberQr.member.fullName}.`)
+              }
+              onClose={() => setMemberQr(null)}
+            />
+          )}
           {selected && (
             <GrantEditor
               key={selected.id}
