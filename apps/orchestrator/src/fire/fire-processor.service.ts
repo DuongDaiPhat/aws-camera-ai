@@ -93,7 +93,7 @@ export class FireProcessorService implements OnModuleInit, OnModuleDestroy {
     try {
       const result = await this.ai.detect(effectiveFrame);
       validateFireObservation(effectiveFrame, result, this.config);
-      if (!this.isFresh(frame)) throw new FireStaleFrameError();
+      if (!this.isWithinProcessingBudget(frame)) throw new FireStaleFrameError();
       await this.applyObservation(cameraId, effectiveFrame, result, state);
       this.recordObservation(frame, result);
     } catch (error) {
@@ -134,6 +134,12 @@ export class FireProcessorService implements OnModuleInit, OnModuleDestroy {
   private isFresh(frame: FireFrame): boolean {
     const age = (Date.now() - Date.parse(frame.header.frameTimestamp)) / 1000;
     return age >= -this.config.futureSeconds && age <= this.config.maxAgeSeconds;
+  }
+
+  private isWithinProcessingBudget(frame: FireFrame): boolean {
+    const age = (Date.now() - Date.parse(frame.header.frameTimestamp)) / 1000;
+    const budgetSeconds = this.config.maxAgeSeconds + this.config.timeoutMs / 1000;
+    return age >= -this.config.futureSeconds && age <= budgetSeconds;
   }
 
   private admit(frame: FireFrame): CameraEvidence | null {

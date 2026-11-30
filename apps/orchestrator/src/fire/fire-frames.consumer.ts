@@ -95,10 +95,15 @@ export class FireFramesConsumer implements OnModuleInit, OnModuleDestroy {
     for (const [camera, queue] of [...this.pending]) {
       if (this.stopped || this.running.size >= this.fire.maxConcurrent) break;
       if (this.running.has(camera) || queue.length === 0) continue;
-      const frame = queue.shift();
+      // Always process the freshest buffered frame and drop superseded older ones
+      // so slow CPU/Edge inference does not spiral into repeated STALE_FRAME rejections.
+      const frame = queue.pop();
       if (!frame) continue;
+      if (queue.length > 0) {
+        this.telemetry.counters.queueDroppedFrames += queue.length;
+        queue.length = 0;
+      }
       this.pending.delete(camera);
-      this.pending.set(camera, queue);
       this.running.add(camera);
       void this.processor
         .process(frame)
@@ -108,7 +113,8 @@ export class FireFramesConsumer implements OnModuleInit, OnModuleDestroy {
         })
         .finally(() => {
           this.running.delete(camera);
-          if (!queue.length) this.pending.delete(camera);
+          const remaining = this.pending.get(camera);
+          if (remaining && remaining.length === 0) this.pending.delete(camera);
           this.pump();
         });
     }

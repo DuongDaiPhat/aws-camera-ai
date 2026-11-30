@@ -72,6 +72,49 @@ class FirePublisherTests(unittest.TestCase):
         finally:
             publisher.close()
 
+    def test_publishes_newest_buffered_frame_when_worker_falls_behind(self) -> None:
+        bgr = np.zeros((48, 64, 3), dtype=np.uint8)
+        yuv = cv2.cvtColor(bgr, cv2.COLOR_BGR2YUV_I420)
+        manager = Mock()
+        manager.get.return_value = yuv
+        first_started = Event()
+        release_first = Event()
+        second_published = Event()
+        published_ids: list[str] = []
+
+        def on_publish(_topic: str, envelope: bytes, **_kwargs: object) -> None:
+            header_size = struct.unpack(">I", envelope[:4])[0]
+            header = json.loads(envelope[4 : 4 + header_size])
+            published_ids.append(header["frameId"])
+            if len(published_ids) == 1:
+                first_started.set()
+                release_first.wait(2)
+            else:
+                second_published.set()
+
+        client = Mock()
+        client.publish.side_effect = on_publish
+        publisher = FireFramePublisher(
+            FirePublisherSettings(enabled=True, sample_fps=5),
+            {"camera": {"detect": {"width": 64, "height": 48}}},
+            manager,
+            client,
+        )
+        try:
+            now = time.time()
+            # Keep all timestamps <= now and spaced >= 0.2s apart.
+            t0, t1, t2 = now - 0.5, now - 0.25, now
+            publisher.enqueue(["camera", "f0", t0, [], [], []])
+            self.assertTrue(first_started.wait(2))
+            publisher.enqueue(["camera", "f1", t1, [], [], []])
+            publisher.enqueue(["camera", "f2", t2, [], [], []])
+            release_first.set()
+            self.assertTrue(second_published.wait(2))
+            self.assertEqual(published_ids, [f"camera:{t0:.6f}", f"camera:{t2:.6f}"])
+        finally:
+            release_first.set()
+            publisher.close()
+
 
 if __name__ == "__main__":
     unittest.main()

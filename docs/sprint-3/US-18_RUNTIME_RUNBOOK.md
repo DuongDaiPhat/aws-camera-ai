@@ -429,6 +429,22 @@ Keep the durable delivery/outbox/escalation workers running to drain committed
 work. Preserve incidents and user confirmations. Disabling detection or resolving
 an alert does not manufacture negative evidence or rearm a still-active hazard.
 
+## Staging / Production Cloud ↔ Edge handoff (M3)
+
+When `orchestrator` runs on Cloud EC2 while `frigate` and `ai-service` run on a separate Edge EC2 (2 vCPU shared with M1 Face and M2a Pose):
+
+1. **Stage verified model artifacts** into `/opt/camerai-edge/services/ai-service/models/` and verify `sha256sum`:
+   - Stage-1 detector: `fire-smoke-yolo26n-checkpoint-nms-v2.onnx` (`2d21e8c8278c2887f3a8e1c0eca4b78218781b9124ce0c5969f5107eab77959c`, `9779409` bytes) + matching sidecar `fire-smoke-yolo26n-checkpoint-nms-v2.contract.json` (`predictionMode=one-to-many-embedded-nms`, `outputConfidenceFloor=0.1`).
+   - Optional Stage-2 verifier (if `FIRE_VERIFIER_ENABLED=true`): `fire-verifier-mobilenetv3-v1.onnx` (`b9d4c2f5c506cbf083e144595c1898677fd05d870f0ea8a213d26dd407905202`, `6089234` bytes). Can be verified via `python services/ai-service/scripts/prepare_fire_model.py --verifier --source <path>`.
+2. **Stage-2 Verifier rollout decision:**
+   - Default `FIRE_VERIFIER_ENABLED=false` for initial Staging acceptance to maximize real-fire recall and avoid extra CPU cost on 2 vCPU.
+   - To suppress neon lights, reflections, or phone screens, set `FIRE_VERIFIER_ENABLED=true`, `FIRE_VERIFIER_MODEL_PATH=/app/models/fire-verifier-mobilenetv3-v1.onnx`, `FIRE_VERIFIER_MODEL_SHA256=b9d4c2f5c506cbf083e144595c1898677fd05d870f0ea8a213d26dd407905202`, `FIRE_VERIFIER_CONFIDENCE_THRESHOLD=0.55`, `FIRE_VERIFIER_CONTEXT_SCALE=2.5`, `FIRE_VERIFIER_FAIL_OPEN=true`.
+3. **Keep rule & freshness values identical across Edge and Cloud SSM** (a mismatch on `FIRE_MODEL_VERSION`, `FIRE_CONFIDENCE_THRESHOLD`, `FIRE_MIN_CONSECUTIVE_FRAMES`, `FIRE_CONFIRMATION_WINDOW_SECONDS`, or `FIRE_MAX_FRAME_GAP_SECONDS` rejects observations with `Fire rule/model snapshot mismatch`):
+   - **Edge `frigate`:** `FRIGATE_FIRE_FRAMES_ENABLED=true`, `MQTT_TOPIC_FIRE_FRAMES=frigate/camerai/fire/frames`, `FIRE_SAMPLE_FPS=3` (or `2` under heavy M1+M2a+M3 load), `FIRE_JPEG_QUALITY=85`, `FIRE_FRAME_MAX_AGE_SECONDS=2`, `FIRE_FRAME_FUTURE_TOLERANCE_SECONDS=0.5`.
+   - **Edge `ai-service`:** `M3_ENABLED=true`, `FIRE_MODEL_PATH=/app/models/fire-smoke-yolo26n-checkpoint-nms-v2.onnx`, `FIRE_MODEL_VERSION=fire-smoke-yolo26n-checkpoint-nms-v2`, `FIRE_MODEL_SHA256=2d21e8c8278c2887f3a8e1c0eca4b78218781b9124ce0c5969f5107eab77959c`, `FIRE_OUTPUT_CONFIDENCE_FLOOR=0.10`, `FIRE_CONFIDENCE_THRESHOLD=0.50`, `FIRE_PEAK_CONFIDENCE_THRESHOLD=0.65`, `FIRE_MIN_CONSECUTIVE_FRAMES=3`, `FIRE_MIN_ASSOCIATION_IOU=0.10`, `FIRE_ASSOCIATION_BOX_PADDING=0.05`, `FIRE_STATIC_SUPPRESSION_ENABLED=true`, `FIRE_MIN_TEMPORAL_MOTION=0.015`, `FIRE_STATIC_BYPASS_CONFIDENCE=0.85`, `FIRE_CONFIRMATION_WINDOW_SECONDS=5`, `FIRE_MAX_FRAME_GAP_SECONDS=2`, `FIRE_CLEAR_SECONDS=10`, `FIRE_FRAME_MAX_AGE_SECONDS=2`, `FIRE_FRAME_FUTURE_TOLERANCE_SECONDS=0.5`, `FIRE_REQUEST_TIMEOUT_MS=2000`, `FIRE_MAX_CONCURRENT_REQUESTS=1`, `FIRE_CPU_THREADS=2`.
+   - **Cloud SSM (`orchestrator`):** `M3_ENABLED=true`, `MQTT_TOPIC_FIRE_FRAMES=frigate/camerai/fire/frames`, `FIRE_MODEL_VERSION=fire-smoke-yolo26n-checkpoint-nms-v2`, `FIRE_CONFIDENCE_THRESHOLD=0.50`, `FIRE_MIN_CONSECUTIVE_FRAMES=3`, `FIRE_CONFIRMATION_WINDOW_SECONDS=5`, `FIRE_MAX_FRAME_GAP_SECONDS=2`, `FIRE_CLEAR_SECONDS=10`, `FIRE_FRAME_MAX_AGE_SECONDS=2`, `FIRE_FRAME_FUTURE_TOLERANCE_SECONDS=0.5`, `FIRE_REQUEST_TIMEOUT_MS=2000`, `FIRE_HEALTH_STALE_SECONDS=5` (must remain `>= FIRE_FRAME_MAX_AGE_SECONDS`).
+4. **Clock & QA note:** Keep NTP skew `< 200 ms` between Cloud EC2 and Edge EC2. Because `FIRE_STATIC_SUPPRESSION_ENABLED=true` blocks static images/paused video in the `0.50–0.84` confidence range, always validate with moving real-flame video during Staging acceptance.
+
 ## Remaining release acceptance
 
 An implementation/integration pass is separate from the full release gate:
