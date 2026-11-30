@@ -74,6 +74,16 @@ class PoseEstimator:
             output_segmentation_masks=False,
         )
         self._landmarker = vision.PoseLandmarker.create_from_options(options)
+        full_frame_options = vision.PoseLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=self._model_path),
+            running_mode=vision.RunningMode.IMAGE,
+            num_poses=3,
+            min_pose_detection_confidence=0.3,
+            min_pose_presence_confidence=0.3,
+            min_tracking_confidence=0.3,
+            output_segmentation_masks=False,
+        )
+        self._full_frame_landmarker = vision.PoseLandmarker.create_from_options(full_frame_options)
         logger.info("PoseLandmarker khoi tao thanh cong voi model %s", self._model_path)
 
     @classmethod
@@ -94,11 +104,13 @@ class PoseEstimator:
 
     def close(self) -> None:
         """Giai phong tai nguyen MediaPipe Landmarker."""
-        if hasattr(self, "_landmarker") and self._landmarker:
-            try:
-                self._landmarker.close()
-            except Exception as e:
-                logger.warning("Loi khi dong PoseLandmarker: %s", e)
+        for attr in ("_landmarker", "_full_frame_landmarker"):
+            landmarker = getattr(self, attr, None)
+            if landmarker:
+                try:
+                    landmarker.close()
+                except Exception as e:
+                    logger.warning("Loi khi dong PoseLandmarker (%s): %s", attr, e)
 
     def _crop_roi(
         self,
@@ -144,8 +156,9 @@ class PoseEstimator:
         """Fallback nhan dien tren toan bo anh neu crop ROI bi hut keypoints."""
         full_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
         mp_full = mp.Image(image_format=mp.ImageFormat.SRGB, data=full_rgb)
+        landmarker = getattr(self, "_full_frame_landmarker", self._landmarker)
         with self._infer_lock:
-            full_res = self._landmarker.detect(mp_full)
+            full_res = landmarker.detect(mp_full)
         fallback_kps, _reason = self._select_pose(
             full_res.pose_landmarks, person_bbox, img_w, img_h, img_w, img_h, 0, 0
         )

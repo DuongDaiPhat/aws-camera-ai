@@ -339,3 +339,71 @@ def test_fall_tracker_axial_fall_confirms_when_center_y_drifts() -> None:
 
     assert last_res["state"] == "CONFIRMED"
     assert last_res["reason"] == "IMMOBILE_CONFIRMED"
+
+
+def test_fall_tracker_dropout_grace_freezes_without_adding_blind_time(monkeypatch) -> None:
+    """Khi bat FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS, mat pose ngan giu nguyen bo dem nhung khong cong thoi gian mu."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS", "0.5")
+    get_settings.cache_clear()
+    try:
+        tracker = FallTracker("cam1", "sess1", "track_dropout")
+        t0 = datetime(2026, 10, 11, 12, 0, 0, tzinfo=UTC)
+        kps = make_kps()
+        geom_standing = make_geom(angle=85.0, center_y=200.0, height=200.0)
+        geom_fall = make_geom(angle=15.0, center_y=300.0, height=100.0)
+
+        for i in range(10):
+            tracker.evaluate_frame(
+                observed_at=t0 + timedelta(milliseconds=i * 200),
+                frame_id=f"f{i}",
+                keypoints=kps,
+                geometry=geom_standing,
+                pose_available=True,
+                reason="NORMAL_POSTURE",
+            )
+
+        # Vao CANDIDATE va dem 1.0s immobile
+        tracker.evaluate_frame(
+            t0 + timedelta(seconds=2.0), "f_cand", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        for step in range(1, 6):
+            tracker.evaluate_frame(
+                t0 + timedelta(seconds=2.0 + step * 0.2),
+                f"f_imm_{step}",
+                kps,
+                geom_fall,
+                True,
+                "NORMAL_POSTURE",
+            )
+        assert tracker.immobile_seconds == 1.0
+
+        # Mat pose 0.2s (<= 0.5s grace): freeze tai 1.0s
+        res_miss = tracker.evaluate_frame(
+            t0 + timedelta(seconds=3.2), "f_miss", None, None, False, "NO_POSE"
+        )
+        assert res_miss["state"] == "CANDIDATE"
+        assert res_miss["immobileSeconds"] == 1.0
+
+        # Frame dau tien co pose lai o 3.4s: tiep tuc giu 1.0s (khong cong thoi gian mu 0.4s)
+        res_back = tracker.evaluate_frame(
+            t0 + timedelta(seconds=3.4), "f_back", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        assert res_back["immobileSeconds"] == 1.0
+
+        # Frame ke tiep o 3.6s: cong tiep +0.2s -> 1.2s
+        res_next = tracker.evaluate_frame(
+            t0 + timedelta(seconds=3.6), "f_next", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        assert res_next["immobileSeconds"] == 1.2
+
+        # Mat pose vuot grace (0.8s > 0.5s): reset ve 0.0
+        res_long_miss = tracker.evaluate_frame(
+            t0 + timedelta(seconds=4.4), "f_miss_long", None, None, False, "NO_POSE"
+        )
+        assert res_long_miss["state"] == "CANDIDATE"
+        assert res_long_miss["immobileSeconds"] == 0.0
+    finally:
+        monkeypatch.delenv("FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS", raising=False)
+        get_settings.cache_clear()

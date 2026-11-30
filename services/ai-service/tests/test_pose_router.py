@@ -182,3 +182,39 @@ def test_nonfinite_bbox_is_rejected(client_with_token: TestClient) -> None:
         headers={"X-Internal-Token": "secret-token-123"},
     )
     assert response.status_code == 422
+
+
+def test_evaluate_fall_waits_for_slot_and_returns_provider_unavailable_on_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+
+    test_settings = Settings(
+        ai_internal_token="secret-token-123",
+        m2a_enabled=True,
+        pose_acquire_timeout_seconds=0.05,
+    )
+    monkeypatch.setattr(pose, "get_settings", lambda: test_settings)
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    busy_sem = threading.BoundedSemaphore(1)
+    busy_sem.acquire()
+    monkeypatch.setattr(pose, "inference_slots", busy_sem)
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/pose/fall",
+            data={
+                "trackId": "person-1",
+                "cameraSlug": "cam-front",
+                "frameTimestamp": "2026-10-11T12:00:00.000Z",
+            },
+            files={"image": ("frame.jpg", make_test_image_bytes())},
+            headers={"X-Internal-Token": "secret-token-123"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["poseAvailable"] is False
+        assert body["error"]["code"] == "PROVIDER_UNAVAILABLE"
+    finally:
+        busy_sem.release()
+        app.dependency_overrides.clear()

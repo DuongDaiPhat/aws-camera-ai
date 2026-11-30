@@ -82,6 +82,8 @@ class Settings(BaseSettings):
     fall_aspect_ratio_threshold: float = Field(0.90, gt=0, le=5, allow_inf_nan=False)
     pose_track_ttl_seconds: float = Field(60.0, gt=0, allow_inf_nan=False)
     pose_max_concurrent_requests: int = Field(2, ge=1)
+    pose_acquire_timeout_seconds: float = Field(0.5, ge=0.0, le=10.0, allow_inf_nan=False)
+    fall_immobility_dropout_grace_seconds: float = Field(0.0, ge=0.0, le=2.0, allow_inf_nan=False)
     pose_max_tracks: int = Field(128, ge=1)
     pose_max_image_bytes: int = Field(1048576, ge=1)
     pose_max_image_pixels: int = Field(2073600, ge=1)
@@ -96,6 +98,8 @@ class Settings(BaseSettings):
             raise ValueError("FALL_CANDIDATE_MAX_SECONDS must exceed the immobility interval")
         if self.fall_missing_pose_grace_seconds <= self.fall_max_valid_frame_gap_seconds:
             raise ValueError("Missing-pose grace must exceed the valid-frame gap")
+        if self.fall_immobility_dropout_grace_seconds >= self.fall_missing_pose_grace_seconds:
+            raise ValueError("Immobility dropout grace must be below missing-pose grace")
         if self.pose_track_ttl_seconds < self.fall_missing_pose_grace_seconds:
             raise ValueError("Track TTL must cover the missing-pose grace")
         return self

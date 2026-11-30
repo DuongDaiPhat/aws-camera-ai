@@ -165,7 +165,7 @@ def evaluate_fall(
         )
 
     try:
-        if not inference_slots.acquire(blocking=False):
+        if not inference_slots.acquire(timeout=settings.pose_acquire_timeout_seconds):
             return FallResponse.model_validate(
                 dict(
                     trackId=track_id,
