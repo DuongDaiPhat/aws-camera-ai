@@ -24,8 +24,11 @@ import {
   type PublicUser,
 } from './auth.types';
 import { LoginDto } from './dto/login.dto';
+import { CognitoLoginDto } from './dto/cognito-login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { AUTH_SETTINGS, type AuthSettings } from './auth.config';
+import { CognitoPasswordAuthService } from './cognito-password-auth.service';
+import type { CognitoTokenResult } from './cognito-password-auth.service';
 
 const REFRESH_TOKEN_COOKIE = 'camerai_refresh';
 
@@ -34,6 +37,7 @@ const REFRESH_TOKEN_COOKIE = 'camerai_refresh';
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
+    private readonly cognitoPasswordAuthService: CognitoPasswordAuthService,
     private readonly configService: ConfigService,
     @Inject(JWT_CONFIG) private readonly jwtConfig: JwtConfig | null,
     @Inject(AUTH_SETTINGS) private readonly settings: AuthSettings,
@@ -71,6 +75,27 @@ export class AuthController {
     const result = await this.authService.login(credentials, this.clientContext(request));
     this.setRefreshCookie(response, result.refreshToken);
     return result;
+  }
+
+  @Public()
+  @Post('cognito-token')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Đăng nhập trực tiếp bằng Cognito USER_PASSWORD_AUTH (không redirect)',
+    description:
+      'Proxy server-side tới Cognito InitiateAuth. Giữ giao diện đăng nhập branded của ứng dụng ' +
+      'thay vì chuyển hướng sang Cognito Hosted UI. Chỉ hoạt động khi AUTH_PROVIDER=cognito.',
+  })
+  @ApiResponse({ status: 200, description: 'Đăng nhập thành công, trả về Cognito token set' })
+  @ApiResponse({ status: 400, description: 'clientId không hợp lệ hoặc thiếu tham số' })
+  @ApiResponse({ status: 401, description: 'Email hoặc mật khẩu không đúng' })
+  @ApiResponse({ status: 423, description: 'Tài khoản bị khóa do sai quá nhiều lần' })
+  cognitoToken(@Body() body: CognitoLoginDto): Promise<CognitoTokenResult> {
+    return this.cognitoPasswordAuthService.initiateAuth(
+      body.username,
+      body.password,
+      body.clientId,
+    );
   }
 
   @Public()

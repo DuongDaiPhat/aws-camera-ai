@@ -3,12 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { AuthController } from '../src/auth/auth.controller';
 import { AuthService } from '../src/auth/auth.service';
+import { CognitoPasswordAuthService } from '../src/auth/cognito-password-auth.service';
 import { JWT_CONFIG } from '../src/auth/auth.types';
 import { AUTH_SETTINGS } from '../src/auth/auth.config';
 
 describe('AuthController', () => {
   let controller: AuthController;
   let authService: jest.Mocked<AuthService>;
+  let cognitoAuthService: { initiateAuth: jest.Mock };
 
   const mockResponse = (): Response => {
     const res: Record<string, jest.Mock> = {};
@@ -25,6 +27,10 @@ describe('AuthController', () => {
       getCurrentUser: jest.fn(),
     };
 
+    const mockCognitoPasswordAuthService = {
+      initiateAuth: jest.fn(),
+    };
+
     const mockConfigService = {
       get: jest.fn().mockReturnValue('production'),
     };
@@ -39,6 +45,7 @@ describe('AuthController', () => {
       controllers: [AuthController],
       providers: [
         { provide: AuthService, useValue: mockAuthService },
+        { provide: CognitoPasswordAuthService, useValue: mockCognitoPasswordAuthService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: JWT_CONFIG, useValue: mockJwtConfig },
         { provide: AUTH_SETTINGS, useValue: { provider: 'jwt' } },
@@ -47,6 +54,7 @@ describe('AuthController', () => {
 
     controller = module.get<AuthController>(AuthController);
     authService = module.get(AuthService);
+    cognitoAuthService = module.get(CognitoPasswordAuthService);
   });
 
   it('login tra ve ket qua va dat refresh cookie', async () => {
@@ -141,5 +149,29 @@ describe('AuthController', () => {
     const result = await controller.getCurrentUser(req);
     expect(result).toBe(mockUser);
     expect(authService.getCurrentUser).toHaveBeenCalledWith('test@example.com');
+  });
+
+  it('cognitoToken goi cognitoPasswordAuthService.initiateAuth', async () => {
+    const mockTokens = {
+      access_token: 'acc-token',
+      id_token: 'id-token',
+      refresh_token: 'ref-token',
+      expires_in: 3600,
+      token_type: 'Bearer',
+    };
+    cognitoAuthService.initiateAuth.mockResolvedValueOnce(mockTokens);
+
+    const result = await controller.cognitoToken({
+      username: 'admin@camerai.local',
+      password: 'Password123!',
+      clientId: 'test-client-id',
+    });
+
+    expect(result).toBe(mockTokens);
+    expect(cognitoAuthService.initiateAuth).toHaveBeenCalledWith(
+      'admin@camerai.local',
+      'Password123!',
+      'test-client-id',
+    );
   });
 });
