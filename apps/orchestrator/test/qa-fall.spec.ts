@@ -89,7 +89,7 @@ describe('QA fall safety regression', () => {
     { immobileSeconds: NaN },
     { confidence: 1.1 },
     { confirmedAt: '2026-10-18T00:00:17Z' },
-    { torsoAngleDeg: 30 },
+    { torsoAngleDeg: 60 },
   ])('rejects malformed confirmation evidence %j', async (patch) => {
     const { coordinator, repository } = setup({ ...confirmed, ...patch } as typeof confirmed);
     await coordinator.processFrame(context);

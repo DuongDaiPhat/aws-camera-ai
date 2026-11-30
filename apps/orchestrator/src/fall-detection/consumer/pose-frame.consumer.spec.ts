@@ -131,4 +131,101 @@ describe('PoseFrameConsumer', () => {
     // Assert
     expect(mockCoordinator.processFrame).not.toHaveBeenCalled();
   });
+
+  it('serializes per-camera processing and drops oldest queued frame when overloaded', async () => {
+    mockCamerasRepository.findBySlug.mockResolvedValue({
+      id: 'cam-uuid-1',
+      is_enabled: true,
+    } as never);
+
+    let releaseFirst!: () => void;
+    const processedFrames: string[] = [];
+    mockCoordinator.processFrame.mockImplementation(async (ctx) => {
+      processedFrames.push(ctx.frameId);
+      if (ctx.frameId === 'f-1') {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    });
+
+    const p1 = consumer.handlePoseFrame(
+      packEnvelope(
+        { ...createValidHeader(0), frameId: 'f-1' },
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      ),
+    );
+    // Allow camera lookup to finish so f-1 starts running
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const p2 = consumer.handlePoseFrame(
+      packEnvelope(
+        { ...createValidHeader(0), frameId: 'f-2' },
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      ),
+    );
+    const p3 = consumer.handlePoseFrame(
+      packEnvelope(
+        { ...createValidHeader(0), frameId: 'f-3' },
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      ),
+    );
+    const p4 = consumer.handlePoseFrame(
+      packEnvelope(
+        { ...createValidHeader(0), frameId: 'f-4' },
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      ),
+    );
+
+    // Wait for enqueueing (async findBySlug) before releasing f-1
+    await new Promise((r) => setTimeout(r, 10));
+    expect(processedFrames).toEqual(['f-1']);
+
+    releaseFirst();
+    await Promise.all([p1, p2, p3, p4]);
+
+    // Queue size per camera = 2 -> f-2 dropped, only f-3 and f-4 run sequentially after f-1
+    expect(processedFrames).toEqual(['f-1', 'f-3', 'f-4']);
+  });
+
+  it('drops queued frame if it becomes stale while waiting for its turn', async () => {
+    mockCamerasRepository.findBySlug.mockResolvedValue({
+      id: 'cam-uuid-1',
+      is_enabled: true,
+    } as never);
+
+    let releaseFirst!: () => void;
+    const processedFrames: string[] = [];
+    mockCoordinator.processFrame.mockImplementation(async (ctx) => {
+      processedFrames.push(ctx.frameId);
+      if (ctx.frameId === 'f-1') {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    });
+
+    const p1 = consumer.handlePoseFrame(
+      packEnvelope(
+        { ...createValidHeader(0), frameId: 'f-1' },
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 5));
+
+    // Nearly stale at enqueue (-0.98s), becomes stale (> 1.0s) after waiting 40ms
+    const p2 = consumer.handlePoseFrame(
+      packEnvelope(
+        { ...createValidHeader(-0.98), frameId: 'f-stale-queued' },
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 40));
+
+    releaseFirst();
+    await Promise.all([p1, p2]);
+
+    expect(processedFrames).toEqual(['f-1']);
+  });
 });
