@@ -19,7 +19,11 @@ vi.mock('@/lib/cognito-password-login', async (importOriginal) => {
   return { ...actual, loginWithCognitoPassword: cognitoLoginMock };
 });
 vi.mock('@/lib/auth-client', () => ({ login: loginMock }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh: vi.fn() }) }));
+
+Object.defineProperty(window, 'location', {
+  value: { ...window.location, replace },
+  configurable: true,
+});
 
 describe('login form', () => {
   it('prevents submitting credentials through a native GET while JavaScript is loading', () => {

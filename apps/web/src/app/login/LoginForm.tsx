@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import { ApiError, setAccessToken } from '@/lib/api-client';
 import { login } from '@/lib/auth-client';
 import { markLoginEntrance } from '@/lib/login-entrance';
@@ -11,7 +10,6 @@ import { clearBrowserSession } from '@/lib/auth-session';
 import styles from './login.module.css';
 
 export function LoginForm() {
-  const router = useRouter();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [email, setEmail] = useState('');
@@ -60,8 +58,9 @@ export function LoginForm() {
         await login(credentials);
       }
       markLoginEntrance();
-      router.replace('/');
-      router.refresh();
+      // Full browser navigation ensures middleware and RSC see the new session cookie
+      // immediately instead of hitting Next.js client router's stale redirect cache.
+      window.location.replace('/');
     } catch (error: unknown) {
       setErrorMessage(toLoginErrorMessage(error));
     } finally {
