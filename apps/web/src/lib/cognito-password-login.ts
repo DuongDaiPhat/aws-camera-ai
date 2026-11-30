@@ -46,7 +46,6 @@ export async function loginWithCognitoPassword(
       username: credentials.email,
       password: credentials.password,
       clientId,
-      scope,
     }),
   });
 
