@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { LoginForm } from './LoginForm';
 import { getAuthConfig } from '@/lib/auth-config';
-import { loginWithCognitoPassword } from '@/lib/cognito-password-login';
+import { CognitoLoginError, loginWithCognitoPassword } from '@/lib/cognito-password-login';
 import { consumeLoginEntrance } from '@/lib/login-entrance';
 
 const { loginMock, cognitoLoginMock, replace } = vi.hoisted(() => ({
@@ -127,6 +127,43 @@ it('renders inline email/password form for Cognito and signs in without Hosted U
     });
     expect(replace).toHaveBeenCalledWith('/');
     expect(consumeLoginEntrance()).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it.each([
+  ['EMAIL_OR_PASSWORD_INCORRECT', 'Email hoặc mật khẩu không đúng'],
+  ['ACCOUNT_LOCKED', 'Tài khoản tạm khóa trong 15 phút'],
+  ['UNKNOWN', 'Không kết nối được hệ thống'],
+] as const)('displays localized error message for CognitoLoginError %s', async (code, expected) => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  cognitoLoginMock.mockReset().mockRejectedValue(new CognitoLoginError(code));
+  vi.mocked(getAuthConfig).mockResolvedValueOnce({
+    provider: 'cognito',
+    cognito: {
+      authority: 'https://issuer.invalid/pool',
+      clientId: 'client',
+      domain: 'https://login.invalid',
+      scope: 'openid email profile',
+    },
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<LoginForm />));
+    const form = host.querySelector('form')!;
+    form.querySelector<HTMLInputElement>('[name="email"]')!.value = 'admin@camerai.local';
+    form.querySelector<HTMLInputElement>('[name="password"]')!.value = 'ArgusAI@2026!';
+    await act(async () =>
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(host.querySelector('#login-error')?.textContent).toContain(expected);
   } finally {
     await act(async () => root.unmount());
     host.remove();

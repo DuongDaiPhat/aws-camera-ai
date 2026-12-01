@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loginWithCognitoPassword } from './cognito-password-login';
+import { CognitoLoginError, loginWithCognitoPassword } from './cognito-password-login';
+import * as cognitoSession from './cognito-session';
 import { getCognitoManager } from './cognito-session';
 import { getAccessToken, setAccessToken } from './api-client';
 import { clearBrowserSession, SESSION_COOKIE } from './auth-session';
@@ -57,5 +58,90 @@ describe('loginWithCognitoPassword', () => {
     expect(storedUser).not.toBeNull();
     expect(storedUser?.access_token).toBe('access-tok-123');
     expect(storedUser?.refresh_token).toBe('refresh-tok-789');
+  });
+
+  it('throws when auth provider is not cognito', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ provider: 'jwt' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(
+      loginWithCognitoPassword({ email: 'admin@camerai.local', password: 'Password@123' }),
+    ).rejects.toThrow('Ứng dụng không dùng Cognito.');
+  });
+
+  it('maps 401, 423, and 500 responses to CognitoLoginError codes', async () => {
+    const authConfig = {
+      provider: 'cognito' as const,
+      cognito: {
+        authority: 'https://cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_test',
+        clientId: 'test-client-id',
+        domain: 'https://auth.example.test',
+        scope: 'openid email profile',
+      },
+    };
+
+    const mockTokenStatus = (status: number, body: Record<string, unknown> = {}) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.endsWith('/auth/config')) {
+          return new Response(JSON.stringify(authConfig), { status: 200 });
+        }
+        return new Response(JSON.stringify(body), { status });
+      });
+    };
+
+    mockTokenStatus(401);
+    await expect(
+      loginWithCognitoPassword({ email: 'admin@camerai.local', password: 'wrong' }),
+    ).rejects.toMatchObject({ name: 'CognitoLoginError', code: 'EMAIL_OR_PASSWORD_INCORRECT' });
+
+    vi.restoreAllMocks();
+    mockTokenStatus(423);
+    await expect(
+      loginWithCognitoPassword({ email: 'admin@camerai.local', password: 'wrong' }),
+    ).rejects.toMatchObject({ name: 'CognitoLoginError', code: 'ACCOUNT_LOCKED' });
+
+    vi.restoreAllMocks();
+    mockTokenStatus(500, { message: 'Internal error' });
+    await expect(
+      loginWithCognitoPassword({ email: 'admin@camerai.local', password: 'wrong' }),
+    ).rejects.toThrow(CognitoLoginError);
+  });
+
+  it('falls back to sessionStorage when manager.storeUser is unavailable', async () => {
+    const authConfig = {
+      provider: 'cognito' as const,
+      cognito: {
+        authority: 'https://cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_test',
+        clientId: 'test-client-id',
+        domain: 'https://auth.example.test',
+        scope: 'openid email profile',
+      },
+    };
+    vi.spyOn(cognitoSession, 'getCognitoManager').mockResolvedValueOnce({} as never);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/auth/config')) {
+        return new Response(JSON.stringify(authConfig), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          access_token: 'acc-fallback',
+          refresh_token: 'ref-fallback',
+        }),
+        { status: 200 },
+      );
+    });
+
+    await loginWithCognitoPassword({ email: 'admin@camerai.local', password: 'Password@123' });
+
+    const raw = window.sessionStorage.getItem(
+      `oidc.user:${authConfig.cognito.authority}:${authConfig.cognito.clientId}`,
+    );
+    expect(raw).toContain('acc-fallback');
   });
 });
