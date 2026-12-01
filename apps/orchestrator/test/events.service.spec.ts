@@ -415,11 +415,14 @@ describe('EventsService (US-06)', () => {
 
       const beforeCall = Date.now();
       const stats = await service.getStats(1);
+      const afterCall = Date.now();
       const since = eventsRepository.getEventStats.mock.calls[0][0];
 
       expect(stats.latestPendingEvent).toBeNull();
-      expect(beforeCall - since.getTime()).toBeGreaterThanOrEqual(60 * 60 * 1000);
-      expect(beforeCall - since.getTime()).toBeLessThan(61 * 60 * 1000);
+      // `since` = Date.now() (ben trong service) - 1h, nen phai nam giua hai moc truoc/sau loi goi.
+      const windowMs = 60 * 60 * 1000;
+      expect(since.getTime()).toBeGreaterThanOrEqual(beforeCall - windowMs);
+      expect(since.getTime()).toBeLessThanOrEqual(afterCall - windowMs);
     });
   });
 
