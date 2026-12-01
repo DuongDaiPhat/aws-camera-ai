@@ -1,18 +1,15 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import { ApiError, setAccessToken } from '@/lib/api-client';
 import { login } from '@/lib/auth-client';
 import { markLoginEntrance } from '@/lib/login-entrance';
 import { getAuthConfig, type AuthConfig } from '@/lib/auth-config';
-import { startCognitoLogin } from '@/lib/cognito-login';
+import { CognitoLoginError, loginWithCognitoPassword } from '@/lib/cognito-password-login';
 import { clearBrowserSession } from '@/lib/auth-session';
-import { Icon } from '@/components/ui/Icon';
 import styles from './login.module.css';
 
 export function LoginForm() {
-  const router = useRouter();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [email, setEmail] = useState('');
@@ -39,17 +36,6 @@ export function LoginForm() {
     };
   }, []);
 
-  async function handleCognitoLogin(): Promise<void> {
-    setSubmitting(true);
-    setErrorMessage(null);
-    try {
-      await startCognitoLogin();
-    } catch {
-      setErrorMessage('Không mở được trang đăng nhập. Hãy thử lại.');
-      setSubmitting(false);
-    }
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -63,10 +49,18 @@ export function LoginForm() {
     setErrorMessage(null);
 
     try {
-      await login(credentials);
+      if (authConfig?.provider === 'cognito') {
+        // Inline password flow: keeps the branded login page, Cognito still
+        // handles credential verification and token issuance server-side.
+        // No redirect to Cognito Hosted UI (FR-UX: consistent branding).
+        await loginWithCognitoPassword(credentials);
+      } else {
+        await login(credentials);
+      }
       markLoginEntrance();
-      router.replace('/');
-      router.refresh();
+      // Full browser navigation ensures middleware and RSC see the new session cookie
+      // immediately instead of hitting Next.js client router's stale redirect cache.
+      window.location.replace('/');
     } catch (error: unknown) {
       setErrorMessage(toLoginErrorMessage(error));
     } finally {
@@ -79,28 +73,6 @@ export function LoginForm() {
       <p className={styles.authStatus} role={errorMessage ? 'alert' : 'status'}>
         {errorMessage ?? 'Đang tải…'}
       </p>
-    );
-  }
-
-  if (authConfig.provider === 'cognito') {
-    return (
-      <div className={styles.form}>
-        {errorMessage && (
-          <p className={styles.error} role="alert">
-            {errorMessage}
-          </p>
-        )}
-        <button
-          className={styles.submitButton}
-          type="button"
-          disabled={isSubmitting}
-          onClick={handleCognitoLogin}
-        >
-          <Icon name="shield" size={18} />
-          {isSubmitting ? 'Đang chuyển đến AWS…' : 'Đăng nhập bằng AWS'}
-        </button>
-        <p className={styles.securityNote}>Bạn sẽ được chuyển đến AWS để xác thực tài khoản.</p>
-      </div>
     );
   }
 
@@ -166,6 +138,15 @@ export function LoginForm() {
 }
 
 function toLoginErrorMessage(error: unknown): string {
+  if (error instanceof CognitoLoginError) {
+    if (error.code === 'EMAIL_OR_PASSWORD_INCORRECT') {
+      return 'Email hoặc mật khẩu không đúng. Hãy kiểm tra và thử lại.';
+    }
+    if (error.code === 'ACCOUNT_LOCKED') {
+      return 'Tài khoản tạm khóa trong 15 phút vì đăng nhập sai nhiều lần.';
+    }
+    return 'Không kết nối được hệ thống. Hãy thử lại sau ít phút.';
+  }
   if (error instanceof ApiError && error.status === 423) {
     return 'Tài khoản tạm khóa trong 15 phút vì đăng nhập sai nhiều lần.';
   }

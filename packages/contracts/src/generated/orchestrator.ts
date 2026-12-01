@@ -437,6 +437,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/cognito-token': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Dang nhap truc tiep bang Cognito USER_PASSWORD_AUTH
+     * @description Proxy server-side toi Cognito InitiateAuth (USER_PASSWORD_AUTH), giu giao dien
+     *     LoginForm cua ung dung thay vi redirect sang Cognito Hosted UI. Chi hoat dong khi
+     *     `AUTH_PROVIDER=cognito`.
+     */
+    post: operations['cognitoToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/refresh': {
     parameters: {
       query?: never;
@@ -1990,6 +2012,21 @@ export interface components {
       /** @description So giay con hieu luc cua access token (mac dinh 3600). */
       expiresIn: number;
       user: components['schemas']['User'];
+    };
+    CognitoLoginRequest: {
+      /** Format: email */
+      username: string;
+      /** Format: password */
+      password: string;
+      clientId: string;
+    };
+    CognitoTokenResponse: {
+      access_token: string;
+      id_token: string;
+      refresh_token: string;
+      /** @description So giay con hieu luc cua access token (mac dinh 3600). */
+      expires_in: number;
+      token_type: string;
     };
     User: {
       /** Format: uuid */
@@ -4634,6 +4671,58 @@ export interface operations {
         };
       };
       /** @description Tai khoan dang bi khoa tam thoi (FR-AUT-03) */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  cognitoToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CognitoLoginRequest'];
+      };
+    };
+    responses: {
+      /** @description Dang nhap Cognito thanh cong, tra ve bo token Cognito */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CognitoTokenResponse'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      /** @description Sai email, mat khau hoac tai khoan chua duoc xac nhan */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description AUTH_PROVIDER khong phai cognito hoac Cognito yeu cau challenge bo sung */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Tai khoan tam khoa do dang nhap sai nhieu lan */
       423: {
         headers: {
           [name: string]: unknown;

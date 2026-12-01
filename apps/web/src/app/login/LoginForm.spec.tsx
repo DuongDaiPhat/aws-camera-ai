@@ -5,14 +5,25 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { LoginForm } from './LoginForm';
 import { getAuthConfig } from '@/lib/auth-config';
-import { startCognitoLogin } from '@/lib/cognito-login';
+import { CognitoLoginError, loginWithCognitoPassword } from '@/lib/cognito-password-login';
 import { consumeLoginEntrance } from '@/lib/login-entrance';
 
-const { loginMock, replace } = vi.hoisted(() => ({ loginMock: vi.fn(), replace: vi.fn() }));
+const { loginMock, cognitoLoginMock, replace } = vi.hoisted(() => ({
+  loginMock: vi.fn(),
+  cognitoLoginMock: vi.fn(),
+  replace: vi.fn(),
+}));
 vi.mock('@/lib/auth-config', () => ({ getAuthConfig: vi.fn(async () => ({ provider: 'jwt' })) }));
-vi.mock('@/lib/cognito-login', () => ({ startCognitoLogin: vi.fn(async () => {}) }));
+vi.mock('@/lib/cognito-password-login', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/cognito-password-login')>();
+  return { ...actual, loginWithCognitoPassword: cognitoLoginMock };
+});
 vi.mock('@/lib/auth-client', () => ({ login: loginMock }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh: vi.fn() }) }));
+
+Object.defineProperty(window, 'location', {
+  value: { ...window.location, replace },
+  configurable: true,
+});
 
 describe('login form', () => {
   it('prevents submitting credentials through a native GET while JavaScript is loading', () => {
@@ -81,8 +92,14 @@ it('does not schedule an entrance after failed authentication', async () => {
   }
 });
 
-it('starts Cognito without queuing the entrance before callback authentication succeeds', async () => {
+it('renders inline email/password form for Cognito and signs in without Hosted UI redirect', async () => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
   consumeLoginEntrance();
+  cognitoLoginMock.mockReset().mockResolvedValue(undefined);
+  replace.mockClear();
   vi.mocked(getAuthConfig).mockResolvedValueOnce({
     provider: 'cognito',
     cognito: {
@@ -97,10 +114,56 @@ it('starts Cognito without queuing the entrance before callback authentication s
   const root = createRoot(host);
   try {
     await act(async () => root.render(<LoginForm />));
-    expect(host.querySelector('form')).toBeNull();
-    await act(async () => host.querySelector<HTMLButtonElement>('button')?.click());
-    expect(startCognitoLogin).toHaveBeenCalledOnce();
-    expect(consumeLoginEntrance()).toBeNull();
+    const form = host.querySelector('form');
+    expect(form).not.toBeNull();
+    form!.querySelector<HTMLInputElement>('[name="email"]')!.value = 'admin@camerai.local';
+    form!.querySelector<HTMLInputElement>('[name="password"]')!.value = 'ArgusAI@2026!';
+    await act(async () =>
+      form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(loginWithCognitoPassword).toHaveBeenCalledWith({
+      email: 'admin@camerai.local',
+      password: 'ArgusAI@2026!',
+    });
+    expect(replace).toHaveBeenCalledWith('/');
+    expect(consumeLoginEntrance()).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it.each([
+  ['EMAIL_OR_PASSWORD_INCORRECT', 'Email hoặc mật khẩu không đúng'],
+  ['ACCOUNT_LOCKED', 'Tài khoản tạm khóa trong 15 phút'],
+  ['UNKNOWN', 'Không kết nối được hệ thống'],
+] as const)('displays localized error message for CognitoLoginError %s', async (code, expected) => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  cognitoLoginMock.mockReset().mockRejectedValue(new CognitoLoginError(code));
+  vi.mocked(getAuthConfig).mockResolvedValueOnce({
+    provider: 'cognito',
+    cognito: {
+      authority: 'https://issuer.invalid/pool',
+      clientId: 'client',
+      domain: 'https://login.invalid',
+      scope: 'openid email profile',
+    },
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<LoginForm />));
+    const form = host.querySelector('form')!;
+    form.querySelector<HTMLInputElement>('[name="email"]')!.value = 'admin@camerai.local';
+    form.querySelector<HTMLInputElement>('[name="password"]')!.value = 'ArgusAI@2026!';
+    await act(async () =>
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(host.querySelector('#login-error')?.textContent).toContain(expected);
   } finally {
     await act(async () => root.unmount());
     host.remove();

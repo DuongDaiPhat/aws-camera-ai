@@ -26,6 +26,7 @@ import { ResourceAccessGuard } from './resource-access.guard';
 import { AUTH_SETTINGS, readAuthSettings, type AuthSettings } from './auth.config';
 import { CognitoTokenService } from './cognito-token.service';
 import { CognitoVerifierService } from './cognito-verifier.service';
+import { CognitoPasswordAuthService } from './cognito-password-auth.service';
 import { DatabaseService } from '../database/database.service';
 
 @Module({
@@ -36,6 +37,7 @@ import { DatabaseService } from '../database/database.service';
     AuthService,
     PostgresAuthRepository,
     Argon2PasswordHasher,
+    CognitoPasswordAuthService,
     { provide: AUTH_SETTINGS, inject: [ConfigService], useFactory: readAuthSettings },
     { provide: AUTH_REPOSITORY, useExisting: PostgresAuthRepository },
     { provide: PASSWORD_HASHER, useExisting: Argon2PasswordHasher },
