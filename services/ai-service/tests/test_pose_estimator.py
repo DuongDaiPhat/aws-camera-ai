@@ -111,3 +111,26 @@ def test_fallback_full_frame_uses_multi_pose_landmarker_and_matches_target_bbox(
     assert kps is not None
     assert geom is not None
     assert kps[11].x == pytest.approx(0.60)
+
+
+def test_pose_estimator_close_closes_both_landmarkers_and_handles_error() -> None:
+    class FakeClosable:
+        def __init__(self, should_fail: bool = False) -> None:
+            self.closed = False
+            self._should_fail = should_fail
+
+        def close(self) -> None:
+            self.closed = True
+            if self._should_fail:
+                raise RuntimeError("close failed")
+
+    estimator = PoseEstimator.__new__(PoseEstimator)
+    roi_lm = FakeClosable(should_fail=True)
+    full_lm = FakeClosable(should_fail=False)
+    estimator._landmarker = roi_lm
+    estimator._full_frame_landmarker = full_lm
+
+    estimator.close()
+
+    assert roi_lm.closed is True
+    assert full_lm.closed is True

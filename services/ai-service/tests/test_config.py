@@ -70,6 +70,7 @@ def test_gia_tri_mac_dinh_khop_voi_tai_lieu() -> None:
         {"fall_immobility_seconds": 60},
         {"fall_recovery_angle_deg": 20},
         {"fall_max_valid_frame_gap_seconds": 5},
+        {"fall_missing_pose_grace_seconds": 1.0, "fall_immobility_dropout_grace_seconds": 1.5},
         {"pose_track_ttl_seconds": 4},
     ],
 )
