@@ -228,4 +228,99 @@ describe('PoseFrameConsumer', () => {
 
     expect(processedFrames).toEqual(['f-1']);
   });
+
+  it('caps concurrent camera processing at POSE_MAX_CONCURRENT_CAMERAS', async () => {
+    mockCamerasRepository.findBySlug.mockImplementation(
+      async (slug: string) => ({ id: `uuid-${slug}`, is_enabled: true }) as never,
+    );
+
+    const active: string[] = [];
+    let peakConcurrent = 0;
+    const releases: Record<string, () => void> = {};
+
+    mockCoordinator.processFrame.mockImplementation(async (ctx) => {
+      active.push(ctx.cameraSlug);
+      peakConcurrent = Math.max(peakConcurrent, active.length);
+      await new Promise<void>((resolve) => {
+        releases[ctx.cameraSlug] = resolve;
+      });
+      active.splice(active.indexOf(ctx.cameraSlug), 1);
+    });
+
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+    const p1 = consumer.handlePoseFrame(
+      packEnvelope({ ...createValidHeader(0), cameraSlug: 'cam-1', frameId: 'f-1' }, fakeJpeg),
+    );
+    const p2 = consumer.handlePoseFrame(
+      packEnvelope({ ...createValidHeader(0), cameraSlug: 'cam-2', frameId: 'f-2' }, fakeJpeg),
+    );
+    const p3 = consumer.handlePoseFrame(
+      packEnvelope({ ...createValidHeader(0), cameraSlug: 'cam-3', frameId: 'f-3' }, fakeJpeg),
+    );
+
+    await new Promise((r) => setTimeout(r, 15));
+    expect(peakConcurrent).toBe(2);
+    expect(releases['cam-1']).toBeDefined();
+    expect(releases['cam-2']).toBeDefined();
+    expect(releases['cam-3']).toBeUndefined();
+
+    releases['cam-1']();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(releases['cam-3']).toBeDefined();
+
+    releases['cam-2']();
+    releases['cam-3']();
+    await Promise.all([p1, p2, p3]);
+  });
+
+  it('resolves queued frames and stops pumping on onModuleDestroy', async () => {
+    mockCamerasRepository.findBySlug.mockResolvedValue({
+      id: 'cam-uuid-1',
+      is_enabled: true,
+    } as never);
+
+    let releaseFirst!: () => void;
+    const processedFrames: string[] = [];
+    mockCoordinator.processFrame.mockImplementation(async (ctx) => {
+      processedFrames.push(ctx.frameId);
+      if (ctx.frameId === 'f-1') {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    });
+
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+    const p1 = consumer.handlePoseFrame(
+      packEnvelope({ ...createValidHeader(0), frameId: 'f-1' }, fakeJpeg),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const p2 = consumer.handlePoseFrame(
+      packEnvelope({ ...createValidHeader(0), frameId: 'f-2' }, fakeJpeg),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+
+    consumer.onModuleDestroy();
+    await p2;
+    releaseFirst();
+    await p1;
+
+    expect(processedFrames).toEqual(['f-1']);
+  });
+
+  it('logs coordinator errors without rejecting handlePoseFrame', async () => {
+    mockCamerasRepository.findBySlug.mockResolvedValue({
+      id: 'cam-uuid-1',
+      is_enabled: true,
+    } as never);
+    mockCoordinator.processFrame.mockRejectedValueOnce(new Error('coordinator boom'));
+
+    await expect(
+      consumer.handlePoseFrame(
+        packEnvelope(createValidHeader(0), Buffer.from([0xff, 0xd8, 0xff, 0xe0])),
+      ),
+    ).resolves.toBeUndefined();
+  });
 });
