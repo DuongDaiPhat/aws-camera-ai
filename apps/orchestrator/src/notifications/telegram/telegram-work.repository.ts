@@ -5,6 +5,13 @@ import type { TelegramCallback } from './telegram-callback.service';
 type InboxBody =
   | TelegramCallback
   | { kind: 'LINK'; actorId: string; chatId: string; tokenHash: string }
+  | {
+      kind: 'GROUP_LINK';
+      actorId: string;
+      chatId: string;
+      chatTitle: string | null;
+      tokenHash: string;
+    }
   | { kind: 'IGNORED'; updateId: number };
 
 export interface TelegramInboxJob {
@@ -46,10 +53,26 @@ export class TelegramWorkRepository {
       user_id: string;
       wellness_check_id: string | null;
     }>(
-      `SELECT n.event_id, u.id AS user_id, r.id AS wellness_check_id FROM notifications n
-       JOIN users u ON u.id = n.recipient_user_id
-       LEFT JOIN wellness_check_runs r ON r.event_id=n.event_id AND r.resident_user_id=u.id
-       WHERE n.id = $1 AND u.telegram_user_id = $2 LIMIT 1`,
+      `SELECT n.event_id, actor.id AS user_id, r.id AS wellness_check_id
+       FROM notifications n
+       JOIN users recipient ON recipient.id = n.recipient_user_id
+       LEFT JOIN household_settings hs
+         ON hs.owner_user_id = COALESCE(recipient.household_owner_id, recipient.id)
+       JOIN users actor
+         ON actor.telegram_user_id = $2
+        AND actor.is_active = TRUE
+        AND (
+          actor.id = recipient.id
+          OR (
+            hs.telegram_group_chat_id IS NOT NULL
+            AND n.provider_chat_id = hs.telegram_group_chat_id
+            AND shares_camera_household(actor.id, recipient.id)
+          )
+        )
+       LEFT JOIN wellness_check_runs r ON r.event_id = n.event_id AND r.resident_user_id = actor.id
+       WHERE n.id = $1
+       ORDER BY (actor.id = recipient.id) DESC
+       LIMIT 1`,
       [notificationId, telegramUserId],
     );
     const row = result.rows[0];

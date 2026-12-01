@@ -1,20 +1,34 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { UserRound, LockKeyhole, MessageCircle, HardDrive } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import {
+  UserRound,
+  LockKeyhole,
+  MessageCircle,
+  HardDrive,
+  Users,
+  QrCode,
+  Unlink,
+} from 'lucide-react';
 import {
   getAccountSettings,
   saveProfile,
   changePassword,
   saveNotificationPreferences,
   saveHouseholdSettings,
+  createTelegramLink,
+  getHouseholdTelegramGroup,
+  createHouseholdTelegramGroupLink,
+  unlinkHouseholdTelegramGroup,
   type AccountSettings,
+  type HouseholdTelegramGroup,
   type NotificationPreferences,
+  type TelegramLinkPayload,
 } from '@/lib/household-client';
 import { useHousehold } from '@/hooks/useHousehold';
 import { AlertDeliverySettings } from '@/components/settings/AlertDeliverySettings';
 import { EscalationRulesSection } from '@/components/settings/EscalationRulesSection';
 import { AiModulesSettings } from './AiModulesSettings';
+import { TelegramQrPanel } from './TelegramQrPanel';
 import styles from './household.module.css';
 import compact from './caregiver-settings.module.css';
 
@@ -22,15 +36,23 @@ const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Không thực hiện được. Vui lòng thử lại.';
 function AccountPanels() {
   const [account, setAccount] = useState<AccountSettings | null>(null),
+    [group, setGroup] = useState<HouseholdTelegramGroup | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
-    [telegram, setTelegram] = useState<{ linkToken: string; expiresAt: string } | null>(null);
+    [telegram, setTelegram] = useState<TelegramLinkPayload | null>(null),
+    [groupQr, setGroupQr] = useState<TelegramLinkPayload | null>(null);
   useEffect(() => {
     const abort = new AbortController();
     const load = () => {
-      void getAccountSettings(abort.signal)
-        .then(setAccount)
+      void Promise.all([
+        getAccountSettings(abort.signal),
+        getHouseholdTelegramGroup(abort.signal).catch(() => null),
+      ])
+        .then(([acc, grp]) => {
+          setAccount(acc);
+          if (grp) setGroup(grp);
+        })
         .catch((e: unknown) => {
           if (!abort.signal.aborted) setError(errorText(e));
         });
@@ -46,6 +68,36 @@ function AccountPanels() {
       window.removeEventListener('camerai-profile-updated', onProfileUpdated);
     };
   }, []);
+  useEffect(() => {
+    if (!telegram) return;
+    const timer = window.setInterval(() => {
+      void getAccountSettings()
+        .then((next) => {
+          setAccount(next);
+          if (next.telegramLinked) {
+            setTelegram(null);
+            setNotice('Đã liên kết Telegram thành công.');
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [telegram]);
+  useEffect(() => {
+    if (!groupQr) return;
+    const timer = window.setInterval(() => {
+      void getHouseholdTelegramGroup()
+        .then((next) => {
+          setGroup(next);
+          if (next.linked) {
+            setGroupQr(null);
+            setNotice('Đã gắn nhóm Telegram gia đình thành công.');
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [groupQr]);
   async function run(work: () => Promise<void>, message: string) {
     setBusy(true);
     setError('');
@@ -186,36 +238,102 @@ function AccountPanels() {
               disabled={busy}
               onClick={() =>
                 void run(
-                  async () =>
-                    setTelegram(await apiFetch('/auth/telegram/link', { method: 'POST' })),
-                  'Đã tạo mã liên kết Telegram một lần.',
+                  async () => setTelegram(await createTelegramLink()),
+                  'Đã tạo mã QR liên kết Telegram.',
                 )
               }
             >
-              Tạo mã liên kết
+              <QrCode size={15} /> Tạo mã QR liên kết
             </button>
             <button
               disabled={busy}
               onClick={() =>
-                void run(
-                  async () => setAccount(await getAccountSettings()),
-                  'Đã kiểm tra trạng thái Telegram.',
-                )
+                void run(async () => {
+                  const [acc, grp] = await Promise.all([
+                    getAccountSettings(),
+                    getHouseholdTelegramGroup().catch(() => null),
+                  ]);
+                  setAccount(acc);
+                  if (grp) setGroup(grp);
+                }, 'Đã kiểm tra trạng thái Telegram.')
               }
             >
               Kiểm tra trạng thái
             </button>
           </div>
           {telegram && (
-            <div className={compact.telegramCode}>
-              <p>
-                Gửi lệnh này cho bot Telegram của dự án trước{' '}
-                {new Date(telegram.expiresAt).toLocaleTimeString('vi-VN')}:
-              </p>
-              <code>/start {telegram.linkToken}</code>
-              <p>Mã chỉ dùng một lần. Sau khi gửi lệnh, bấm kiểm tra trạng thái.</p>
-            </div>
+            <TelegramQrPanel
+              title="Quét QR để liên kết Telegram cá nhân"
+              hint="Mở camera điện thoại quét mã QR (hoặc bấm Mở Telegram ngay) → bấm Start trong Bot. Nếu hộ đã gắn nhóm gia đình, Bot sẽ tự gửi nút vào nhóm."
+              payload={telegram}
+              commandPrefix="join_"
+              busy={busy}
+              onRefresh={() =>
+                void run(
+                  async () => setTelegram(await createTelegramLink()),
+                  'Đã tạo mã QR liên kết Telegram mới.',
+                )
+              }
+              onClose={() => setTelegram(null)}
+            />
           )}
+          <div className={compact.telegramCode}>
+            <h3>
+              <Users size={16} /> Nhóm Telegram gia đình
+            </h3>
+            <p>
+              {group?.linked
+                ? `Đã gắn nhóm: ${group.groupTitle || 'Nhóm Telegram gia đình'}`
+                : 'Chưa gắn nhóm Telegram gia đình. Chủ hộ tạo 1 nhóm Telegram rồi bấm gắn nhóm bên dưới.'}
+            </p>
+            <div className={styles.actions}>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    async () => setGroupQr(await createHouseholdTelegramGroupLink()),
+                    'Đã tạo liên kết gắn nhóm Telegram gia đình.',
+                  )
+                }
+              >
+                <QrCode size={15} /> {group?.linked ? 'Đổi nhóm gia đình' : 'Gắn nhóm gia đình'}
+              </button>
+              {group?.linked && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await unlinkHouseholdTelegramGroup();
+                      setGroup({
+                        linked: false,
+                        groupTitle: null,
+                        linkedAt: null,
+                        groupAlertsEnabled: true,
+                      });
+                    }, 'Đã hủy liên kết nhóm Telegram gia đình.')
+                  }
+                >
+                  <Unlink size={15} /> Hủy gắn nhóm
+                </button>
+              )}
+            </div>
+            {groupQr && (
+              <TelegramQrPanel
+                title="Gắn nhóm Telegram gia đình (làm 1 lần)"
+                hint="Bấm Mở Telegram ngay (hoặc quét QR bằng điện thoại chủ hộ) → chọn nhóm Telegram gia đình → thêm Bot làm Admin có quyền Invite Users via Link."
+                payload={groupQr}
+                commandPrefix="grp_"
+                busy={busy}
+                onRefresh={() =>
+                  void run(
+                    async () => setGroupQr(await createHouseholdTelegramGroupLink()),
+                    'Đã tạo lại liên kết gắn nhóm Telegram.',
+                  )
+                }
+                onClose={() => setGroupQr(null)}
+              />
+            )}
+          </div>
         </section>
         <section className={`${styles.panel} ${compact.accountSection}`}>
           <h3>Tùy chọn nhận cảnh báo</h3>

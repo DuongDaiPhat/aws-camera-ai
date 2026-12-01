@@ -73,14 +73,57 @@ export class TelegramWorkWorker implements OnModuleInit, OnModuleDestroy {
     try {
       const update = job.update_body;
       let outcome = job.outcome;
+      let inviteButton: { text: string; url: string } | null = null;
       if (outcome === null) {
         if (update.kind === 'CALLBACK') {
           outcome = await this.callbacks.confirm({ ...update, updateId: Number(job.update_id) });
         } else if (update.kind === 'LINK') {
-          const linked = await this.links.consume(update.tokenHash, update.actorId, update.chatId);
-          outcome = linked
-            ? 'Đã liên kết Telegram với tài khoản CameraAI.'
-            : 'Mã liên kết không hợp lệ hoặc đã hết hạn.';
+          const result =
+            typeof this.links.consumeDetailed === 'function'
+              ? await this.links.consumeDetailed(update.tokenHash, update.actorId, update.chatId)
+              : {
+                  linked: await this.links.consume(update.tokenHash, update.actorId, update.chatId),
+                  householdGroupChatId: null,
+                  householdGroupTitle: null,
+                };
+          if (!result.linked) {
+            outcome = 'Mã liên kết không hợp lệ hoặc đã hết hạn.';
+          } else if (result.householdGroupChatId && this.telegram.createChatInviteLink) {
+            try {
+              const ttl = this.config.groupInviteTtlSeconds ?? 600;
+              const invite = await this.telegram.createChatInviteLink(result.householdGroupChatId, {
+                memberLimit: 1,
+                expireDateUnix: Math.floor(Date.now() / 1000) + ttl,
+                name: 'CameraAI Family Invite',
+              });
+              const groupName = result.householdGroupTitle || 'Camera Gia Đình';
+              inviteButton = { text: `Vào nhóm ${groupName}`, url: invite.inviteLink };
+              outcome = `Đã liên kết Telegram với tài khoản CameraAI. Bấm nút bên dưới để tham gia nhóm ${groupName} (liên kết dùng 1 lần, hiệu lực ${Math.round(ttl / 60)} phút):`;
+            } catch (error: unknown) {
+              if (error instanceof TelegramApiError && error.permanent) {
+                outcome =
+                  'Đã liên kết Telegram với tài khoản CameraAI. Không thể tạo link vào nhóm gia đình vì Bot chưa có quyền Admin (Invite Users via Link) trong nhóm.';
+              } else {
+                throw error;
+              }
+            }
+          } else {
+            outcome = 'Đã liên kết Telegram với tài khoản CameraAI.';
+          }
+        } else if (update.kind === 'GROUP_LINK') {
+          const groupResult = await this.links.consumeGroupLink(
+            update.tokenHash,
+            update.chatId,
+            update.chatTitle,
+          );
+          if (groupResult.status === 'LINKED') {
+            outcome =
+              'Đã kết nối nhóm Telegram này với hộ gia đình CameraAI. Thành viên quét mã QR sẽ nhận nút tham gia nhóm.';
+          } else if (groupResult.status === 'CONFLICT') {
+            outcome = 'Nhóm Telegram này đã được gắn với một hộ gia đình khác.';
+          } else {
+            outcome = 'Mã gắn nhóm không hợp lệ hoặc đã hết hạn.';
+          }
         } else {
           outcome = 'IGNORED';
         }
@@ -91,6 +134,10 @@ export class TelegramWorkWorker implements OnModuleInit, OnModuleDestroy {
         if (update.kind === 'CALLBACK')
           await this.telegram.answerCallbackQuery(update.callbackId, outcome);
         if (update.kind === 'LINK')
+          await this.telegram.sendMessage(update.chatId, outcome, {
+            inline_keyboard: inviteButton ? [[inviteButton]] : [],
+          });
+        if (update.kind === 'GROUP_LINK')
           await this.telegram.sendMessage(update.chatId, outcome, { inline_keyboard: [] });
       } catch (error: unknown) {
         if (!(error instanceof TelegramApiError) || !error.permanent) throw error;

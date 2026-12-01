@@ -33,7 +33,9 @@ export class LimitedTelegramChannel implements TelegramChannel {
     )
       throw new TelegramApiError('Live-test send scope or one-request budget exceeded', 400);
     for (const row of buttons.inline_keyboard)
-      for (const button of row) this.callbackData.add(button.callback_data);
+      for (const button of row) {
+        if ('callback_data' in button) this.callbackData.add(button.callback_data);
+      }
     this.photoAttempts += 1; // An uncertain network result must not cause another real request.
     this.sent = await this.delegate.sendPhoto(chatId, photo, caption, buttons);
     return this.sent;

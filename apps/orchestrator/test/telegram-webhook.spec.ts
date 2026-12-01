@@ -70,6 +70,58 @@ describe('Telegram webhook', () => {
     ).toEqual({ kind: 'IGNORED', updateId: 1001 });
   });
 
+  it('bỏ qua tin nhắn private không phải lệnh /start', () => {
+    expect(
+      parseTelegramUpdate({
+        update_id: 1005,
+        message: {
+          text: 'xin chào bot',
+          from: { id: 12345 },
+          chat: { id: 12345, type: 'private' },
+        },
+      }),
+    ).toEqual({ kind: 'IGNORED', updateId: 1005 });
+  });
+
+  it('parse đúng /start join_<token> từ QR Code private chat', () => {
+    expect(
+      parseTelegramUpdate({
+        update_id: 1003,
+        message: {
+          text: `/start join_${'y'.repeat(43)}`,
+          from: { id: 12345 },
+          chat: { id: 12345, type: 'private' },
+        },
+      }),
+    ).toEqual({
+      kind: 'LINK',
+      updateId: 1003,
+      actorId: '12345',
+      chatId: '12345',
+      token: 'y'.repeat(43),
+    });
+  });
+
+  it('parse đúng /start@Bot grp_<token> trong supergroup để gắn nhóm gia đình', () => {
+    expect(
+      parseTelegramUpdate({
+        update_id: 1004,
+        message: {
+          text: `/start@CameraAiFamilyBot grp_${'z'.repeat(43)}`,
+          from: { id: 12345 },
+          chat: { id: -100999888, type: 'supergroup', title: 'Camera Gia Đình' },
+        },
+      }),
+    ).toEqual({
+      kind: 'GROUP_LINK',
+      updateId: 1004,
+      actorId: '12345',
+      chatId: '-100999888',
+      chatTitle: 'Camera Gia Đình',
+      token: 'z'.repeat(43),
+    });
+  });
+
   it('ACK callback đã lưu bền vững để worker gọi US-13', async () => {
     const callback = {
       update_id: 1002,

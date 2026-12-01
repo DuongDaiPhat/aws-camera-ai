@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   grants: vi.fn(),
   remove: vi.fn(),
   create: vi.fn(),
+  createMemberTelegramLink: vi.fn(),
+  reload: vi.fn(),
   run: vi.fn(),
   use: vi.fn(),
 }));
@@ -15,6 +17,7 @@ vi.mock('@/lib/household-client', () => ({
   setCameraGrants: mocks.grants,
   removeMember: mocks.remove,
   createMember: mocks.create,
+  createMemberTelegramLink: mocks.createMemberTelegramLink,
   saveContact: vi.fn(),
   removeContact: vi.fn(),
 }));
@@ -40,12 +43,14 @@ describe('Caregiver family access', () => {
       await job();
       return true;
     });
+    mocks.reload.mockResolvedValue(undefined);
     mocks.use.mockReturnValue({
       loading: false,
       error: null,
       notice: null,
       busy: false,
       run: mocks.run,
+      reload: mocks.reload,
       data: {
         authProvider: 'jwt',
         members: [
@@ -54,6 +59,7 @@ describe('Caregiver family access', () => {
             fullName: 'Owner',
             email: 'owner@example.test',
             role: 'CAREGIVER',
+            telegramLinked: false,
             grants: [],
           },
           {
@@ -61,6 +67,7 @@ describe('Caregiver family access', () => {
             fullName: 'Resident',
             email: 'resident@example.test',
             role: 'VIEWER',
+            telegramLinked: false,
             grants: [],
           },
         ],
@@ -103,5 +110,76 @@ describe('Caregiver family access', () => {
     await act(async () => button('Thêm thành viên').click());
     expect(host.textContent).toContain('Tài khoản mới chỉ xem được những camera bạn cấp quyền.');
     expect(host.querySelector('input[name=password]')?.getAttribute('minlength')).toBe('10');
+  });
+
+  it('generates, refreshes, polls, and auto-closes member Telegram QR code', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
+      const qr1 = {
+        linkToken: 'tok-1',
+        deepLink: 'https://t.me/bot?start=join_tok-1',
+        expiresAt: '2026-12-01T10:10:00.000Z',
+      };
+      const qr2 = {
+        linkToken: 'tok-2',
+        deepLink: 'https://t.me/bot?start=join_tok-2',
+        expiresAt: '2026-12-01T10:15:00.000Z',
+      };
+      mocks.createMemberTelegramLink.mockResolvedValueOnce(qr1).mockResolvedValueOnce(qr2);
+
+      await act(async () => root.render(<FamilyView />));
+
+      const qrButtons = Array.from(host.querySelectorAll('button')).filter((b) =>
+        b.textContent?.includes('QR Telegram'),
+      );
+      await act(async () => qrButtons[0].click());
+
+      expect(mocks.createMemberTelegramLink).toHaveBeenCalledWith('owner');
+      expect(host.textContent).toContain('QR kết nối Telegram — Owner');
+
+      await act(async () => button('Tạo mã mới').click());
+      expect(mocks.createMemberTelegramLink).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(mocks.reload).toHaveBeenCalled();
+
+      await act(async () => button('Đóng').click());
+      expect(host.textContent).not.toContain('QR kết nối Telegram — Owner');
+
+      mocks.createMemberTelegramLink.mockResolvedValueOnce(qr1);
+      await act(async () => qrButtons[0].click());
+      expect(host.textContent).toContain('QR kết nối Telegram — Owner');
+
+      mocks.use.mockReturnValue({
+        loading: false,
+        error: null,
+        notice: null,
+        busy: false,
+        run: mocks.run,
+        reload: mocks.reload,
+        data: {
+          authProvider: 'jwt',
+          members: [
+            {
+              id: 'owner',
+              fullName: 'Owner',
+              email: 'owner@example.test',
+              role: 'CAREGIVER',
+              telegramLinked: true,
+              grants: [],
+            },
+          ],
+          cameras: [],
+          contacts: [],
+        },
+      });
+      await act(async () => root.render(<FamilyView />));
+      expect(host.textContent).not.toContain('QR kết nối Telegram — Owner');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

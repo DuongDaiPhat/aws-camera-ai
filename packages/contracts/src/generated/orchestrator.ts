@@ -525,10 +525,63 @@ export interface paths {
     put?: never;
     /**
      * Tao ma lien ket Telegram mot lan cho tai khoan da dang nhap
-     * @description US-14. Token chi tra ve mot lan, het han sau 10 phut. Gui `/start <token>`
-     *     trong private chat voi bot. Gioi han mot yeu cau moi phut; token cu bi vo hieu.
+     * @description US-14. Token chi tra ve mot lan, het han sau 10 phut. Ho tro quet QR Code / Deep Link
+     *     `https://t.me/<bot>?start=join_<token>` hoac gui `/start <token>` trong private chat voi bot.
+     *     Gioi han mot yeu cau moi phut; token cu bi vo hieu.
      */
     post: operations['createTelegramLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/household/telegram/group': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lay trang thai nhom Telegram gia dinh hien tai */
+    get: operations['getHouseholdTelegramGroup'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/household/telegram/group-link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Tao Deep Link gan nhom Telegram gia dinh (chu ho) */
+    post: operations['createHouseholdTelegramGroupLink'];
+    /** Huy lien ket nhom Telegram gia dinh (chu ho) */
+    delete: operations['unlinkHouseholdTelegramGroup'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/household/telegram/members/{memberId}/link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Chu ho tao ma QR lien ket Telegram cho thanh vien trong gia dinh */
+    post: operations['createHouseholdMemberTelegramLink'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4826,12 +4879,131 @@ export interface operations {
         content: {
           'application/json': {
             linkToken: string;
+            deepLink: string | null;
             /** Format: date-time */
             expiresAt: string;
           };
         };
       };
       401: components['responses']['Unauthorized'];
+      /** @description Yeu cau lien ket qua thuong xuyen */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getHouseholdTelegramGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Trang thai nhom Telegram cua ho gia dinh */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            linked: boolean;
+            groupTitle: string | null;
+            /** Format: date-time */
+            linkedAt: string | null;
+            groupAlertsEnabled: boolean;
+          };
+        };
+      };
+      401: components['responses']['Unauthorized'];
+    };
+  };
+  createHouseholdTelegramGroupLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ma va Deep Link gan nhom co hieu luc 10 phut */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            linkToken: string;
+            deepLink: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      /** @description Yeu cau lien ket qua thuong xuyen */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  unlinkHouseholdTelegramGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Da huy lien ket nhom Telegram gia dinh */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+    };
+  };
+  createHouseholdMemberTelegramLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        memberId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ma lien ket va Deep Link cho thanh vien */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            linkToken: string;
+            deepLink: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
       /** @description Yeu cau lien ket qua thuong xuyen */
       429: {
         headers: {

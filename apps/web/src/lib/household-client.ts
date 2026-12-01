@@ -51,3 +51,24 @@ export const saveHouseholdAiModules = (input: HouseholdAiModulesInput) =>
     method: 'PUT',
     body: JSON.stringify(input),
   });
+export interface TelegramLinkPayload {
+  linkToken: string;
+  deepLink: string | null;
+  expiresAt: string;
+}
+export interface HouseholdTelegramGroup {
+  linked: boolean;
+  groupTitle: string | null;
+  linkedAt: string | null;
+  groupAlertsEnabled: boolean;
+}
+export const createTelegramLink = () =>
+  apiFetch<TelegramLinkPayload>('/auth/telegram/link', { method: 'POST' });
+export const getHouseholdTelegramGroup = (signal?: AbortSignal) =>
+  apiFetch<HouseholdTelegramGroup>('/household/telegram/group', { signal });
+export const createHouseholdTelegramGroupLink = () =>
+  apiFetch<TelegramLinkPayload>('/household/telegram/group-link', { method: 'POST' });
+export const unlinkHouseholdTelegramGroup = () =>
+  apiFetch('/household/telegram/group-link', { method: 'DELETE' });
+export const createMemberTelegramLink = (memberId: string) =>
+  apiFetch<TelegramLinkPayload>(`/household/telegram/members/${memberId}/link`, { method: 'POST' });

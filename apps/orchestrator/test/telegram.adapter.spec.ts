@@ -63,4 +63,53 @@ describe('TelegramAdapter', () => {
     expect(request.body.get('photo')).toBeInstanceOf(Blob);
     expect(request.body.get('photo')).not.toBe('http://minio:9000/snapshot.jpg');
   });
+
+  it('tạo invite link một lần cho nhóm Telegram gia đình và kiểm tra thiếu invite_link', async () => {
+    const telegramFetch = jest
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, result: { invite_link: 'https://t.me/+abc123' } }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, result: { invite_link: 'https://t.me/+def456' } }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 }),
+      );
+    global.fetch = telegramFetch;
+
+    const adapter = new TelegramAdapter(new ConfigService({ TELEGRAM_BOT_TOKEN: 'test-token' }));
+
+    await expect(
+      adapter.createChatInviteLink('-100999888', {
+        memberLimit: 1,
+        expireDateUnix: 1796000000,
+        name: 'CameraAI Family Invite',
+      }),
+    ).resolves.toEqual({ inviteLink: 'https://t.me/+abc123' });
+
+    const firstBody = JSON.parse(telegramFetch.mock.calls[0][1].body as string);
+    expect(firstBody).toEqual({
+      chat_id: '-100999888',
+      member_limit: 1,
+      expire_date: 1796000000,
+      name: 'CameraAI Family Invite',
+    });
+
+    await expect(adapter.createChatInviteLink('-100999888', {})).resolves.toEqual({
+      inviteLink: 'https://t.me/+def456',
+    });
+    const secondBody = JSON.parse(telegramFetch.mock.calls[1][1].body as string);
+    expect(secondBody).toEqual({ chat_id: '-100999888' });
+
+    await expect(adapter.createChatInviteLink('-100999888', {})).rejects.toThrow(
+      'Thiếu invite_link từ Telegram.',
+    );
+  });
 });

@@ -13,7 +13,17 @@ export type TelegramUpdate =
       data: string | null;
     }
   | { kind: 'LINK'; updateId: number; token: string; actorId: string; chatId: string }
+  | {
+      kind: 'GROUP_LINK';
+      updateId: number;
+      token: string;
+      actorId: string;
+      chatId: string;
+      chatTitle: string | null;
+    }
   | { kind: 'IGNORED'; updateId: number };
+
+const GROUP_START_PATTERN = /^\/start(?:@[A-Za-z0-9_]+)?\s+grp_([A-Za-z0-9_-]+)$/;
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -53,17 +63,38 @@ function parseCallback(updateId: number, callback: Record<string, unknown>): Tel
 
 function parseMessage(updateId: number, value: unknown): TelegramUpdate {
   const message = record(value);
-  const text = message?.text;
-  if (typeof text !== 'string' || !text.startsWith('/start ')) {
-    return { kind: 'IGNORED', updateId };
-  }
+  const text = typeof message?.text === 'string' ? message.text.trim() : null;
+  if (!text) return { kind: 'IGNORED', updateId };
+
   const chat = record(message?.chat);
   const chatId = telegramId(chat?.id);
+  const chatType = typeof chat?.type === 'string' ? chat.type : null;
+
+  if ((chatType === 'group' || chatType === 'supergroup') && chatId) {
+    const match = GROUP_START_PATTERN.exec(text);
+    const actorId = telegramId(record(message?.from)?.id);
+    if (!match || !actorId) return { kind: 'IGNORED', updateId };
+    const chatTitle = typeof chat?.title === 'string' ? chat.title.trim() || null : null;
+    return {
+      kind: 'GROUP_LINK',
+      updateId,
+      actorId,
+      chatId,
+      chatTitle,
+      token: match[1],
+    };
+  }
+
+  if (!text.startsWith('/start ')) {
+    return { kind: 'IGNORED', updateId };
+  }
   const actorId = message ? privateChatActor(message, chat) : null;
   if (!actorId || !chatId) {
     return { kind: 'IGNORED', updateId };
   }
-  return { kind: 'LINK', updateId, actorId, chatId, token: text.slice(7).trim() };
+  const rawToken = text.slice(7).trim();
+  const token = rawToken.startsWith('join_') ? rawToken.slice(5) : rawToken;
+  return { kind: 'LINK', updateId, actorId, chatId, token };
 }
 
 export function parseTelegramUpdate(value: unknown): TelegramUpdate {
@@ -92,7 +123,15 @@ export class TelegramWebhookService {
             chatId: update.chatId,
             tokenHash: hashTelegramLinkToken(update.token),
           }
-        : update;
+        : update.kind === 'GROUP_LINK'
+          ? {
+              kind: 'GROUP_LINK',
+              actorId: update.actorId,
+              chatId: update.chatId,
+              chatTitle: update.chatTitle,
+              tokenHash: hashTelegramLinkToken(update.token),
+            }
+          : update;
     await this.inbox.store(update.updateId, minimalBody);
 
     // ACK sau khi lưu bền vững; worker xử lý cả callback/link sau restart.

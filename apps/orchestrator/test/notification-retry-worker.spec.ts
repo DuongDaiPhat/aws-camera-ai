@@ -229,6 +229,57 @@ describe('NotificationRetryWorker', () => {
 
     expect(repository.markFailed).toHaveBeenCalledWith(JOB, 'TELEGRAM_403', null);
   });
+
+  it('gửi cảnh báo sự kiện vào nhóm Telegram gia đình khi hộ đã gắn nhóm', async () => {
+    const groupJob: TelegramNotificationJob = {
+      ...JOB,
+      groupChatId: '-100999888',
+      groupAlertsEnabled: true,
+    };
+    repository.claimTelegramBatch
+      .mockReset()
+      .mockResolvedValueOnce([groupJob])
+      .mockResolvedValue([]);
+    telegram.sendPhoto.mockResolvedValue({ chatId: '-100999888', messageId: '77' });
+
+    await worker.runOnce();
+
+    expect(telegram.sendPhoto).toHaveBeenCalledWith(
+      '-100999888',
+      Buffer.from('jpeg'),
+      expect.any(String),
+      expect.any(Object),
+    );
+    expect(repository.markSent).toHaveBeenCalledWith(
+      groupJob,
+      '-100999888',
+      '77',
+      'PHOTO',
+      expect.any(String),
+    );
+  });
+
+  it('vẫn gửi WELLNESS_TIMEOUT về chat cá nhân ngay cả khi hộ có nhóm gia đình', async () => {
+    const wellnessJob: TelegramNotificationJob = {
+      ...JOB,
+      eventType: 'WELLNESS_TIMEOUT',
+      groupChatId: '-100999888',
+      groupAlertsEnabled: true,
+    };
+    repository.claimTelegramBatch
+      .mockReset()
+      .mockResolvedValueOnce([wellnessJob])
+      .mockResolvedValue([]);
+    telegram.sendMessage.mockResolvedValue({ chatId: '12345', messageId: '88' });
+
+    await worker.runOnce();
+
+    expect(telegram.sendMessage).toHaveBeenCalledWith(
+      '12345',
+      expect.any(String),
+      expect.any(Object),
+    );
+  });
 });
 
 describe('Telegram retry schedule', () => {
