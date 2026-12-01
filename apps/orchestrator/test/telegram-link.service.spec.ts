@@ -11,6 +11,8 @@ describe('TelegramLinkService', () => {
     create: jest.fn(),
     createForMember: jest.fn(),
     createGroupLink: jest.fn(),
+    getHouseholdGroup: jest.fn(),
+    unlinkHouseholdGroup: jest.fn(),
     consume: jest.fn(),
   };
   let service: TelegramLinkService;
@@ -77,5 +79,37 @@ describe('TelegramLinkService', () => {
   it('không đưa token sai định dạng vào truy vấn DB', async () => {
     await expect(service.consume('bad', '12345', '12345')).resolves.toBe(false);
     expect(repository.consume).not.toHaveBeenCalled();
+  });
+
+  it('băm token hợp lệ khi gọi consume', async () => {
+    const token = 'a'.repeat(43);
+    repository.consume.mockResolvedValue(true);
+
+    await expect(service.consume(token, '12345', '12345')).resolves.toBe(true);
+    expect(repository.consume).toHaveBeenCalledWith(hashTelegramLinkToken(token), '12345', '12345');
+  });
+
+  it('trả về trạng thái nhóm Telegram gia đình và hỗ trợ hủy liên kết nhóm', async () => {
+    const group = {
+      linked: true,
+      groupTitle: 'Camera Gia Đình',
+      linkedAt: '2026-11-30T10:00:00.000Z',
+      groupAlertsEnabled: true,
+    };
+    repository.getHouseholdGroup.mockResolvedValue(group);
+    repository.unlinkHouseholdGroup.mockResolvedValue(undefined);
+
+    await expect(
+      service.getHouseholdGroup('11111111-1111-1111-1111-111111111111'),
+    ).resolves.toEqual(group);
+    await expect(
+      service.unlinkHouseholdGroup('11111111-1111-1111-1111-111111111111'),
+    ).resolves.toBeUndefined();
+    expect(repository.getHouseholdGroup).toHaveBeenCalledWith(
+      '11111111-1111-1111-1111-111111111111',
+    );
+    expect(repository.unlinkHouseholdGroup).toHaveBeenCalledWith(
+      '11111111-1111-1111-1111-111111111111',
+    );
   });
 });

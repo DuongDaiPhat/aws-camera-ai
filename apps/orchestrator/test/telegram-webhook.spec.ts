@@ -70,6 +70,19 @@ describe('Telegram webhook', () => {
     ).toEqual({ kind: 'IGNORED', updateId: 1001 });
   });
 
+  it('bỏ qua tin nhắn private không phải lệnh /start', () => {
+    expect(
+      parseTelegramUpdate({
+        update_id: 1005,
+        message: {
+          text: 'xin chào bot',
+          from: { id: 12345 },
+          chat: { id: 12345, type: 'private' },
+        },
+      }),
+    ).toEqual({ kind: 'IGNORED', updateId: 1005 });
+  });
+
   it('parse đúng /start join_<token> từ QR Code private chat', () => {
     expect(
       parseTelegramUpdate({
