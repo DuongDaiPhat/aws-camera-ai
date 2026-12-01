@@ -16,6 +16,16 @@ export default defineConfig({
     maxWorkers: 2,
     environment: 'node',
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    coverage: { reporter: ['text', 'lcov'] },
+    coverage: {
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.{test,spec}.{ts,tsx}',
+        'src/**/__tests__/**',
+        'src/**/*.d.ts',
+        'src/types/**',
+        'src/**/*.types.ts',
+      ],
+      reporter: ['text', 'lcov'],
+    },
   },
 });
