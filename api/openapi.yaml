@@ -831,6 +831,44 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /auth/cognito-token:
+    post:
+      tags: [auth]
+      summary: Dang nhap truc tiep bang Cognito USER_PASSWORD_AUTH
+      description: |
+        Proxy server-side toi Cognito InitiateAuth (USER_PASSWORD_AUTH), giu giao dien
+        LoginForm cua ung dung thay vi redirect sang Cognito Hosted UI. Chi hoat dong khi
+        `AUTH_PROVIDER=cognito`.
+      operationId: cognitoToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CognitoLoginRequest" }
+      responses:
+        "200":
+          description: Dang nhap Cognito thanh cong, tra ve bo token Cognito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CognitoTokenResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: Sai email, mat khau hoac tai khoan chua duoc xac nhan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: AUTH_PROVIDER khong phai cognito hoac Cognito yeu cau challenge bo sung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "423":
+          description: Tai khoan tam khoa do dang nhap sai nhieu lan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   /auth/refresh:
     post:
       tags: [auth]
@@ -3508,6 +3546,26 @@ components:
           type: integer
           description: So giay con hieu luc cua access token (mac dinh 3600).
         user: { $ref: "#/components/schemas/User" }
+
+    CognitoLoginRequest:
+      type: object
+      required: [username, password, clientId]
+      properties:
+        username: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128, format: password }
+        clientId: { type: string, minLength: 1, maxLength: 128 }
+
+    CognitoTokenResponse:
+      type: object
+      required: [access_token, id_token, refresh_token, expires_in, token_type]
+      properties:
+        access_token: { type: string }
+        id_token: { type: string }
+        refresh_token: { type: string }
+        expires_in:
+          type: integer
+          description: So giay con hieu luc cua access token (mac dinh 3600).
+        token_type: { type: string }
 
     # ---------------- Users ----------------
     User:
