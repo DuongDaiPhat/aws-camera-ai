@@ -167,7 +167,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('throws when COGNITO_USER_POOL_ID is invalid', async () => {
+  it('throws UnauthorizedException when COGNITO_USER_POOL_ID is invalid', async () => {
     const service = new CognitoPasswordAuthService(
       createConfig({
         COGNITO_USER_POOL_ID: 'invalid-pool-id',
@@ -177,6 +177,6 @@ describe('CognitoPasswordAuthService', () => {
 
     await expect(
       service.initiateAuth('admin@camerai.local', 'Password@123', 'primary-client-id'),
-    ).rejects.toThrow('COGNITO_USER_POOL_ID');
+    ).rejects.toThrow(UnauthorizedException);
   });
 });
