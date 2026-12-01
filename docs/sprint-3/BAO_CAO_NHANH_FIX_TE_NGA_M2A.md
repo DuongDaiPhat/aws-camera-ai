@@ -76,27 +76,310 @@ Nhánh này giải quyết **2 nhóm vấn đề lớn** của Module Phát hi�
 
 ---
 
-## 4. Lưu ý quan trọng khi Deploy lên Staging / Production
+## 4. Hướng dẫn cấu hình toàn bộ khi Deploy lên Staging / Production
+
+### 4.1. Kiến trúc triển khai & nguyên tắc bắt buộc
 
 1. **GitHub CD chỉ deploy Cloud EC2 (`orchestrator`, `web`, Lambdas), KHÔNG chạm vào Edge EC2:**
    Sau khi PR được merge vào `main`, người phụ trách hạ tầng phải **đồng bộ thủ công** các file đã sửa trong `services/ai-service/` và `infra/frigate/frame-metadata/bridge.py` lên `/opt/camerai-edge`, sau đó rebuild `ai-service` và restart `frigate` qua `/opt/camerai-edge/compose.sh`.
-2. **Bắt buộc khớp biến môi trường giữa Cloud SSM và Edge (`.edge.env` / `edge-runtime.override.yml`):**
+2. **Bắt buộc khớp cấu hình giữa Cloud SSM và Edge (`.edge.env` / `edge-runtime.override.yml`):**
    - `M2A_ENABLED=true` (cả Edge `ai-service` và Cloud `orchestrator`), `FRIGATE_POSE_FRAMES_ENABLED=true` (Edge `frigate`).
-   - `FALL_IMMOBILITY_SECONDS` **phải giống hệt nhau** ở cả Edge và Cloud (ví dụ `15` cho Production, hoặc `5` khi UAT; nếu lệch nhau Orchestrator sẽ reject 100%).
+   - `FALL_IMMOBILITY_SECONDS` **phải giống hệt nhau** ở cả Edge và Cloud (ví dụ `5` cho Staging/UAT hoặc `15` cho Production). Nếu lệch dù chỉ 1 giây, Orchestrator sẽ reject 100% cảnh báo `CONFIRMED` vì kiểm tra `data.thresholdSeconds === threshold`.
    - `FALL_RECOVERY_ANGLE_DEG=60` ở cả Edge và Cloud.
-   - Đảm bảo Edge `ai-service` có đủ bộ ngưỡng tinh chỉnh (`POSE_ROI_PADDING_RATIO=0.20`, `POSE_MIN_VISIBILITY=0.30`, `FALL_HISTORY_FRAME_COUNT=5`, `FALL_HISTORY_MAX_SECONDS=4.0`, `FALL_MOTION_SPEED_THRESHOLD=0.20`, `FALL_MAX_VALID_FRAME_GAP_SECONDS=5.0`, `FALL_MISSING_POSE_GRACE_SECONDS=10`, `POSE_ACQUIRE_TIMEOUT_SECONDS=0.5`, `FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS=0.45`) để không rơi về default gắt của `config.py`.
-   - Đảm bảo Cloud `orchestrator` đặt `POSE_MAX_STALE_FRAME_SECONDS=3`, `POSE_REQUEST_TIMEOUT_MS=2500`, `POSE_MAX_CONCURRENT_CAMERAS=2` và đồng hồ NTP giữa 2 EC2 lệch `< 200ms`.
+   - `AI_INTERNAL_TOKEN` ở Cloud `orchestrator` và Edge `ai-service` phải trùng khớp (giữ secret hiện tại trên từng môi trường, không commit vào Git).
+   - Đồng hồ NTP giữa Edge EC2 và Cloud EC2 phải đồng bộ lệch `< 200ms` để kiểm tra `POSE_MAX_STALE_FRAME_SECONDS` chính xác.
+   - Trên Edge `ai-service`, phải khai báo đầy đủ bộ ngưỡng tinh chỉnh thay vì bỏ trống — nếu bỏ trống sẽ rơi về giá trị mặc định chặt của `config.py`.
 
 ---
 
-## 5. Kết quả kiểm thử đã xác minh trên nhánh
+### 4.2. Bảng đối chiếu toàn bộ biến môi trường M2a (Local Default vs Staging / Production)
+
+> Ký hiệu trạng thái: **`[MỚI]`** biến bổ sung ở nhánh này · **`[ĐỒNG BỘ]`** biến đồng bộ lại giữa Edge & Cloud · **`[TINH CHỈNH]`** biến đã đổi/bổ sung default trong `.env.example` hoặc `docker-compose.yml`.
+
+#### A. Edge `frigate` (`.edge.env` / `edge-runtime.override.yml`)
+
+| Biến môi trường                            | Trạng thái     | Default (Code / `.env.example` / Compose)               | Staging / Production          | Ghi chú                                                          |
+| ------------------------------------------ | -------------- | ------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------- |
+| `FRIGATE_POSE_FRAMES_ENABLED`              | `[TINH CHỈNH]` | `false` (compose/code)                                  | `true`                        | Bật gửi frame sang MQTT cho pipeline pose                        |
+| `FRIGATE_FACE_FRAMES_ENABLED`              | Hiện có        | `true`                                                  | `true`                        | `bridge.py` đang OR flag này với `FRIGATE_POSE_FRAMES_ENABLED`   |
+| `POSE_SAMPLE_FPS` / `FRIGATE_POSE_MAX_FPS` | `[TINH CHỈNH]` | `5` (`POSE_SAMPLE_FPS` map sang `FRIGATE_POSE_MAX_FPS`) | `5`                           | Nên set cả `FRIGATE_POSE_MAX_FPS=5` nếu `edge-compose` không map |
+| `POSE_JPEG_QUALITY`                        | **`[MỚI]`**    | `85`                                                    | `85`                          | Chất lượng JPEG encode pose frame (`bridge.py`)                  |
+| `FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS`     | Hiện có        | `0.25` (code/`.env.example`) / `2.0` (compose)          | `2.0`                         | Tuổi tối đa của detection cached trong bridge                    |
+| `FRIGATE_TRACK_STABILIZER_ENABLED`         | Hiện có        | `true`                                                  | `true`                        | Bật ổn định `track_id`                                           |
+| `MQTT_TOPIC_POSE_FRAMES`                   | Hiện có        | `frigate/camerai/pose/frames`                           | `frigate/camerai/pose/frames` | Phải khớp topic Orchestrator subscribe                           |
+
+#### B. Edge `ai-service` (`.edge.env` / `edge-runtime.override.yml`)
+
+| Biến môi trường                         | Trạng thái                 | Default (`config.py` / `.env.example` / Compose)     | Staging / Production                    | Ghi chú                                                         |
+| --------------------------------------- | -------------------------- | ---------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------- |
+| `M2A_ENABLED`                           | Hiện có                    | `false`                                              | `true`                                  | Bật endpoint `/api/v1/pose/fall`                                |
+| `POSE_MODEL_PATH`                       | Hiện có                    | `artifacts/models/pose_landmarker_lite.task` (code)  | `/app/models/pose_landmarker_lite.task` | Đường dẫn model MediaPipe đã mount trong container              |
+| `POSE_MODEL_VERSION`                    | Hiện có                    | `pose-landmarker-lite-v1`                            | `pose-landmarker-lite-v1`               | Metadata version gắn vào response                               |
+| `POSE_MIN_VISIBILITY`                   | `[TINH CHỈNH]`             | `0.30` (đã cập nhật từ `0.60`; code chặn `<= 0.30`)  | `0.30`                                  | Ngưỡng visibility keypoint                                      |
+| `POSE_MIN_ASSOCIATION_IOU`              | Hiện có                    | `0.30`                                               | `0.30`                                  | IoU tối thiểu để ghép bbox với pose                             |
+| `POSE_ROI_PADDING_RATIO`                | Hiện có                    | `0.10` (code/`.env.example`) / `0.20` (compose)      | `0.20`                                  | Padding ROI giúp landmarker nhận đủ cơ thể                      |
+| `FALL_HISTORY_FRAME_COUNT`              | Hiện có                    | `10` (code/`.env.example`) / `5` (compose)           | `5`                                     | Số frame lịch sử tối thiểu                                      |
+| `FALL_HISTORY_MAX_SECONDS`              | Hiện có                    | `3.0` (code/`.env.example`) / `4.0` (compose)        | `4.0`                                   | Cửa sổ thời gian lịch sử tư thế                                 |
+| `FALL_TORSO_ANGLE_THRESHOLD_DEG`        | Hiện có                    | `30`                                                 | `30`                                    | Góc nghiêng thân người xác định ngã                             |
+| `FALL_TORSO_SHRINK_RATIO`               | **`[MỚI ở .env.example]`** | `0.55`                                               | `0.55`                                  | Tỷ lệ co ngắn chiều cao thân người                              |
+| `FALL_ASPECT_RATIO_THRESHOLD`           | **`[MỚI ở .env.example]`** | `0.90`                                               | `0.90`                                  | Ngưỡng aspect ratio bbox (`w/h`)                                |
+| `FALL_CENTER_DROP_RATIO`                | Hiện có                    | `0.20`                                               | `0.20`                                  | Tỷ lệ hạ thấp tâm người                                         |
+| `FALL_MOTION_SPEED_THRESHOLD`           | Hiện có                    | `0.05` (code/`.env.example`) / `0.20` (compose)      | `0.20`                                  | Ngưỡng vận tốc được xem là bất động                             |
+| `FALL_MAX_VALID_FRAME_GAP_SECONDS`      | Hiện có                    | `0.60` (code/`.env.example`) / `5.0` (compose)       | `5.0`                                   | Khoảng cách frame hợp lệ tối đa                                 |
+| `FALL_MISSING_POSE_GRACE_SECONDS`       | Hiện có                    | `5.0` (code/`.env.example`) / `10` (compose)         | `10`                                    | Grace period khi mất pose trước khi reset track                 |
+| `FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS` | **`[MỚI]`**                | `0.0` (giữ strict cho unit test)                     | `0.45`                                  | Đóng băng bộ đếm bất động tối đa `0.45s` khi mất pose 1–2 frame |
+| `FALL_RECOVERY_ANGLE_DEG`               | `[ĐỒNG BỘ]`                | `60`                                                 | `60`                                    | Góc đứng dậy để tính là đã hồi phục                             |
+| `FALL_CANDIDATE_MAX_SECONDS`            | Hiện có                    | `60`                                                 | `60`                                    | TTL tối đa của trạng thái `FALL_CANDIDATE`                      |
+| `FALL_IMMOBILITY_SECONDS`               | `[ĐỒNG BỘ]`                | `3` (đồng bộ ở `config.py`, compose, `.env.example`) | `5` (Staging UAT) / `15` (Prod)         | **Bắt buộc bằng đúng Cloud `orchestrator`**                     |
+| `POSE_TRACK_TTL_SECONDS`                | Hiện có                    | `60`                                                 | `60`                                    | TTL dọn track idle                                              |
+| `POSE_MAX_CONCURRENT_REQUESTS`          | Hiện có                    | `2`                                                  | `2`                                     | Giới hạn request `/pose/fall` đồng thời                         |
+| `POSE_ACQUIRE_TIMEOUT_SECONDS`          | **`[MỚI]`**                | `0.5`                                                | `0.5`                                   | Chờ slot thay vì trả `429` ngay                                 |
+| `POSE_MAX_TRACKS`                       | Hiện có                    | `128`                                                | `128`                                   | Số track tối đa lưu trong RAM                                   |
+| `POSE_MAX_IMAGE_BYTES`                  | Hiện có                    | `1048576`                                            | `1048576`                               | Giới hạn kích thước ảnh `1 MiB`                                 |
+| `POSE_MAX_IMAGE_PIXELS`                 | Hiện có                    | `2073600`                                            | `2073600`                               | Giới hạn độ phân giải (`1920x1080`)                             |
+| `POSE_REQUEST_TIMEOUT_MS`               | Hiện có                    | `2000`                                               | `2000`                                  | Budget timeout xử lý nội bộ tại AI Service                      |
+| `POSE_TRACK_SWEEP_INTERVAL_MS`          | Hiện có                    | `250`                                                | `250`                                   | Chu kỳ sweep các track hết hạn                                  |
+| `AI_INTERNAL_TOKEN`                     | Hiện có (Secret)           | `<local-dev-token>`                                  | `<giữ secret môi trường>`               | Phải khớp với `orchestrator`                                    |
+
+#### C. Cloud `orchestrator` (SSM `/camerai/<env>/runtime-env`)
+
+| Biến môi trường                | Trạng thái                 | Default (Code / Compose)                        | Staging / Production            | Ghi chú                                       |
+| ------------------------------ | -------------------------- | ----------------------------------------------- | ------------------------------- | --------------------------------------------- |
+| `M2A_ENABLED`                  | Hiện có                    | `false`                                         | `true`                          | Bật `PoseFrameConsumer` trên Orchestrator     |
+| `AI_SERVICE_URL`               | Hiện có                    | `http://ai-service:8000`                        | `http://<EDGE_PRIVATE_IP>:8000` | Endpoint Edge AI Service trên Staging/Prod    |
+| `AI_INTERNAL_TOKEN`            | Hiện có (Secret)           | `<local-dev-token>`                             | `<giữ secret môi trường>`       | Khớp Edge `ai-service`                        |
+| `FALL_IMMOBILITY_SECONDS`      | `[ĐỒNG BỘ]`                | `3` (đã đồng bộ từ `15` ở code / `5` ở compose) | `5` (Staging UAT) / `15` (Prod) | **Bắt buộc bằng đúng Edge `ai-service`**      |
+| `FALL_RECOVERY_ANGLE_DEG`      | **`[MỚI ở Orchestrator]`** | `60`                                            | `60`                            | Ngưỡng hồi phục khớp với AI Service           |
+| `POSE_MAX_STALE_FRAME_SECONDS` | Hiện có                    | `1` (code/compose)                              | `3`                             | Chịu độ trễ mạng liên EC2 (cần NTP `< 200ms`) |
+| `POSE_REQUEST_TIMEOUT_MS`      | Hiện có                    | `2000` (code) / `2500` (compose)                | `2500`                          | Lớn hơn AI Service (`2000ms`) để trừ RTT mạng |
+| `POSE_MAX_CONCURRENT_CAMERAS`  | **`[MỚI]`**                | `2`                                             | `2`                             | Số camera gọi pose song song tối đa ở Cloud   |
+| `MQTT_TOPIC_POSE_FRAMES`       | Hiện có                    | `frigate/camerai/pose/frames`                   | `frigate/camerai/pose/frames`   | Topic nhận pose frame từ Edge Bridge          |
+
+---
+
+### 4.3. Snippet cấu hình mẫu để copy lên Staging / Production
+
+#### 1) Edge `.edge.env` — block `frigate`
+
+```dotenv
+FRIGATE_POSE_FRAMES_ENABLED=true
+FRIGATE_FACE_FRAMES_ENABLED=true
+POSE_SAMPLE_FPS=5
+FRIGATE_POSE_MAX_FPS=5
+POSE_JPEG_QUALITY=85
+FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS=2.0
+FRIGATE_TRACK_STABILIZER_ENABLED=true
+MQTT_TOPIC_POSE_FRAMES=frigate/camerai/pose/frames
+```
+
+#### 2) Edge `.edge.env` — block `ai-service`
+
+```dotenv
+M2A_ENABLED=true
+POSE_MODEL_PATH=/app/models/pose_landmarker_lite.task
+POSE_MODEL_VERSION=pose-landmarker-lite-v1
+
+# Ngưỡng nhận diện & ghép keypoint
+POSE_MIN_VISIBILITY=0.30
+POSE_MIN_ASSOCIATION_IOU=0.30
+POSE_ROI_PADDING_RATIO=0.20
+
+# Ngưỡng phát hiện té ngã (Production: FALL_IMMOBILITY_SECONDS=15 | Staging UAT: 5)
+FALL_IMMOBILITY_SECONDS=15
+FALL_RECOVERY_ANGLE_DEG=60
+FALL_HISTORY_FRAME_COUNT=5
+FALL_HISTORY_MAX_SECONDS=4.0
+FALL_TORSO_ANGLE_THRESHOLD_DEG=30
+FALL_TORSO_SHRINK_RATIO=0.55
+FALL_ASPECT_RATIO_THRESHOLD=0.90
+FALL_CENTER_DROP_RATIO=0.20
+FALL_MOTION_SPEED_THRESHOLD=0.20
+FALL_MAX_VALID_FRAME_GAP_SECONDS=5.0
+FALL_MISSING_POSE_GRACE_SECONDS=10
+FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS=0.45
+FALL_CANDIDATE_MAX_SECONDS=60
+
+# Concurrency, memory & timeout guard
+POSE_TRACK_TTL_SECONDS=60
+POSE_MAX_CONCURRENT_REQUESTS=2
+POSE_ACQUIRE_TIMEOUT_SECONDS=0.5
+POSE_MAX_TRACKS=128
+POSE_MAX_IMAGE_BYTES=1048576
+POSE_MAX_IMAGE_PIXELS=2073600
+POSE_REQUEST_TIMEOUT_MS=2000
+POSE_TRACK_SWEEP_INTERVAL_MS=250
+
+# Secret nội bộ (giữ nguyên giá trị khớp với Cloud Orchestrator, không commit)
+AI_INTERNAL_TOKEN=<REPLACE_WITH_ENV_SECRET>
+```
+
+#### 3) Cloud `orchestrator` — SSM `/camerai/<env>/runtime-env`
+
+```dotenv
+M2A_ENABLED=true
+AI_SERVICE_URL=http://<EDGE_PRIVATE_IP>:8000
+AI_INTERNAL_TOKEN=<REPLACE_WITH_ENV_SECRET>
+
+# Production: FALL_IMMOBILITY_SECONDS=15 | Staging UAT: 5 (PHẢI KHỚP EDGE)
+FALL_IMMOBILITY_SECONDS=15
+FALL_RECOVERY_ANGLE_DEG=60
+
+POSE_MAX_STALE_FRAME_SECONDS=3
+POSE_REQUEST_TIMEOUT_MS=2500
+POSE_MAX_CONCURRENT_CAMERAS=2
+MQTT_TOPIC_POSE_FRAMES=frigate/camerai/pose/frames
+```
+
+---
+
+## 5. Kết quả kiểm thử đã xác minh trên nhánh (sau rebase `4aea7e0`)
+
+> Ký hiệu trạng thái: **`[MỚI]`** biến bổ sung ở nhánh này · **`[ĐỒNG BỘ]`** biến đồng bộ lại giữa Edge & Cloud · **`[TINH CHỈNH]`** biến đã đổi/bổ sung default trong `.env.example` hoặc `docker-compose.yml`.
+
+#### A. Edge `frigate` (`.edge.env` / `edge-runtime.override.yml`)
+
+| Biến môi trường                            | Trạng thái     | Default (Code / `.env.example` / Compose)               | Staging / Production          | Ghi chú                                                          |
+| ------------------------------------------ | -------------- | ------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------- |
+| `FRIGATE_POSE_FRAMES_ENABLED`              | `[TINH CHỈNH]` | `false` (compose/code)                                  | `true`                        | Bật gửi frame sang MQTT cho pipeline pose                        |
+| `FRIGATE_FACE_FRAMES_ENABLED`              | Hiện có        | `true`                                                  | `true`                        | `bridge.py` đang OR flag này với `FRIGATE_POSE_FRAMES_ENABLED`   |
+| `POSE_SAMPLE_FPS` / `FRIGATE_POSE_MAX_FPS` | `[TINH CHỈNH]` | `5` (`POSE_SAMPLE_FPS` map sang `FRIGATE_POSE_MAX_FPS`) | `5`                           | Nên set cả `FRIGATE_POSE_MAX_FPS=5` nếu `edge-compose` không map |
+| `POSE_JPEG_QUALITY`                        | **`[MỚI]`**    | `85`                                                    | `85`                          | Chất lượng JPEG encode pose frame (`bridge.py`)                  |
+| `FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS`     | Hiện có        | `0.25` (code/`.env.example`) / `2.0` (compose)          | `2.0`                         | Tuổi tối đa của detection cached trong bridge                    |
+| `FRIGATE_TRACK_STABILIZER_ENABLED`         | Hiện có        | `true`                                                  | `true`                        | Bật ổn định `track_id`                                           |
+| `MQTT_TOPIC_POSE_FRAMES`                   | Hiện có        | `frigate/camerai/pose/frames`                           | `frigate/camerai/pose/frames` | Phải khớp topic Orchestrator subscribe                           |
+
+#### B. Edge `ai-service` (`.edge.env` / `edge-runtime.override.yml`)
+
+| Biến môi trường                         | Trạng thái                 | Default (`config.py` / `.env.example` / Compose)     | Staging / Production                    | Ghi chú                                                         |
+| --------------------------------------- | -------------------------- | ---------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------- |
+| `M2A_ENABLED`                           | Hiện có                    | `false`                                              | `true`                                  | Bật endpoint `/api/v1/pose/fall`                                |
+| `POSE_MODEL_PATH`                       | Hiện có                    | `artifacts/models/pose_landmarker_lite.task` (code)  | `/app/models/pose_landmarker_lite.task` | Đường dẫn model MediaPipe đã mount trong container              |
+| `POSE_MODEL_VERSION`                    | Hiện có                    | `pose-landmarker-lite-v1`                            | `pose-landmarker-lite-v1`               | Metadata version gắn vào response                               |
+| `POSE_MIN_VISIBILITY`                   | `[TINH CHỈNH]`             | `0.30` (đã cập nhật từ `0.60`; code chặn `<= 0.30`)  | `0.30`                                  | Ngưỡng visibility keypoint                                      |
+| `POSE_MIN_ASSOCIATION_IOU`              | Hiện có                    | `0.30`                                               | `0.30`                                  | IoU tối thiểu để ghép bbox với pose                             |
+| `POSE_ROI_PADDING_RATIO`                | Hiện có                    | `0.10` (code/`.env.example`) / `0.20` (compose)      | `0.20`                                  | Padding ROI giúp landmarker nhận đủ cơ thể                      |
+| `FALL_HISTORY_FRAME_COUNT`              | Hiện có                    | `10` (code/`.env.example`) / `5` (compose)           | `5`                                     | Số frame lịch sử tối thiểu                                      |
+| `FALL_HISTORY_MAX_SECONDS`              | Hiện có                    | `3.0` (code/`.env.example`) / `4.0` (compose)        | `4.0`                                   | Cửa sổ thời gian lịch sử tư thế                                 |
+| `FALL_TORSO_ANGLE_THRESHOLD_DEG`        | Hiện có                    | `30`                                                 | `30`                                    | Góc nghiêng thân người xác định ngã                             |
+| `FALL_TORSO_SHRINK_RATIO`               | **`[MỚI ở .env.example]`** | `0.55`                                               | `0.55`                                  | Tỷ lệ co ngắn chiều cao thân người                              |
+| `FALL_ASPECT_RATIO_THRESHOLD`           | **`[MỚI ở .env.example]`** | `0.90`                                               | `0.90`                                  | Ngưỡng aspect ratio bbox (`w/h`)                                |
+| `FALL_CENTER_DROP_RATIO`                | Hiện có                    | `0.20`                                               | `0.20`                                  | Tỷ lệ hạ thấp tâm người                                         |
+| `FALL_MOTION_SPEED_THRESHOLD`           | Hiện có                    | `0.05` (code/`.env.example`) / `0.20` (compose)      | `0.20`                                  | Ngưỡng vận tốc được xem là bất động                             |
+| `FALL_MAX_VALID_FRAME_GAP_SECONDS`      | Hiện có                    | `0.60` (code/`.env.example`) / `5.0` (compose)       | `5.0`                                   | Khoảng cách frame hợp lệ tối đa                                 |
+| `FALL_MISSING_POSE_GRACE_SECONDS`       | Hiện có                    | `5.0` (code/`.env.example`) / `10` (compose)         | `10`                                    | Grace period khi mất pose trước khi reset track                 |
+| `FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS` | **`[MỚI]`**                | `0.0` (giữ strict cho unit test)                     | `0.45`                                  | Đóng băng bộ đếm bất động tối đa `0.45s` khi mất pose 1–2 frame |
+| `FALL_RECOVERY_ANGLE_DEG`               | `[ĐỒNG BỘ]`                | `60`                                                 | `60`                                    | Góc đứng dậy để tính là đã hồi phục                             |
+| `FALL_CANDIDATE_MAX_SECONDS`            | Hiện có                    | `60`                                                 | `60`                                    | TTL tối đa của trạng thái `FALL_CANDIDATE`                      |
+| `FALL_IMMOBILITY_SECONDS`               | `[ĐỒNG BỘ]`                | `3` (đồng bộ ở `config.py`, compose, `.env.example`) | `5` (Staging UAT) / `15` (Prod)         | **Bắt buộc bằng đúng Cloud `orchestrator`**                     |
+| `POSE_TRACK_TTL_SECONDS`                | Hiện có                    | `60`                                                 | `60`                                    | TTL dọn track idle                                              |
+| `POSE_MAX_CONCURRENT_REQUESTS`          | Hiện có                    | `2`                                                  | `2`                                     | Giới hạn request `/pose/fall` đồng thời                         |
+| `POSE_ACQUIRE_TIMEOUT_SECONDS`          | **`[MỚI]`**                | `0.5`                                                | `0.5`                                   | Chờ slot thay vì trả `429` ngay                                 |
+| `POSE_MAX_TRACKS`                       | Hiện có                    | `128`                                                | `128`                                   | Số track tối đa lưu trong RAM                                   |
+| `POSE_MAX_IMAGE_BYTES`                  | Hiện có                    | `1048576`                                            | `1048576`                               | Giới hạn kích thước ảnh `1 MiB`                                 |
+| `POSE_MAX_IMAGE_PIXELS`                 | Hiện có                    | `2073600`                                            | `2073600`                               | Giới hạn độ phân giải (`1920x1080`)                             |
+| `POSE_REQUEST_TIMEOUT_MS`               | Hiện có                    | `2000`                                               | `2000`                                  | Budget timeout xử lý nội bộ tại AI Service                      |
+| `POSE_TRACK_SWEEP_INTERVAL_MS`          | Hiện có                    | `250`                                                | `250`                                   | Chu kỳ sweep các track hết hạn                                  |
+| `AI_INTERNAL_TOKEN`                     | Hiện có (Secret)           | `<local-dev-token>`                                  | `<giữ secret môi trường>`               | Phải khớp với `orchestrator`                                    |
+
+#### C. Cloud `orchestrator` (SSM `/camerai/<env>/runtime-env`)
+
+| Biến môi trường                | Trạng thái                 | Default (Code / Compose)                        | Staging / Production            | Ghi chú                                       |
+| ------------------------------ | -------------------------- | ----------------------------------------------- | ------------------------------- | --------------------------------------------- |
+| `M2A_ENABLED`                  | Hiện có                    | `false`                                         | `true`                          | Bật `PoseFrameConsumer` trên Orchestrator     |
+| `AI_SERVICE_URL`               | Hiện có                    | `http://ai-service:8000`                        | `http://<EDGE_PRIVATE_IP>:8000` | Endpoint Edge AI Service trên Staging/Prod    |
+| `AI_INTERNAL_TOKEN`            | Hiện có (Secret)           | `<local-dev-token>`                             | `<giữ secret môi trường>`       | Khớp Edge `ai-service`                        |
+| `FALL_IMMOBILITY_SECONDS`      | `[ĐỒNG BỘ]`                | `3` (đã đồng bộ từ `15` ở code / `5` ở compose) | `5` (Staging UAT) / `15` (Prod) | **Bắt buộc bằng đúng Edge `ai-service`**      |
+| `FALL_RECOVERY_ANGLE_DEG`      | **`[MỚI ở Orchestrator]`** | `60`                                            | `60`                            | Ngưỡng hồi phục khớp với AI Service           |
+| `POSE_MAX_STALE_FRAME_SECONDS` | Hiện có                    | `1` (code/compose)                              | `3`                             | Chịu độ trễ mạng liên EC2 (cần NTP `< 200ms`) |
+| `POSE_REQUEST_TIMEOUT_MS`      | Hiện có                    | `2000` (code) / `2500` (compose)                | `2500`                          | Lớn hơn AI Service (`2000ms`) để trừ RTT mạng |
+| `POSE_MAX_CONCURRENT_CAMERAS`  | **`[MỚI]`**                | `2`                                             | `2`                             | Số camera gọi pose song song tối đa ở Cloud   |
+| `MQTT_TOPIC_POSE_FRAMES`       | Hiện có                    | `frigate/camerai/pose/frames`                   | `frigate/camerai/pose/frames`   | Topic nhận pose frame từ Edge Bridge          |
+
+---
+
+### 4.3. Snippet cấu hình mẫu để copy lên Staging / Production
+
+#### 1) Edge `.edge.env` — block `frigate`
+
+```dotenv
+FRIGATE_POSE_FRAMES_ENABLED=true
+FRIGATE_FACE_FRAMES_ENABLED=true
+POSE_SAMPLE_FPS=5
+FRIGATE_POSE_MAX_FPS=5
+POSE_JPEG_QUALITY=85
+FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS=2.0
+FRIGATE_TRACK_STABILIZER_ENABLED=true
+MQTT_TOPIC_POSE_FRAMES=frigate/camerai/pose/frames
+```
+
+#### 2) Edge `.edge.env` — block `ai-service`
+
+```dotenv
+M2A_ENABLED=true
+POSE_MODEL_PATH=/app/models/pose_landmarker_lite.task
+POSE_MODEL_VERSION=pose-landmarker-lite-v1
+
+# Ngưỡng nhận diện & ghép keypoint
+POSE_MIN_VISIBILITY=0.30
+POSE_MIN_ASSOCIATION_IOU=0.30
+POSE_ROI_PADDING_RATIO=0.20
+
+# Ngưỡng phát hiện té ngã (Production: FALL_IMMOBILITY_SECONDS=15 | Staging UAT: 5)
+FALL_IMMOBILITY_SECONDS=15
+FALL_RECOVERY_ANGLE_DEG=60
+FALL_HISTORY_FRAME_COUNT=5
+FALL_HISTORY_MAX_SECONDS=4.0
+FALL_TORSO_ANGLE_THRESHOLD_DEG=30
+FALL_TORSO_SHRINK_RATIO=0.55
+FALL_ASPECT_RATIO_THRESHOLD=0.90
+FALL_CENTER_DROP_RATIO=0.20
+FALL_MOTION_SPEED_THRESHOLD=0.20
+FALL_MAX_VALID_FRAME_GAP_SECONDS=5.0
+FALL_MISSING_POSE_GRACE_SECONDS=10
+FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS=0.45
+FALL_CANDIDATE_MAX_SECONDS=60
+
+# Concurrency, memory & timeout guard
+POSE_TRACK_TTL_SECONDS=60
+POSE_MAX_CONCURRENT_REQUESTS=2
+POSE_ACQUIRE_TIMEOUT_SECONDS=0.5
+POSE_MAX_TRACKS=128
+POSE_MAX_IMAGE_BYTES=1048576
+POSE_MAX_IMAGE_PIXELS=2073600
+POSE_REQUEST_TIMEOUT_MS=2000
+POSE_TRACK_SWEEP_INTERVAL_MS=250
+
+# Secret nội bộ (giữ nguyên giá trị khớp với Cloud Orchestrator, không commit)
+AI_INTERNAL_TOKEN=<REPLACE_WITH_ENV_SECRET>
+```
+
+#### 3) Cloud `orchestrator` — SSM `/camerai/<env>/runtime-env`
+
+```dotenv
+M2A_ENABLED=true
+AI_SERVICE_URL=http://<EDGE_PRIVATE_IP>:8000
+AI_INTERNAL_TOKEN=<REPLACE_WITH_ENV_SECRET>
+
+# Production: FALL_IMMOBILITY_SECONDS=15 | Staging UAT: 5 (PHẢI KHỚP EDGE)
+FALL_IMMOBILITY_SECONDS=15
+FALL_RECOVERY_ANGLE_DEG=60
+
+POSE_MAX_STALE_FRAME_SECONDS=3
+POSE_REQUEST_TIMEOUT_MS=2500
+POSE_MAX_CONCURRENT_CAMERAS=2
+MQTT_TOPIC_POSE_FRAMES=frigate/camerai/pose/frames
+```
+
+---
+
+## 5. Kết quả kiểm thử đã xác minh trên nhánh (sau rebase `4aea7e0`)
 
 - **Python (`services/ai-service/.venv-3.11`):**
-  - `ruff check app tests` & `ruff format --check` trên các file sửa: **PASS**.
-  - `pytest` (toàn bộ suite `services/ai-service`): **174 passed**, coverage **92.74%**.
+  - `ruff check app tests` trên toàn bộ `services/ai-service`: **PASS**.
+  - `pytest` (toàn bộ suite `services/ai-service`): **182 passed**, Lines **2164/2348 (92.16%)**, Branches **460/582 (79.04%)**.
   - `unittest discover -s infra/frigate/frame-metadata -p "test_*.py"`: **23 tests OK**.
 - **Orchestrator (`apps/orchestrator`):**
-  - `pnpm --filter @cam/orchestrator exec jest --runInBand fall pose-frame pose-inference`: **6 suites, 53/53 tests PASS**.
+  - Unit + Integration suite (`fall`, `pose-frame`, `pose-inference`, `fall-runtime.integration.spec.ts`): **7 suites, 57/57 tests PASS** (53 unit tests + 4 integration tests; M2a Lines **322/363 = 88.71%**, Branches **194/245 = 79.18%**).
   - `eslint` trên các file `src/fall-detection/**` và `test/qa-fall.spec.ts`: **0 errors**.
   - `prettier --check` trên toàn bộ file đã sửa: **PASS**.
 - **Local Docker Compose (`--profile cv`):**
