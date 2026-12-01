@@ -20,7 +20,9 @@ class FramePayloadTest(unittest.TestCase):
             patch("bridge.MAX_POSE_FPS", 5),
             patch("bridge.read_timestamped_frame", return_value=b"frame"),
         ):
-            for i, seconds in enumerate([1000, 1000.199, 1000.401, 1000.599, 1000.801, 1000.999]):
+            for i, seconds in enumerate(
+                [1000, 1000.199, 1000.401, 1000.599, 1000.801, 1000.999]
+            ):
                 offer_pose_capture(
                     publisher,
                     Mock(),
@@ -103,7 +105,9 @@ class FramePayloadTest(unittest.TestCase):
             "false_positive": False,
             "frame_time": 123.35,  # age = 123.5 - 123.35 = 0.15s <= 0.25s
         }
-        result = frame_payload(["cam_test", "frame", 123.5, [stale_person, fresh_person], [], []])
+        result = frame_payload(
+            ["cam_test", "frame", 123.5, [stale_person, fresh_person], [], []]
+        )
         self.assertEqual(len(result["objects"]), 1)
         self.assertEqual(result["objects"][0]["id"], "p_fresh")
         self.assertEqual(result["objects"][0]["observedAt"], 123.35)
@@ -162,7 +166,9 @@ class FramePayloadTest(unittest.TestCase):
             "motionless_count": 0,
             "stationary": False,
         }
-        moving = frame_payload(["cam_test", "frame", 123.5, [person], [], []])["objects"][0]
+        moving = frame_payload(["cam_test", "frame", 123.5, [person], [], []])[
+            "objects"
+        ][0]
         self.assertTrue(moving["isMoving"])
         self.assertEqual(moving["sourceSessionId"], "cam_test:120.123456")
         still = frame_payload(
@@ -231,6 +237,14 @@ class FramePayloadTest(unittest.TestCase):
         self.assertEqual(header["cameraSlug"], "cam_living_room")
         self.assertEqual(len(header["persons"]), 1)
         self.assertEqual(header["persons"][0]["trackId"], "track-1")
+
+        # Prefers canonicalTrackId when track stabilizer provides one
+        stabilized_header = build_pose_frame_header(
+            "cam_living_room",
+            123.5,
+            [{**people[0], "id": "track-2", "canonicalTrackId": "track-1"}],
+        )
+        self.assertEqual(stabilized_header["persons"][0]["trackId"], "track-1")
 
         fake_jpeg = b"\xff\xd8\xff\xd9"
         envelope = pack_pose_frame_envelope(header, fake_jpeg)

@@ -28,8 +28,8 @@ def make_geom(
     )
 
 
-def make_kps() -> list[NormalizedKeypoint]:
-    return [NormalizedKeypoint(x=0.5, y=0.5, visibility=0.9) for _ in range(33)]
+def make_kps(shift_x: float = 0.0) -> list[NormalizedKeypoint]:
+    return [NormalizedKeypoint(x=0.5 + shift_x, y=0.5, visibility=0.9) for _ in range(33)]
 
 
 def test_fall_tracker_history_requires_10_frames_ac16_2() -> None:
@@ -339,3 +339,166 @@ def test_fall_tracker_axial_fall_confirms_when_center_y_drifts() -> None:
 
     assert last_res["state"] == "CONFIRMED"
     assert last_res["reason"] == "IMMOBILE_CONFIRMED"
+
+
+def test_fall_tracker_dropout_grace_freezes_without_adding_blind_time(monkeypatch) -> None:
+    """Khi bat FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS, mat pose ngan giu nguyen bo dem nhung khong cong thoi gian mu."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS", "0.5")
+    get_settings.cache_clear()
+    try:
+        tracker = FallTracker("cam1", "sess1", "track_dropout")
+        t0 = datetime(2026, 10, 11, 12, 0, 0, tzinfo=UTC)
+        kps = make_kps()
+        geom_standing = make_geom(angle=85.0, center_y=200.0, height=200.0)
+        geom_fall = make_geom(angle=15.0, center_y=300.0, height=100.0)
+
+        for i in range(10):
+            tracker.evaluate_frame(
+                observed_at=t0 + timedelta(milliseconds=i * 200),
+                frame_id=f"f{i}",
+                keypoints=kps,
+                geometry=geom_standing,
+                pose_available=True,
+                reason="NORMAL_POSTURE",
+            )
+
+        # Vao CANDIDATE va dem 1.0s immobile
+        tracker.evaluate_frame(
+            t0 + timedelta(seconds=2.0), "f_cand", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        for step in range(1, 6):
+            tracker.evaluate_frame(
+                t0 + timedelta(seconds=2.0 + step * 0.2),
+                f"f_imm_{step}",
+                kps,
+                geom_fall,
+                True,
+                "NORMAL_POSTURE",
+            )
+        assert tracker.immobile_seconds == 1.0
+
+        # Mat pose 0.2s (<= 0.5s grace): freeze tai 1.0s
+        res_miss = tracker.evaluate_frame(
+            t0 + timedelta(seconds=3.2), "f_miss", None, None, False, "NO_POSE"
+        )
+        assert res_miss["state"] == "CANDIDATE"
+        assert res_miss["immobileSeconds"] == 1.0
+
+        # Frame dau tien co pose lai o 3.4s: tiep tuc giu 1.0s (khong cong thoi gian mu 0.4s)
+        res_back = tracker.evaluate_frame(
+            t0 + timedelta(seconds=3.4), "f_back", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        assert res_back["immobileSeconds"] == 1.0
+
+        # Frame ke tiep o 3.6s: cong tiep +0.2s -> 1.2s
+        res_next = tracker.evaluate_frame(
+            t0 + timedelta(seconds=3.6), "f_next", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        assert res_next["immobileSeconds"] == 1.2
+
+        # Mat pose vuot grace (0.8s > 0.5s): reset ve 0.0
+        res_long_miss = tracker.evaluate_frame(
+            t0 + timedelta(seconds=4.4), "f_miss_long", None, None, False, "NO_POSE"
+        )
+        assert res_long_miss["state"] == "CANDIDATE"
+        assert res_long_miss["immobileSeconds"] == 0.0
+    finally:
+        monkeypatch.delenv("FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS", raising=False)
+        get_settings.cache_clear()
+
+
+def test_fall_tracker_candidate_cancelled_by_rest_area_and_timeouts() -> None:
+    """Cover CANDIDATE cancellation via REST_AREA, CANDIDATE_TIMEOUT in evaluate_frame, and sweep."""
+    t0 = datetime(2026, 10, 11, 13, 0, 0, tzinfo=UTC)
+    kps = make_kps()
+    geom_standing = make_geom(angle=85.0, center_y=200.0, height=200.0)
+    geom_fall = make_geom(angle=15.0, center_y=300.0, height=100.0)
+
+    # 1. REST_AREA cancels active CANDIDATE
+    tracker_rest = FallTracker("cam1", "sess1", "track_rest_cancel")
+    for i in range(10):
+        tracker_rest.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"r_init_{i}",
+            kps,
+            geom_standing,
+            True,
+            "NORMAL_POSTURE",
+        )
+    res_cand = tracker_rest.evaluate_frame(
+        t0 + timedelta(seconds=2.0), "r_cand", kps, geom_fall, True, "NORMAL_POSTURE"
+    )
+    assert res_cand["state"] == "CANDIDATE"
+    res_rest = tracker_rest.evaluate_frame(
+        t0 + timedelta(seconds=2.4),
+        "r_rest",
+        kps,
+        geom_fall,
+        True,
+        "REST_AREA",
+        in_rest_area=True,
+    )
+    assert res_rest["state"] == "CANCELLED"
+    assert res_rest["reason"] == "REST_AREA"
+
+    # 2. CANDIDATE_TIMEOUT inside _handle_valid_pose (> fall_candidate_max_seconds = 60s)
+    tracker_eval_timeout = FallTracker("cam1", "sess1", "track_eval_timeout")
+    for i in range(10):
+        tracker_eval_timeout.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"e_init_{i}",
+            kps,
+            geom_standing,
+            True,
+            "NORMAL_POSTURE",
+        )
+    tracker_eval_timeout.evaluate_frame(
+        t0 + timedelta(seconds=2.0), "e_cand", kps, geom_fall, True, "NORMAL_POSTURE"
+    )
+    # Feed moving frames every 1.0s up to 63.0s so candidate stays active but keeps resetting immobility
+    last_eval = None
+    for sec in range(3, 64):
+        kps_moving = make_kps(shift_x=(sec % 2) * 0.15)
+        last_eval = tracker_eval_timeout.evaluate_frame(
+            t0 + timedelta(seconds=float(sec)),
+            f"e_move_{sec}",
+            kps_moving,
+            geom_fall,
+            True,
+            "NORMAL_POSTURE",
+        )
+    assert last_eval is not None
+    assert last_eval["state"] == "CANCELLED"
+    assert last_eval["reason"] == "CANDIDATE_TIMEOUT"
+
+    # 3. CANDIDATE_TIMEOUT inside sweep() when pose is still fresh (< 5s) but candidate > 60s
+    tracker_sweep_timeout = FallTracker("cam1", "sess1", "track_sweep_timeout")
+    for i in range(10):
+        tracker_sweep_timeout.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"s_init_{i}",
+            kps,
+            geom_standing,
+            True,
+            "NORMAL_POSTURE",
+        )
+    tracker_sweep_timeout.evaluate_frame(
+        t0 + timedelta(seconds=2.0), "s_cand", kps, geom_fall, True, "NORMAL_POSTURE"
+    )
+    for sec in range(3, 61):
+        kps_moving = make_kps(shift_x=(sec % 2) * 0.15)
+        tracker_sweep_timeout.evaluate_frame(
+            t0 + timedelta(seconds=float(sec)),
+            f"s_move_{sec}",
+            kps_moving,
+            geom_fall,
+            True,
+            "NORMAL_POSTURE",
+        )
+    assert tracker_sweep_timeout.state == "CANDIDATE"
+    should_evict = tracker_sweep_timeout.sweep(t0 + timedelta(seconds=63.0))
+    assert should_evict is False
+    assert tracker_sweep_timeout.state == "CANCELLED"
+    assert tracker_sweep_timeout.reason == "CANDIDATE_TIMEOUT"

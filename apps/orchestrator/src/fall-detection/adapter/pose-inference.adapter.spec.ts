@@ -100,4 +100,68 @@ describe('PoseInferenceAdapter', () => {
     // Assert
     expect(result).toBeNull();
   });
+
+  it('accepts CONFIRMED axial fall with torsoAngleDeg between 30 and 59 degrees', async () => {
+    const axialConfirmed = {
+      trackId: 'track-1',
+      state: 'CONFIRMED',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-1',
+      frameId: 'frame-1',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 45,
+      confidence: 1,
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue(axialConfirmed),
+    } as unknown as Response);
+
+    const result = await adapter.evaluateFall(createRequest());
+    expect(result).toEqual(axialConfirmed);
+  });
+
+  it('rejects CONFIRMED fall when torsoAngleDeg reaches recovery threshold (>= 60)', async () => {
+    const recoveredAngle = {
+      trackId: 'track-1',
+      state: 'CONFIRMED',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-1',
+      frameId: 'frame-1',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 60,
+      confidence: 1,
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue(recoveredAngle),
+    } as unknown as Response);
+
+    const result = await adapter.evaluateFall(createRequest());
+    expect(result).toBeNull();
+  });
 });

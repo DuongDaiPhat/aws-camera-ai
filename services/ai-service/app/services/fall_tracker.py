@@ -83,6 +83,7 @@ class FallTracker:
         # Tracking timers
         self.immobile_seconds: float = 0.0
         self.missing_pose_seconds: float = 0.0
+        self._in_dropout_grace: bool = False
         self.last_observation: PoseObservation | None = None
         self.last_frame_at: datetime | None = None
         self.seen_frame_ids: deque[str] = deque(maxlen=256)
@@ -157,6 +158,7 @@ class FallTracker:
             self.state = "CANCELLED"
             self.reason = "REST_AREA"
             self.immobile_seconds = 0.0
+            self._in_dropout_grace = False
         return self._build_result(
             observed_at=observed_at,
             frame_id=frame_id,
@@ -221,12 +223,10 @@ class FallTracker:
         frame_id: str | None,
         reason: str,
     ) -> dict:
-        # A missing observation always breaks the continuous immobility interval.
-        self.immobile_seconds = 0.0
         self.last_observation = None
         # History contains valid observations, not a count of consecutive requests.
         # Preserve a short quality dropout; age and gap limits still invalidate old
-        # baselines on the next valid frame. Never preserve the immobility timer.
+        # baselines on the next valid frame.
         self.reason = reason or "NO_POSE"
         if self.state == "CANDIDATE":
             if self.last_valid_pose_at:
@@ -244,8 +244,21 @@ class FallTracker:
                 self.state = "CANCELLED"
                 self.reason = "MISSING_TIMEOUT"
                 self.immobile_seconds = 0.0
-            else:
+                self._in_dropout_grace = False
+            elif (
+                self.settings.fall_immobility_dropout_grace_seconds > 0
+                and self.missing_pose_seconds <= self.settings.fall_immobility_dropout_grace_seconds
+            ):
+                # Freeze accumulated immobility across brief 1-2 frame pose dropouts without adding blind time.
+                self._in_dropout_grace = True
                 self.reason = reason or "NO_POSE"
+            else:
+                self.immobile_seconds = 0.0
+                self._in_dropout_grace = False
+                self.reason = reason or "NO_POSE"
+        else:
+            self.immobile_seconds = 0.0
+            self._in_dropout_grace = False
 
         return self._build_result(
             observed_at=observed_at,
@@ -276,6 +289,7 @@ class FallTracker:
                 self.settings.fall_max_valid_frame_gap_seconds,
             )
             self.immobile_seconds = 0.0
+            self._in_dropout_grace = False
             self.last_observation = None
             if self.state == "MONITORING" or dt_seconds > self.settings.fall_history_max_seconds:
                 self.history.clear()
@@ -285,6 +299,7 @@ class FallTracker:
         ):
             self.state = "CANCELLED"
             self.reason = "MISSING_TIMEOUT"
+            self._in_dropout_grace = False
             return self._build_result(
                 observed_at, frame_id, geometry, True, self.reason, is_replay=False
             )
@@ -380,6 +395,7 @@ class FallTracker:
             self.state = "CANCELLED"
             self.reason = "RECOVERED"
             self.immobile_seconds = 0.0
+            self._in_dropout_grace = False
             return self._build_result(
                 observed_at=observed_at,
                 frame_id=frame_id,
@@ -409,6 +425,7 @@ class FallTracker:
                 motion_score is not None
                 and motion_score < self.settings.fall_motion_speed_threshold
             ):
+                self._in_dropout_grace = False
                 self.immobile_seconds = round(self.immobile_seconds + dt_seconds, 6)
                 logger.debug(
                     "Track %s CANDIDATE: immobile=%.1fs / %.1fs (angle=%.1f)",
@@ -429,9 +446,15 @@ class FallTracker:
                 else:
                     self.reason = "FALL_CANDIDATE"
             else:
+                self._in_dropout_grace = False
                 self.immobile_seconds = 0.0
                 self.reason = "FALL_CANDIDATE"
+        elif is_abnormal and self._in_dropout_grace:
+            # First valid frame after a short pose dropout: resume from frozen immobility without adding blind gap.
+            self._in_dropout_grace = False
+            self.reason = "FALL_CANDIDATE"
         else:
+            self._in_dropout_grace = False
             self.immobile_seconds = 0.0
             self.reason = "FALL_CANDIDATE"
 
@@ -447,6 +470,7 @@ class FallTracker:
                 self.state = "CANCELLED"
                 self.reason = "CANDIDATE_TIMEOUT"
                 self.immobile_seconds = 0.0
+                self._in_dropout_grace = False
 
         self.last_observation = current_obs
         return self._build_result(
@@ -638,6 +662,7 @@ class FallTracker:
                     self.state = "CANCELLED"
                     self.reason = "MISSING_TIMEOUT"
                     self.immobile_seconds = 0.0
+                    self._in_dropout_grace = False
 
             if self.candidate_started_at:
                 cand_elapsed = (now - self.candidate_started_at).total_seconds()
@@ -645,6 +670,7 @@ class FallTracker:
                     self.state = "CANCELLED"
                     self.reason = "CANDIDATE_TIMEOUT"
                     self.immobile_seconds = 0.0
+                    self._in_dropout_grace = False
 
         if self.last_valid_pose_at:
             idle_seconds = (now - self.last_valid_pose_at).total_seconds()

@@ -276,4 +276,40 @@ describe('FallIncidentCoordinator', () => {
     expect(mockFallIncidentRepository.createConfirmedIncident).toHaveBeenCalledTimes(1);
     expect(mockAiResultsService.submit).not.toHaveBeenCalled();
   });
+
+  it('creates incident for CONFIRMED axial fall with torsoAngleDeg between 30 and 59 degrees', async () => {
+    const context = createContext();
+    const axialFallResponse: FallResponse = {
+      trackId: 'track-1',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-abc',
+      frameId: 'frame-100',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      state: 'CONFIRMED',
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:44.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 16.0,
+      thresholdSeconds: 3.0,
+      torsoAngleDeg: 45.0,
+      aspectRatio: 0.78,
+      centerHeight: 0.25,
+      centerDropRatio: 0.35,
+      motionScore: 0.01,
+      confidence: 1.0,
+      confidencePolicyVersion: 'fall-rule-evidence-v1',
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    mockPoseInferenceAdapter.evaluateFall.mockResolvedValue(axialFallResponse);
+
+    await coordinator.processFrame(context);
+
+    expect(mockFallIncidentRepository.createConfirmedIncident).toHaveBeenCalledTimes(1);
+    expect(mockAiResultsService.submit).toHaveBeenCalledTimes(1);
+  });
 });

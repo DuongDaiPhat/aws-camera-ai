@@ -11,6 +11,7 @@ import { RestAreaEvaluator } from '../evaluator/rest-area.evaluator';
 import { FallIncidentRepository } from '../repository/fall-incident.repository';
 
 const DEFAULT_FALL_IMMOBILITY_SECONDS = 3;
+const DEFAULT_FALL_RECOVERY_ANGLE_DEG = 60;
 
 export interface ProcessFrameContext {
   cameraId: string;
@@ -26,6 +27,7 @@ export interface ProcessFrameContext {
 export class FallIncidentCoordinator {
   private readonly logger = new Logger(FallIncidentCoordinator.name);
   private readonly fallImmobilitySeconds: number;
+  private readonly fallRecoveryAngleDeg: number;
 
   constructor(
     private readonly configService: ConfigService,
@@ -41,6 +43,16 @@ export class FallIncidentCoordinator {
         DEFAULT_FALL_IMMOBILITY_SECONDS,
       ),
     );
+    const rawRecoveryAngle = Number(
+      this.configService.get<string | number>(
+        'FALL_RECOVERY_ANGLE_DEG',
+        DEFAULT_FALL_RECOVERY_ANGLE_DEG,
+      ),
+    );
+    this.fallRecoveryAngleDeg =
+      Number.isFinite(rawRecoveryAngle) && rawRecoveryAngle > 0 && rawRecoveryAngle <= 90
+        ? rawRecoveryAngle
+        : DEFAULT_FALL_RECOVERY_ANGLE_DEG;
   }
 
   /**
@@ -92,6 +104,7 @@ export class FallIncidentCoordinator {
           frameTimestamp: frameTimestamp.toISOString(),
         },
         this.fallImmobilitySeconds,
+        this.fallRecoveryAngleDeg,
       )
     ) {
       return;

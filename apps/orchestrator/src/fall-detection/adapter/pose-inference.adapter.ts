@@ -21,12 +21,17 @@ export interface IPoseInferenceAdapter {
   evaluateFall(request: EvaluateFallRequest): Promise<FallResponse | null>;
 }
 
+const DEFAULT_FALL_IMMOBILITY_SECONDS = 3;
+const DEFAULT_FALL_RECOVERY_ANGLE_DEG = 60;
+
 @Injectable()
 export class PoseInferenceAdapter implements IPoseInferenceAdapter {
   private readonly logger = new Logger(PoseInferenceAdapter.name);
   private readonly aiServiceUrl: string;
   private readonly internalToken: string;
   private readonly timeoutMs: number;
+  private readonly fallImmobilitySeconds: number;
+  private readonly fallRecoveryAngleDeg: number;
 
   constructor(private readonly configService: ConfigService) {
     this.aiServiceUrl = this.configService
@@ -36,6 +41,26 @@ export class PoseInferenceAdapter implements IPoseInferenceAdapter {
     this.timeoutMs = Number(
       this.configService.get<string | number>('POSE_REQUEST_TIMEOUT_MS', 2000),
     );
+    const rawThreshold = Number(
+      this.configService.get<string | number>(
+        'FALL_IMMOBILITY_SECONDS',
+        DEFAULT_FALL_IMMOBILITY_SECONDS,
+      ),
+    );
+    this.fallImmobilitySeconds =
+      Number.isFinite(rawThreshold) && rawThreshold > 0
+        ? rawThreshold
+        : DEFAULT_FALL_IMMOBILITY_SECONDS;
+    const rawRecoveryAngle = Number(
+      this.configService.get<string | number>(
+        'FALL_RECOVERY_ANGLE_DEG',
+        DEFAULT_FALL_RECOVERY_ANGLE_DEG,
+      ),
+    );
+    this.fallRecoveryAngleDeg =
+      Number.isFinite(rawRecoveryAngle) && rawRecoveryAngle > 0 && rawRecoveryAngle <= 90
+        ? rawRecoveryAngle
+        : DEFAULT_FALL_RECOVERY_ANGLE_DEG;
   }
 
   async evaluateFall(request: EvaluateFallRequest): Promise<FallResponse | null> {
@@ -75,11 +100,7 @@ export class PoseInferenceAdapter implements IPoseInferenceAdapter {
 
       const data: unknown = await response.json();
       if (
-        !isValidFallResponse(
-          data,
-          request,
-          Number(this.configService.get('FALL_IMMOBILITY_SECONDS', 3)),
-        )
+        !isValidFallResponse(data, request, this.fallImmobilitySeconds, this.fallRecoveryAngleDeg)
       ) {
         this.logger.warn('Rejected invalid pose response identity or evidence');
         return null;

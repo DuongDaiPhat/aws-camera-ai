@@ -39,7 +39,11 @@ function validConfirmationTime(data: Record<string, unknown>, threshold: number)
   );
 }
 
-function validConfirmation(data: Record<string, unknown>, threshold: number): boolean {
+function validConfirmation(
+  data: Record<string, unknown>,
+  threshold: number,
+  recoveryAngleDeg: number,
+): boolean {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   return (
     data.error === null &&
@@ -49,8 +53,8 @@ function validConfirmation(data: Record<string, unknown>, threshold: number): bo
     finiteRange(data.immobileSeconds, threshold, Number.MAX_VALUE) &&
     data.immobileSeconds > threshold &&
     data.thresholdSeconds === threshold &&
-    finiteRange(data.torsoAngleDeg, 0, 30) &&
-    data.torsoAngleDeg < 30 &&
+    finiteRange(data.torsoAngleDeg, 0, recoveryAngleDeg) &&
+    data.torsoAngleDeg < recoveryAngleDeg &&
     finiteRange(data.confidence, 0, 1) &&
     validConfirmationTime(data, threshold)
   );
@@ -61,6 +65,7 @@ export function isValidFallResponse(
   value: unknown,
   request: FrameIdentity,
   thresholdSeconds = 3,
+  recoveryAngleDeg = 60,
 ): value is FallResponse {
   if (!value || typeof value !== 'object') return false;
   const data = value as Record<string, unknown>;
@@ -74,5 +79,5 @@ export function isValidFallResponse(
     !isTimestamp(data.processedAt)
   )
     return false;
-  return data.state !== 'CONFIRMED' || validConfirmation(data, thresholdSeconds);
+  return data.state !== 'CONFIRMED' || validConfirmation(data, thresholdSeconds, recoveryAngleDeg);
 }
