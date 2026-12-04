@@ -46,13 +46,16 @@ export function fetchCameraDebugStream(
 /**
  * Lấy danh sách camera từ Orchestrator.
  */
-export async function fetchCameras(query?: ListCamerasQuery): Promise<Camera[]> {
+export async function fetchCameras(
+  query?: ListCamerasQuery,
+  signal?: AbortSignal,
+): Promise<Camera[]> {
   const params = new URLSearchParams();
   if (query?.deviceId) params.append('deviceId', query.deviceId);
   if (query?.isEnabled !== undefined) params.append('isEnabled', String(query.isEnabled));
 
   const qs = params.toString() ? `?${params.toString()}` : '';
-  const res = await apiFetch<ListCamerasResponse>(`/cameras${qs}`);
+  const res = await apiFetch<ListCamerasResponse>(`/cameras${qs}`, signal ? { signal } : undefined);
   return Array.isArray(res.data) ? res.data : [];
 }
 

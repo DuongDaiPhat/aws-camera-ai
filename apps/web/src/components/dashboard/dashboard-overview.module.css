@@ -6,6 +6,9 @@
   min-height: 0;
   height: 100%;
 }
+.grid[hidden] {
+  display: none;
+}
 .cameraPanel {
   display: flex;
   flex-direction: column;

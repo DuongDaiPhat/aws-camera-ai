@@ -19,6 +19,7 @@ export interface UseCamerasReturn {
 type CameraCountListener = (count: number) => void;
 const cameraCountListeners = new Set<CameraCountListener>();
 let latestCameraCount: { scope?: string; value: number } | null = null;
+const cameraStateListeners = new Set<(camera: Camera) => void>();
 
 function publishCameraCount(count: number, scopeKey?: string): void {
   latestCameraCount = { scope: scopeKey, value: count };
@@ -73,6 +74,7 @@ async function executeCameraToggle(params: ToggleParams): Promise<boolean> {
   try {
     const updated = await updateCameraState(cameraId, target);
     setCameras((prev) => prev.map((c) => (c.id === cameraId ? updated : c)));
+    for (const listener of cameraStateListeners) listener(updated);
     return true;
   } catch (err) {
     setCameras((prev) => prev.map((c) => (c.id === cameraId ? current : c)));
@@ -87,35 +89,57 @@ async function executeCameraToggle(params: ToggleParams): Promise<boolean> {
   }
 }
 
-export function useCameras(initialCameraId?: string): UseCamerasReturn {
+export function useCameras(
+  initialCameraId?: string,
+  { active = true, pollMs = 2000 }: { active?: boolean; pollMs?: number } = {},
+): UseCamerasReturn {
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string | null>(initialCameraId ?? null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [toggleLoadingMap, setToggleLoadingMap] = useState<Record<string, boolean>>({});
 
-  const refreshCameras = useCallback(async (showLoading: boolean) => {
+  const refreshCameras = useCallback(async (showLoading: boolean, signal?: AbortSignal) => {
     if (showLoading) setIsLoading(true);
     setError(null);
     try {
-      const data = await fetchCameras();
+      const data = await fetchCameras(undefined, signal);
+      if (signal?.aborted) return;
       setCameras(data);
       publishCameraCount(data.length);
       setSelectedCameraId((current) => current ?? data[0]?.id ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải danh sách camera');
+      if (!signal?.aborted) {
+        setError(err instanceof Error ? err.message : 'Không thể tải danh sách camera');
+      }
     } finally {
-      if (showLoading) setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, []);
 
   const loadCameras = useCallback(async () => refreshCameras(true), [refreshCameras]);
 
   useEffect(() => {
-    void loadCameras();
-    const refreshTimer = setInterval(() => void refreshCameras(false), 2000);
-    return () => clearInterval(refreshTimer);
-  }, [loadCameras, refreshCameras]);
+    if (!active) return;
+    const controller = new AbortController();
+    void refreshCameras(false, controller.signal);
+    const refreshTimer = setInterval(() => void refreshCameras(false, controller.signal), pollMs);
+    return () => {
+      controller.abort();
+      clearInterval(refreshTimer);
+    };
+  }, [active, pollMs, refreshCameras]);
+
+  useEffect(() => {
+    const onChange = (updated: Camera) =>
+      setCameras((previous) =>
+        previous.map((camera) => (camera.id === updated.id ? updated : camera)),
+      );
+    cameraStateListeners.add(onChange);
+    return () => {
+      cameraStateListeners.delete(onChange);
+    };
+  }, []);
 
   const selectedCamera = useMemo(() => {
     return cameras.find((c) => c.id === selectedCameraId) ?? cameras[0] ?? null;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { CameraSignalsProvider } from '@/components/cameras/live/CameraSignals';
 import { PlaybackView } from '@/components/playback/PlaybackView';
 import { NotificationBell, isPendingNotification, isUnreadNotification } from './NotificationBell';
@@ -230,40 +230,6 @@ function DashboardEventDetails({
   );
 }
 
-function HistoryContent({
-  userId,
-  overview,
-  isAdmin,
-  blocked,
-  state,
-  metrics,
-  onNavigate,
-  onViewDetail,
-  onReady,
-}: {
-  userId?: string;
-  onReady: () => void;
-  overview: boolean;
-  isAdmin: boolean;
-  blocked: boolean;
-  state: ReturnType<typeof useEvents>;
-  metrics: ReturnType<typeof useEventStats>;
-  onNavigate: (page: string) => void;
-  onViewDetail: (event: UIEventItem) => void;
-}) {
-  if (!overview)
-    return <EventHistory state={state} metrics={metrics} onViewDetail={onViewDetail} />;
-  return (
-    <DashboardOverview
-      userId={userId}
-      onReady={onReady}
-      isAdmin={isAdmin}
-      blocked={blocked}
-      onNavigate={onNavigate}
-    />
-  );
-}
-
 export function DashboardView() {
   const { user, handleLogout } = useAuth();
   const isViewer = user?.role === 'VIEWER';
@@ -481,72 +447,79 @@ export function DashboardView() {
             />
           )}
 
-          <main key={activeNav} className={styles.workspace}>
-            {sosNotice && (
-              <p
-                className={`${styles.sosBanner} ${sosNotice.isError ? styles.sosBannerError : ''}`}
-                role={sosNotice.isError ? 'alert' : 'status'}
-              >
-                {sosNotice.text}
-              </p>
-            )}
-            {activeNav === 'playback' ? (
-              <PlaybackView selectedDate={calendarDate} userId={user?.id} />
-            ) : activeNav === 'cameras' ? (
-              <CameraView user={user} />
-            ) : activeNav === 'settings' ? (
-              <SettingsView user={user} />
-            ) : !isViewer && activeNav === 'wellness' ? (
-              <WellnessView user={user} />
-            ) : user?.role === 'CAREGIVER' && activeNav === 'family' ? (
-              <FamilyView />
-            ) : !isViewer && activeNav === 'known-faces' ? (
-              <KnownFacesView isAdmin={canManageHousehold} />
-            ) : !isViewer && activeNav === 'zones' ? (
-              <ZonesView user={user} />
-            ) : isViewer && activeNav !== 'events' ? (
-              <CameraView user={user} />
-            ) : (
-              <>
-                {!showInbox &&
-                  preferences.inAppAlerts &&
-                  activeNav !== 'dashboard' &&
-                  liveNoticeText && (
-                    <div className={styles.newEventNotice} role="status">
-                      <span>{liveNoticeText}</span>
-                      <small>Vừa chèn lên đầu danh sách</small>
+          <main className={styles.workspace}>
+            <Fragment key={activeNav}>
+              {sosNotice && (
+                <p
+                  className={`${styles.sosBanner} ${sosNotice.isError ? styles.sosBannerError : ''}`}
+                  role={sosNotice.isError ? 'alert' : 'status'}
+                >
+                  {sosNotice.text}
+                </p>
+              )}
+              {activeNav === 'playback' ? (
+                <PlaybackView selectedDate={calendarDate} userId={user?.id} />
+              ) : activeNav === 'cameras' ? (
+                <CameraView user={user} />
+              ) : activeNav === 'settings' ? (
+                <SettingsView user={user} />
+              ) : !isViewer && activeNav === 'wellness' ? (
+                <WellnessView user={user} />
+              ) : user?.role === 'CAREGIVER' && activeNav === 'family' ? (
+                <FamilyView />
+              ) : !isViewer && activeNav === 'known-faces' ? (
+                <KnownFacesView isAdmin={canManageHousehold} />
+              ) : !isViewer && activeNav === 'zones' ? (
+                <ZonesView user={user} />
+              ) : isViewer && activeNav !== 'events' ? (
+                <CameraView user={user} />
+              ) : (
+                <>
+                  {!showInbox &&
+                    preferences.inAppAlerts &&
+                    activeNav !== 'dashboard' &&
+                    liveNoticeText && (
+                      <div className={styles.newEventNotice} role="status">
+                        <span>{liveNoticeText}</span>
+                        <small>Vừa chèn lên đầu danh sách</small>
+                      </div>
+                    )}
+                  {attention.error && (
+                    <div className={styles.newEventNotice} role="alert">
+                      {attention.error}{' '}
+                      <button type="button" onClick={attention.retry}>
+                        Thử lại
+                      </button>
                     </div>
                   )}
-                {attention.error && (
-                  <div className={styles.newEventNotice} role="alert">
-                    {attention.error}{' '}
-                    <button type="button" onClick={attention.retry}>
-                      Thử lại
-                    </button>
-                  </div>
-                )}
 
-                {showInbox ? (
-                  <NotificationInbox
-                    readIds={read}
-                    recentEvents={events}
-                    actionVersion={eventActionVersion}
-                    onViewDetail={openEventDetails}
-                  />
-                ) : (
-                  <HistoryContent
-                    userId={user?.id}
-                    isAdmin={canManageHousehold}
-                    blocked={Boolean(attention.event)}
-                    overview={!isViewer && activeNav === 'dashboard'}
-                    state={eventState}
-                    metrics={metrics}
-                    onNavigate={navigate}
-                    onReady={entrance.onReady}
-                    onViewDetail={openEventDetails}
-                  />
-                )}
-              </>
+                  {showInbox ? (
+                    <NotificationInbox
+                      readIds={read}
+                      recentEvents={events}
+                      actionVersion={eventActionVersion}
+                      onViewDetail={openEventDetails}
+                    />
+                  ) : activeNav !== 'dashboard' ? (
+                    <EventHistory
+                      state={eventState}
+                      metrics={metrics}
+                      onViewDetail={openEventDetails}
+                    />
+                  ) : null}
+                </>
+              )}
+            </Fragment>
+            {!isViewer && (activeNav === 'dashboard' || user?.role === 'CAREGIVER') && (
+              <DashboardOverview
+                key={user?.id}
+                userId={user?.id}
+                active={activeNav === 'dashboard'}
+                isAdmin={canManageHousehold}
+                blocked={Boolean(attention.event)}
+                onNavigate={navigate}
+                onReady={entrance.onReady}
+              />
             )}
           </main>
         </div>
