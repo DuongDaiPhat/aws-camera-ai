@@ -256,7 +256,7 @@ export function DashboardOverview({
           {saveError}
         </p>
       )}
-      {isLoading || !layoutReady ? (
+      {!layoutReady || (isLoading && !available.length) ? (
         <div className={styles.placeholder} role="status">
           Đang tải camera…
         </div>

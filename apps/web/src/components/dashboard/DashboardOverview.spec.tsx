@@ -19,12 +19,13 @@ const cameras = Array.from(
       runtimeStatus: 'OFFLINE',
     }) as Camera,
 );
+let loadingCameras = false;
 vi.mock('@/hooks/useCameras', () => ({
   useCameras: () => ({
     cameras,
     selectedCamera: cameras[0],
     selectCamera: vi.fn(),
-    isLoading: false,
+    isLoading: loadingCameras,
     error: null,
     loadCameras: vi.fn(),
     toggleCamera: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('@/hooks/useCameras', () => ({
 
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
+  loadingCameras = false;
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
@@ -48,6 +50,19 @@ afterEach(async () => {
   host.remove();
 });
 const tiles = () => host.querySelectorAll('article[id^="live-"]');
+it('retains the camera grid while refreshing a list with enabled cameras', async () => {
+  const render = () =>
+    act(async () => root.render(<DashboardOverview isAdmin onNavigate={() => {}} />));
+  await render();
+  const firstTile = tiles()[0];
+  expect(firstTile?.id).toBe('live-c1');
+
+  loadingCameras = true;
+  await render();
+  expect(tiles()[0]).toBe(firstTile);
+  expect(host.textContent).not.toContain('Đang tải camera…');
+});
+
 it.each([1, 4])(
   'keeps %i live cameras warm without polling while away and releases them after 25 seconds',
   async (count) => {
