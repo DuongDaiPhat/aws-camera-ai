@@ -1,15 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  Bell,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  ArrowUpRight,
-  Sun,
-  Moon,
-} from 'lucide-react';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
 import { DatePicker } from './DatePicker';
 import styles from './top-header.module.css';
 
@@ -212,16 +204,6 @@ export function TopHeader({
                 {Boolean(pendingCount) && <span>{pendingCount! > 99 ? '99+' : pendingCount}</span>}
               </button>
             )}
-            <button
-              type="button"
-              className={styles.themePreview}
-              aria-label="Giao diện sáng / tối (sắp có)"
-              aria-disabled="true"
-              title="Chuyển giao diện sáng / tối — sắp có"
-            >
-              <Sun size={17} aria-hidden="true" />
-              <Moon size={17} aria-hidden="true" />
-            </button>
           </div>
         </div>
       </div>

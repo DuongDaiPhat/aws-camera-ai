@@ -47,18 +47,14 @@ describe('header calendar and filters', () => {
     );
   });
 
-  it('places the bell before a static dark/light control and removes the area filter', async () => {
+  it('opens alerts from the bell and omits the area filter and theme preview', async () => {
     const view = vi.fn();
     await act(async () => root.render(<TopHeader onViewEvents={view} />));
     expect(container.querySelector('[aria-label="Lọc theo khu vực"]')).toBeNull();
     const bell = container.querySelector<HTMLButtonElement>('[aria-label="Xem cảnh báo"]')!;
-    const theme = container.querySelector<HTMLButtonElement>(
-      '[aria-label="Giao diện sáng / tối (sắp có)"]',
-    )!;
-    expect(theme.getAttribute('aria-disabled')).toBe('true');
-    expect(bell.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await act(async () => theme.click());
-    expect(view).not.toHaveBeenCalled();
+    expect(container.querySelector('[aria-label^="Giao diện sáng / tối"]')).toBeNull();
+    await act(async () => bell.click());
+    expect(view).toHaveBeenCalledOnce();
   });
 });
 
