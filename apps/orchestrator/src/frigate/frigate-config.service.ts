@@ -116,7 +116,11 @@ export class FrigateConfigService {
         inputs: [
           {
             path: streamUrl,
-            input_args: this.streamInputArgs(streamUrl, mediamtxRtspBaseUrl),
+            input_args: this.streamInputArgs(
+              streamUrl,
+              mediamtxRtspBaseUrl,
+              camera.source_type_val,
+            ),
             roles: ['detect', 'record'],
           },
         ],
@@ -237,14 +241,18 @@ export class FrigateConfigService {
     return url.replace(/^(rtsps?:\/\/)[^/@]+@/i, '$1***:***@');
   }
 
-  private streamInputArgs(streamUrl: string, mediamtxRtspBaseUrl: string): string | string[] {
+  private streamInputArgs(
+    streamUrl: string,
+    mediamtxRtspBaseUrl: string,
+    sourceType: CameraFrigateData['camera']['source_type_val'],
+  ): string | string[] {
     const stream = new URL(streamUrl);
     const relay = new URL(mediamtxRtspBaseUrl);
     if (stream.hostname !== relay.hostname || stream.port !== relay.port) {
       return 'preset-rtsp-restream-low-latency';
     }
-    // MediaMTX already supplies the stream format. Bound probing before enabling
-    // nobuffer, which otherwise discards the opening seconds of short replays.
+    // Give mobile webcam streams more data to initialize the decoder, while
+    // retaining the smaller probe that preserves opening frames of short replays.
     return [
       '-rtsp_transport',
       'tcp',
@@ -253,7 +261,7 @@ export class FrigateConfigService {
       '-analyzeduration',
       '1000000',
       '-probesize',
-      '32768',
+      sourceType === 'BROWSER_WEBCAM' ? '500000' : '32768',
       '-fflags',
       'nobuffer+discardcorrupt',
       '-flags',

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useWebcamSession } from './source/webcam-session-manager';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useWebcamSession, webcamCaptureIssue } from './source/webcam-session-manager';
 import styles from './styles/camera-source-form.module.css';
 
 interface WebcamPublisherProps {
@@ -20,23 +20,29 @@ function WebcamDevicePicker({
   devices: MediaDeviceInfo[];
   value: string;
   disabled: boolean;
-  onChange: (deviceId: string) => void;
+  onChange: (choice: string) => void;
 }) {
+  const inputId = useId();
   return (
     <div className={styles.formGroup}>
-      <label className={styles.formLabel}>Chọn thiết bị Webcam máy tính</label>
+      <label className={styles.formLabel} htmlFor={inputId}>
+        Chọn thiết bị Webcam
+      </label>
       <select
+        id={inputId}
         className={styles.formSelect}
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       >
+        <option value="">Mặc định trình duyệt</option>
+        <option value="user">Camera trước</option>
+        <option value="environment">Camera sau</option>
         {devices.map((device, index) => (
-          <option key={device.deviceId || index} value={device.deviceId}>
+          <option key={device.deviceId} value={`device:${device.deviceId}`}>
             {device.label || `Camera ${index + 1}`}
           </option>
         ))}
-        {devices.length === 0 && <option value="">Mặc định trình duyệt</option>}
       </select>
     </div>
   );
@@ -48,8 +54,8 @@ function WebcamNotice() {
       <span>⚠️</span>
       <span>
         <strong>Lưu ý:</strong> Luồng phát webcam trực tiếp từ trình duyệt sử dụng giao thức WebRTC
-        (WHIP). Luồng sẽ tiếp tục phát khi bạn chuyển tab hoặc xem trực tiếp, và chỉ dừng khi bạn
-        bấm nút dừng phát hoặc đóng trình duyệt.
+        (WHIP). Giữ trình duyệt mở khi phát trên điện thoại. Nếu điện thoại tạm ngắt camera khi
+        chuyển ứng dụng, hệ thống sẽ thử nối lại khi bạn quay về.
       </span>
     </div>
   );
@@ -58,9 +64,11 @@ function WebcamNotice() {
 export function WebcamPublisher({ cameraId, isAdmin, onSourceUpdated }: WebcamPublisherProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [captureIssue, setCaptureIssue] = useState<string | null>(null);
   const {
     stream,
     deviceId,
+    facingMode,
     isPreviewing,
     isPublishing,
     isStarting,
@@ -69,22 +77,33 @@ export function WebcamPublisher({ cameraId, isAdmin, onSourceUpdated }: WebcamPu
     startPublish,
     stop,
     setDeviceId,
+    setFacingMode,
   } = useWebcamSession(cameraId);
 
   useEffect(() => {
+    setCaptureIssue(webcamCaptureIssue());
+  }, []);
+
+  useEffect(() => {
+    if (webcamCaptureIssue() || !navigator.mediaDevices?.enumerateDevices) return;
+    let current = true;
     async function loadDevices() {
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
       try {
         const allDevices = await navigator.mediaDevices.enumerateDevices();
-        const videoDevices = allDevices.filter((d) => d.kind === 'videoinput');
-        setDevices(videoDevices);
-        if (videoDevices.length > 0 && !deviceId) setDeviceId(videoDevices[0].deviceId);
+        if (current) {
+          setDevices(
+            allDevices.filter((device) => device.kind === 'videoinput' && device.deviceId),
+          );
+        }
       } catch {
         // bỏ qua nếu chưa được cấp quyền
       }
     }
     void loadDevices();
-  }, [deviceId, setDeviceId]);
+    return () => {
+      current = false;
+    };
+  }, [isPreviewing]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -113,13 +132,20 @@ export function WebcamPublisher({ cameraId, isAdmin, onSourceUpdated }: WebcamPu
     <div className={styles.formSection}>
       <WebcamNotice />
 
-      {error && <div className={styles.errorAlert}>{error}</div>}
+      {(captureIssue || error) && (
+        <div className={styles.errorAlert} role="alert">
+          {captureIssue || error}
+        </div>
+      )}
 
       <WebcamDevicePicker
         devices={devices}
-        value={deviceId}
-        disabled={isPreviewing || isPublishing}
-        onChange={setDeviceId}
+        value={facingMode ?? (deviceId ? `device:${deviceId}` : '')}
+        disabled={Boolean(captureIssue) || isPreviewing || isPublishing}
+        onChange={(choice) => {
+          if (choice === 'user' || choice === 'environment') setFacingMode(choice);
+          else setDeviceId(choice.replace(/^device:/, ''));
+        }}
       />
 
       <div className={styles.webcamBox}>
@@ -130,6 +156,7 @@ export function WebcamPublisher({ cameraId, isAdmin, onSourceUpdated }: WebcamPu
             <button
               type="button"
               className={styles.submitBtn}
+              disabled={Boolean(captureIssue)}
               onClick={() => void handleStartPreview()}
             >
               Bật xem trước Webcam

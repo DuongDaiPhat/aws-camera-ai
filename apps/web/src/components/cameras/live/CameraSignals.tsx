@@ -6,7 +6,8 @@ import { fetchEventDetail } from '@/lib/events-client';
 
 type Box = components['schemas']['PlaybackBox'];
 const RECENT_EVENT_MS = 10000;
-const LIVE_GEOMETRY_MS = 1500;
+const LIVE_GEOMETRY_MS = 6000;
+const CLIENT_CLOCK_TOLERANCE_MS = 5000;
 interface Signal {
   id: string;
   kind: 'fire' | 'fall' | 'stranger';
@@ -35,7 +36,8 @@ export function cameraSignals(events: UIEventItem[], cameraId: string, now: numb
             : null;
     if (!kind) return [];
     const age = now - Date.parse(event.detectedAt);
-    if (!Number.isFinite(age) || age < -1000 || age > RECENT_EVENT_MS) return [];
+    if (!Number.isFinite(age) || age < -CLIENT_CLOCK_TOLERANCE_MS || age > RECENT_EVENT_MS)
+      return [];
     return [
       {
         id: event.id,
@@ -47,7 +49,7 @@ export function cameraSignals(events: UIEventItem[], cameraId: string, now: numb
   });
 }
 
-/** Live geometry and its label expire together; pending history belongs in notifications. */
+/** Only confirmed, recent AI positions belong on live video. */
 export function liveIncidentBoxes(detail: EventDetail | undefined, now: number): Box[] {
   if (!detail || detail.isFalseAlarm || detail.status === 'CLOSED' || detail.status === 'RESOLVED')
     return [];
@@ -72,7 +74,7 @@ export function liveIncidentBoxes(detail: EventDetail | undefined, now: number):
       confidence = item.confidence;
     if (
       !Number.isFinite(age) ||
-      age < -1000 ||
+      age < -CLIENT_CLOCK_TOLERANCE_MS ||
       age > LIVE_GEOMETRY_MS ||
       !box ||
       typeof confidence !== 'number' ||
@@ -105,7 +107,6 @@ export function CameraSignalsProvider({
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [details, setDetails] = useState<Record<string, EventDetail>>({});
-  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
@@ -116,44 +117,46 @@ export function CameraSignalsProvider({
   const key = relevant.map((event) => event.id + ':' + event.status).join('|');
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const retryTimers = new Set<ReturnType<typeof setTimeout>>();
     const missing = relevant
       .filter((event) => !details[event.id] || details[event.id].status !== event.status)
       .slice(0, 12);
     if (!missing.length) return;
-    Promise.allSettled(missing.map((event) => fetchEventDetail(event.id))).then((results) => {
-      if (!active) return;
-      setDetails((old) => {
-        const next = Object.fromEntries(
-          Object.entries(old).filter(([id]) => events.some((event) => event.id === id)),
-        );
-        results.forEach((result) => {
-          if (result.status === 'fulfilled') next[result.value.id] = result.value;
-        });
-        return next;
-      });
-      if (results.some((result) => result.status === 'rejected'))
-        timer = setTimeout(() => setRetry((value) => value + 1), 3000);
-    });
+    async function loadDetail(id: string) {
+      try {
+        const detail = await fetchEventDetail(id);
+        if (!active) return;
+        setDetails((old) => ({
+          ...Object.fromEntries(
+            Object.entries(old).filter(([id]) => events.some((event) => event.id === id)),
+          ),
+          [detail.id]: detail,
+        }));
+      } catch {
+        if (!active) return;
+        const timer = setTimeout(() => {
+          retryTimers.delete(timer);
+          void loadDetail(id);
+        }, 3000);
+        retryTimers.add(timer);
+      }
+    }
+    missing.forEach((event) => void loadDetail(event.id));
     return () => {
       active = false;
-      clearTimeout(timer);
+      retryTimers.forEach((timer) => clearTimeout(timer));
     };
-  }, [key, retry]);
+  }, [key]);
   return <Signals.Provider value={{ events, details, now }}>{children}</Signals.Provider>;
 }
 
 export function useCameraSignals(cameraId: string) {
   const { events, details, now } = useContext(Signals);
-  const candidates = cameraSignals(events, cameraId, now);
-  const matches = candidates.map((alert) => {
+  const alerts = cameraSignals(events, cameraId, now);
+  const boxes = alerts.flatMap((alert) => {
     const detail = details[alert.id];
-    const boxes =
-      detail?.camera?.id === cameraId && detail.id === alert.id
-        ? liveIncidentBoxes(detail, now)
-        : [];
-    return { alert, boxes: boxes.filter((box) => box.label === alert.kind) };
+    if (detail?.camera?.id !== cameraId || detail.id !== alert.id) return [];
+    return liveIncidentBoxes(detail, now).filter((box) => box.label === alert.kind);
   });
-  const live = matches.filter(({ alert, boxes }) => alert.kind === 'stranger' || boxes.length > 0);
-  return { alerts: live.map((item) => item.alert), boxes: live.flatMap((item) => item.boxes) };
+  return { alerts, boxes };
 }

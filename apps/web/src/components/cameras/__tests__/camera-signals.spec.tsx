@@ -79,8 +79,10 @@ it('renders real fire/fall alerts and confirmed geometry in the common camera la
     expect(host.querySelectorAll('#matching svg > g')).toHaveLength(3);
     expect(host.querySelectorAll('#other [data-signal]')).toHaveLength(0);
     await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(host.querySelectorAll('#matching svg > g')).toHaveLength(3);
+    await act(async () => vi.advanceTimersByTimeAsync(4500));
     expect(host.querySelectorAll('#matching svg > g')).toHaveLength(1); // no stale incident position
-    expect(host.querySelector('#matching [data-signal="fire"]')).toBeNull();
+    expect(host.querySelector('#matching [data-signal="fire"]')).not.toBeNull();
     await act(async () =>
       root.render(
         <CameraSignalsProvider
@@ -137,16 +139,13 @@ it('never promotes old pending P0/P1 incidents into current fire or fall detecti
   ).toEqual([]);
 });
 
-it('does not show a current fire label when detail has no confirmed fire geometry', async () => {
+it('shows a recent fire alert while detail is pending, without inventing an incident box', async () => {
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
   });
   const event = incident('no-box', 'FIRE_SMOKE_DETECTED', Date.now());
-  vi.mocked(fetchEventDetail).mockResolvedValue({
-    ...event,
-    aiResults: [],
-  } as unknown as EventDetail);
+  vi.mocked(fetchEventDetail).mockImplementation(() => new Promise(() => {}));
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -158,10 +157,78 @@ it('does not show a current fire label when detail has no confirmed fire geometr
         </CameraSignalsProvider>,
       ),
     );
-    expect(host.querySelector('[data-signal="fire"]')).toBeNull();
+    expect(host.querySelector('[data-signal="fire"]')).not.toBeNull();
     expect(host.querySelector('[data-signal="person"]')).not.toBeNull();
+    expect(host.querySelectorAll('svg > g')).toHaveLength(1);
   } finally {
     await act(async () => root.unmount());
     host.remove();
+  }
+});
+
+it.each([-5000, 5000])('accepts a recent detection with a %i ms viewer clock offset', (offset) => {
+  const now = Date.now();
+  const event = incident('clock-skew', 'FIRE_SMOKE_DETECTED', now);
+  const detail = {
+    ...event,
+    aiResults: [
+      {
+        module: 'M3_FIRE',
+        label: 'FIRE_SMOKE_DETECTED',
+        status: 'SUCCESS',
+        confidence: 0.92,
+        boundingBox: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 },
+        metadata: { confirmedAt: new Date(now).toISOString() },
+      },
+    ],
+  } as unknown as EventDetail;
+  expect(cameraSignals([event], 'cam', now + offset)).toHaveLength(1);
+  expect(liveIncidentBoxes(detail, now + offset)).toHaveLength(1);
+});
+
+it('shows confirmed geometry as soon as that camera detail arrives, even if another camera is delayed', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const fire = incident('fast-fire', 'FIRE_SMOKE_DETECTED', now);
+  const other = {
+    ...incident('slow-fall', 'FALL_DETECTED', now),
+    camera: { id: 'other', name: 'Cổng' },
+  };
+  const detail = {
+    ...fire,
+    aiResults: [
+      {
+        module: 'M3_FIRE',
+        label: fire.eventType,
+        status: 'SUCCESS',
+        confidence: 0.9,
+        metadata: { confirmedAt: new Date(now).toISOString() },
+        boundingBox: { x: 0.1, y: 0.1, width: 0.3, height: 0.3 },
+      },
+    ],
+  } as unknown as EventDetail;
+  vi.mocked(fetchEventDetail).mockImplementation(
+    (id) =>
+      new Promise((resolve) => {
+        if (id === fire.id) setTimeout(() => resolve(detail), 2000);
+      }),
+  );
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <CameraSignalsProvider events={[fire, other]}>
+          <CameraAnnotations cameraId="cam" people={[]} height={562.5} />
+        </CameraSignalsProvider>,
+      ),
+    );
+    expect(host.querySelector('[data-signal="fire"]')).not.toBeNull();
+    expect(host.querySelector('svg > g')).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(host.querySelector('svg > g')).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
   }
 });

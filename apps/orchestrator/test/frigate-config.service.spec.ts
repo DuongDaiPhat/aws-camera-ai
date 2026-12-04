@@ -64,6 +64,20 @@ describe('FrigateConfigService', () => {
     );
   });
 
+  it('allows a larger probe for browser webcam streams from MediaMTX', () => {
+    const config = YAML.parse(
+      service.generateUpdatedConfig('', {
+        camera: { ...mockCamera, source_type_val: 'BROWSER_WEBCAM' },
+        mediamtxRtspBaseUrl: 'rtsp://mediamtx:8554',
+      }),
+    );
+    const args: string[] = config.cameras[mockCamera.slug].ffmpeg.inputs[0].input_args;
+    expect(args.slice(args.indexOf('-probesize'), args.indexOf('-probesize') + 2)).toEqual([
+      '-probesize',
+      '500000',
+    ]);
+  });
+
   it('keeps recording before a fire even without a person or motion trigger when M3 is enabled', () => {
     const fireService = new FrigateConfigService(new ConfigService({ M3_ENABLED: 'true' }));
     const config = YAML.parse(fireService.generateUpdatedConfig('', { camera: mockCamera }));

@@ -7,6 +7,7 @@ import {
   getWebcamSession,
   startWebcamPublish,
   stopAllWebcamSessions,
+  stopWebcamSession,
   useWebcamSession,
 } from '../source/webcam-session-manager';
 import { revokeBrowserPublishSession } from '@/lib/cameras-client';
@@ -63,5 +64,166 @@ it('keeps one publisher across view unmounts, repeat starts and module refresh; 
     host.remove();
     stopAllWebcamSessions();
     vi.restoreAllMocks();
+  }
+});
+
+it('normalizes portrait video for Frigate and releases the derived track on stop', async () => {
+  const originalTrack = { getSettings: () => ({ width: 720, height: 1280 }), stop: vi.fn() };
+  const original = {
+    active: true,
+    getTracks: () => [originalTrack],
+    getVideoTracks: () => [originalTrack],
+  };
+  const outputTrack = { stop: vi.fn() };
+  const normalized = { getTracks: () => [outputTrack] };
+  const camera = 'portrait';
+  const peer = new EventTarget() as RTCPeerConnection;
+  peer.close = vi.fn();
+  vi.mocked(publishWebcam).mockResolvedValue(peer);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    value: { getUserMedia: vi.fn(async () => original) },
+    configurable: true,
+  });
+  const drawImage = vi.fn();
+  const fillRect = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage,
+    fillRect,
+  } as unknown as CanvasRenderingContext2D);
+  const captureStream = vi.fn(() => normalized);
+  Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+    configurable: true,
+    value: captureStream,
+  });
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  try {
+    await startWebcamPublish(camera);
+    expect(captureStream).toHaveBeenCalledWith(20);
+    expect(publishWebcam).toHaveBeenLastCalledWith(
+      camera,
+      normalized,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(drawImage).toHaveBeenCalledWith(expect.any(HTMLVideoElement), 437.5, 0, 405, 720);
+    expect(getWebcamSession(camera).stream).toBe(original);
+    await stopWebcamSession(camera);
+    expect(outputTrack.stop).toHaveBeenCalledOnce();
+    expect(originalTrack.stop).toHaveBeenCalledOnce();
+  } finally {
+    Reflect.deleteProperty(HTMLCanvasElement.prototype, 'captureStream');
+    stopAllWebcamSessions();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  }
+});
+
+it('switches the published track from landscape to portrait and back in the same WHIP session', async () => {
+  const rawTrack = {
+    kind: 'video',
+    getSettings: () => ({ width: 1280, height: 720 }),
+    stop: vi.fn(),
+  };
+  const stream = { active: true, getTracks: () => [rawTrack], getVideoTracks: () => [rawTrack] };
+  const derivedTrack = { kind: 'video', stop: vi.fn() };
+  const normalized = { getTracks: () => [derivedTrack], getVideoTracks: () => [derivedTrack] };
+  const replaceTrack = vi.fn(async () => {});
+  const peer = Object.assign(new EventTarget(), {
+    close: vi.fn(),
+    getSenders: () => [{ track: rawTrack, replaceTrack }],
+  });
+  vi.mocked(publishWebcam).mockResolvedValue(peer as unknown as RTCPeerConnection);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => stream) },
+  });
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage,
+    fillRect: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  const captureStream = vi.fn(() => normalized);
+  Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+    configurable: true,
+    value: captureStream,
+  });
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  try {
+    await startWebcamPublish('rotate');
+    expect(publishWebcam).toHaveBeenLastCalledWith('rotate', stream, expect.anything());
+    expect(captureStream).not.toHaveBeenCalled();
+    const sourceVideo = play.mock.contexts[0] as HTMLVideoElement;
+    Object.defineProperties(sourceVideo, {
+      videoWidth: { value: 720, configurable: true },
+      videoHeight: { value: 1280, configurable: true },
+    });
+    sourceVideo.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(replaceTrack).toHaveBeenCalledWith(derivedTrack));
+    expect(drawImage).toHaveBeenCalledWith(sourceVideo, 437.5, 0, 405, 720);
+    Object.defineProperties(sourceVideo, {
+      videoWidth: { value: 1280 },
+      videoHeight: { value: 720 },
+    });
+    sourceVideo.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(replaceTrack).toHaveBeenLastCalledWith(rawTrack));
+    expect(derivedTrack.stop).toHaveBeenCalledOnce();
+    expect(publishWebcam).toHaveBeenCalledTimes(1);
+    expect(rawTrack.stop).not.toHaveBeenCalled();
+  } finally {
+    stopAllWebcamSessions();
+    Reflect.deleteProperty(HTMLCanvasElement.prototype, 'captureStream');
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('resumes an ended mobile capture on foreground and releases its wake lock when stopped', async () => {
+  const camera = 'mobile-recovery';
+  const firstTrack = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
+  const nextTrack = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
+  const first = { active: true, getTracks: () => [firstTrack], getVideoTracks: () => [firstTrack] };
+  const next = { active: true, getTracks: () => [nextTrack], getVideoTracks: () => [nextTrack] };
+  const firstPeer = Object.assign(new EventTarget(), {
+    connectionState: 'connected',
+    close: vi.fn(),
+  });
+  const nextPeer = Object.assign(new EventTarget(), {
+    connectionState: 'connected',
+    close: vi.fn(),
+  });
+  vi.mocked(publishWebcam)
+    .mockResolvedValueOnce(firstPeer as unknown as RTCPeerConnection)
+    .mockResolvedValueOnce(nextPeer as unknown as RTCPeerConnection);
+  const getUserMedia = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(next);
+  const release = vi.fn(async () => {});
+  const request = vi.fn(async () => ({ release, released: false }));
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  try {
+    await startWebcamPublish(camera);
+    expect(request).toHaveBeenCalledWith('screen');
+    visibility.mockReturnValue('hidden');
+    firstTrack.readyState = 'ended';
+    firstTrack.dispatchEvent(new Event('ended'));
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(getWebcamSession(camera).pc).toBe(nextPeer));
+    expect(firstPeer.close).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    await stopWebcamSession(camera);
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(nextPeer.close).toHaveBeenCalledOnce();
+  } finally {
+    Reflect.deleteProperty(navigator, 'wakeLock');
+    stopAllWebcamSessions();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
   }
 });

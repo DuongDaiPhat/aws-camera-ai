@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchEvents, subscribeEventsStream } from '@/lib/events-client';
 import { generateSimulatedLiveEvent } from '@/lib/mock-events';
 import type { UIEventItem } from '@/types';
-import { calculateCounts, filterEvents } from './useEvents';
+import { calculateCounts, filterEvents, useEvents } from './useEvents';
+
+vi.mock('@/lib/events-client', async (original) => ({
+  ...(await original<typeof import('@/lib/events-client')>()),
+  fetchEvents: vi.fn(),
+  subscribeEventsStream: vi.fn(),
+}));
 
 function fire(status: UIEventItem['status'], cameraName = 'Bep'): UIEventItem {
   const template = generateSimulatedLiveEvent();
@@ -49,4 +59,38 @@ it('filters actual zone IDs even when two cameras have the same room name', () =
     filterEvents([first, second, unassigned], 'ALL', 'zone:zone-two').map((event) => event.id),
   ).toEqual(['second']);
   expect(filterEvents([first, second], 'ALL', 'zone:missing')).toEqual([]);
+});
+
+it('refreshes the event list and replaces the stream when the app returns to the foreground', async () => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  const stopStream = vi.fn();
+  vi.mocked(subscribeEventsStream).mockReturnValue(stopStream);
+  vi.mocked(fetchEvents).mockResolvedValue({ events: [], total: 0 });
+  const root = createRoot(document.createElement('div'));
+  function Events() {
+    useEvents();
+    return null;
+  }
+  try {
+    await act(async () => root.render(createElement(Events)));
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
+    expect(subscribeEventsStream).toHaveBeenCalledTimes(1);
+    visible.mockReturnValue('visible');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(fetchEvents).toHaveBeenCalledTimes(2);
+    expect(subscribeEventsStream).toHaveBeenCalledTimes(2);
+    expect(stopStream).toHaveBeenCalledTimes(1);
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(fetchEvents).toHaveBeenCalledTimes(3);
+    expect(subscribeEventsStream).toHaveBeenCalledTimes(3);
+  } finally {
+    await act(async () => root.unmount());
+    visible.mockRestore();
+  }
+  expect(stopStream).toHaveBeenCalledTimes(3);
 });

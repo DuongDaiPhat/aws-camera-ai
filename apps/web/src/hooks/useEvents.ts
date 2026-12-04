@@ -240,18 +240,32 @@ function useEventsSource(): EventsSource {
   }, [reloadToken]);
 
   useEffect(() => {
-    const unsubscribe = subscribeEventsStream({
-      onCreated: (event) => {
-        prependEvent(event, setEvents, setLiveNoticeText);
-        setStreamVersion((version) => version + 1);
-      },
-      onUpdated: (event) => {
-        replaceEvent(event, setEvents);
-        setStreamVersion((version) => version + 1);
-      },
-    });
-    return unsubscribe;
-  }, []);
+    const connect = () =>
+      subscribeEventsStream({
+        onCreated: (event) => {
+          prependEvent(event, setEvents, setLiveNoticeText);
+          setStreamVersion((version) => version + 1);
+        },
+        onUpdated: (event) => {
+          replaceEvent(event, setEvents);
+          setStreamVersion((version) => version + 1);
+        },
+      });
+    let unsubscribe = connect();
+    function resume() {
+      if (document.visibilityState !== 'visible') return;
+      unsubscribe();
+      unsubscribe = connect();
+      reload();
+    }
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, [reload]);
 
   return {
     events,
