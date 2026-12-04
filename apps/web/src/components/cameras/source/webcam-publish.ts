@@ -8,6 +8,7 @@ import { hasWebRtcCandidate, readWebRtcIceServers } from '../live/webrtc-ice-ser
 
 const ICE_GATHERING_TIMEOUT_MS = 10_000;
 const DIRECT_CANDIDATE_SETTLE_MS = 350;
+const HOST_CANDIDATE_FALLBACK_MS = 1500;
 const KEYFRAME_INTERVAL_MS = 750;
 const WEBCAM_VIDEO_ENCODING: RTCRtpEncodingParameters = {
   maxFramerate: 20,
@@ -52,8 +53,10 @@ function waitForIceGathering(
 
   return new Promise((resolve, reject) => {
     let directTimer: ReturnType<typeof setTimeout> | undefined;
+    let allowHost = !waitForServers;
     const cleanup = () => {
       clearTimeout(timeout);
+      clearTimeout(hostFallback);
       clearTimeout(directTimer);
       pc.removeEventListener('icegatheringstatechange', checkState);
       pc.removeEventListener('icecandidate', checkState);
@@ -71,10 +74,16 @@ function waitForIceGathering(
       cleanup();
       reject(new Error('Hết thời gian thiết lập kết nối webcam'));
     }, ICE_GATHERING_TIMEOUT_MS);
+    const hostFallback = waitForServers
+      ? setTimeout(() => {
+          allowHost = true;
+          if (directTimer === undefined && hasWebRtcCandidate(pc, false)) complete();
+        }, HOST_CANDIDATE_FALLBACK_MS)
+      : undefined;
     const checkState = () => {
       if (pc.iceGatheringState === 'complete') {
         complete();
-      } else if (directTimer === undefined && hasWebRtcCandidate(pc, waitForServers)) {
+      } else if (directTimer === undefined && hasWebRtcCandidate(pc, !allowHost)) {
         directTimer = setTimeout(complete, DIRECT_CANDIDATE_SETTLE_MS);
       }
     };

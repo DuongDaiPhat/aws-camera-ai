@@ -4,6 +4,8 @@ import { prepareWebcamCapture } from './webcam-capture';
 import { publishWebcam } from './webcam-publish';
 
 export type WebcamFacingMode = 'user' | 'environment';
+const MAX_RECOVERY_ATTEMPTS = 3;
+const RECOVERY_BACKOFF_MS = 1000;
 
 export interface WebcamSessionState {
   cameraId: string;
@@ -142,13 +144,44 @@ export async function startWebcamPreview(
   }
 }
 
+function canRecoverWebcam() {
+  return document.visibilityState === 'visible' && navigator.onLine !== false;
+}
+
+function waitForWebcamRetry(attempt: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let backoffElapsed = false;
+    function finish(retry: boolean) {
+      clearTimeout(timer);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+      signal.removeEventListener('abort', cancel);
+      resolve(retry);
+    }
+    const check = () => {
+      if (backoffElapsed && canRecoverWebcam()) finish(true);
+    };
+    const cancel = () => finish(false);
+    const timer = setTimeout(
+      () => {
+        backoffElapsed = true;
+        check();
+      },
+      RECOVERY_BACKOFF_MS * 2 ** (attempt - 1),
+    );
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
 function monitorWebcamPublication(pc: RTCPeerConnection, stream: MediaStream, recover: () => void) {
   const track = stream.getVideoTracks?.()[0];
   let retry: ReturnType<typeof setTimeout> | undefined;
   let wakeLock: WakeLockSentinel | undefined;
   let wakeLockPending = false;
   let disposed = false;
-  const canRecover = () => document.visibilityState === 'visible' && navigator.onLine !== false;
 
   async function keepScreenOn() {
     if (
@@ -173,12 +206,12 @@ function monitorWebcamPublication(pc: RTCPeerConnection, stream: MediaStream, re
 
   function checkPublication() {
     clearTimeout(retry);
-    if (disposed || !canRecover()) return;
+    if (disposed || !canRecoverWebcam()) return;
     if (track?.readyState === 'ended' || !stream.active || pc.connectionState === 'failed') {
       recover();
     } else if (pc.connectionState === 'disconnected') {
       retry = setTimeout(() => {
-        if (canRecover() && pc.connectionState === 'disconnected') recover();
+        if (canRecoverWebcam() && pc.connectionState === 'disconnected') recover();
       }, 3000);
     }
     void keepScreenOn();
@@ -218,6 +251,7 @@ export async function startWebcamPublish(
   updateSession(cameraId, { isStarting: true, error: null, publishAbort: controller });
   const isCurrent = () => sessions.get(cameraId)?.captureKey === current.captureKey;
   let releaseCapture: (() => void) | undefined;
+  let retrying = false;
 
   try {
     let stream = current.stream;
@@ -248,7 +282,7 @@ export async function startWebcamPublish(
       const session = sessions.get(cameraId);
       if (session?.pc !== pc) return;
       const attempt = Date.now() - startedAt < 30_000 ? recoveryAttempt + 1 : 1;
-      if (attempt > 3) {
+      if (attempt > MAX_RECOVERY_ATTEMPTS) {
         updateSession(cameraId, { error: 'Không thể nối lại webcam. Hãy thử truyền phát lại.' });
         void stopWebcamSession(cameraId);
         return;
@@ -281,6 +315,12 @@ export async function startWebcamPublish(
   } catch (err) {
     releaseCapture?.();
     if (!isCurrent()) return;
+    if (recoveryAttempt > 0 && recoveryAttempt < MAX_RECOVERY_ATTEMPTS) {
+      if (!(await waitForWebcamRetry(recoveryAttempt, controller.signal)) || !isCurrent()) return;
+      retrying = true;
+      updateSession(cameraId, { isStarting: false });
+      return startWebcamPublish(cameraId, onSourceUpdated, recoveryAttempt + 1);
+    }
     const msg = err instanceof Error ? err.message : 'Lỗi truyền phát WHIP';
     updateSession(cameraId, { error: msg });
     void stopWebcamSession(cameraId);
@@ -289,7 +329,7 @@ export async function startWebcamPublish(
     if (isCurrent() && sessions.get(cameraId)?.publishAbort === controller) {
       updateSession(cameraId, { isStarting: false, publishAbort: undefined });
     }
-    if (sessions.has(cameraId)) onSourceUpdated?.();
+    if (!retrying && sessions.has(cameraId)) onSourceUpdated?.();
   }
 }
 

@@ -1,9 +1,22 @@
 export function readWebRtcIceServers(): RTCIceServer[] {
   const value = process.env.NEXT_PUBLIC_WEBRTC_ICE_SERVERS?.trim();
   if (!value) return [];
-  const servers: unknown = JSON.parse(value);
-  if (!Array.isArray(servers)) throw new Error('Cấu hình máy chủ ICE không hợp lệ.');
-  return servers as RTCIceServer[];
+  try {
+    const servers: unknown = JSON.parse(value);
+    if (!Array.isArray(servers)) return [];
+    return servers.filter((server): server is RTCIceServer => {
+      const urls: unknown = server?.urls;
+      const entries = Array.isArray(urls) ? urls : [urls];
+      return (
+        entries.length > 0 &&
+        entries.every(
+          (url) => typeof url === 'string' && /^(stun|stuns|turn|turns):\S+$/i.test(url),
+        )
+      );
+    });
+  } catch {
+    return [];
+  }
 }
 
 export function hasWebRtcCandidate(peer: RTCPeerConnection, preferServer: boolean): boolean {

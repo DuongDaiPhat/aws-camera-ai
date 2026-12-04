@@ -230,6 +230,63 @@ it('waits for the network to return before recreating a disconnected WHIP publis
   }
 });
 
+it.each(['resume', 'cancel'])(
+  'can %s a failed WHIP reconnect after the network goes offline',
+  async (action) => {
+    vi.useFakeTimers();
+    const camera = 'temporary-reconnect-error';
+    const track = { readyState: 'live', stop: vi.fn() };
+    const stream = { active: true, getTracks: () => [track], getVideoTracks: () => [track] };
+    const getUserMedia = vi.fn(async () => stream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    });
+    const peer = () =>
+      Object.assign(new EventTarget(), { connectionState: 'connected', close: vi.fn() });
+    const original = peer();
+    const recovered = peer();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const publisher = vi.mocked(publishWebcam);
+    publisher.mockClear();
+    publisher
+      .mockResolvedValueOnce(original as unknown as RTCPeerConnection)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    if (action === 'resume')
+      publisher.mockResolvedValueOnce(recovered as unknown as RTCPeerConnection);
+    try {
+      await startWebcamPublish(camera);
+      original.connectionState = 'failed';
+      original.dispatchEvent(new Event('connectionstatechange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(track.stop).not.toHaveBeenCalled();
+      online.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(publisher).toHaveBeenCalledTimes(2);
+      if (action === 'cancel') await stopWebcamSession(camera);
+      online.mockReturnValue(true);
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getUserMedia).toHaveBeenCalledOnce();
+      if (action === 'resume') {
+        expect(getWebcamSession(camera).pc).toBe(recovered);
+        expect(publisher).toHaveBeenCalledTimes(3);
+        expect(track.stop).not.toHaveBeenCalled();
+      } else {
+        expect(getWebcamSession(camera).stream).toBeNull();
+        expect(publisher).toHaveBeenCalledTimes(2);
+        expect(track.stop).toHaveBeenCalledOnce();
+      }
+    } finally {
+      stopAllWebcamSessions();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      vi.clearAllMocks();
+    }
+  },
+);
+
 it('normalizes portrait video for Frigate and releases the derived track on stop', async () => {
   const originalTrack = { getSettings: () => ({ width: 720, height: 1280 }), stop: vi.fn() };
   const original = {

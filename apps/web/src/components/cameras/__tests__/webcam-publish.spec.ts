@@ -32,11 +32,14 @@ describe('publishWebcam', () => {
   });
 
   it.each([
-    ['host', '[]'],
-    ['srflx', '[{"urls":"stun:stun.example.test:3478"}]'],
+    ['host', '[]', 400],
+    ['host', '{malformed', 400],
+    ['host', '[null,{"urls":[]},{"urls":"https://invalid.example.test"}]', 400],
+    ['srflx', '[{"urls":"stun:stun.example.test:3478"}]', 400],
+    ['host', '[{"urls":"stun:stun.example.test:3478"}]', 1500],
   ])(
     'sends an offer after a %s candidate and prefers compatible H.264',
-    async (candidate, servers) => {
+    async (candidate, servers, settleMs) => {
       vi.useFakeTimers();
       vi.stubEnv('NEXT_PUBLIC_WEBRTC_ICE_SERVERS', servers);
       vi.mocked(createBrowserPublishSession).mockResolvedValue({
@@ -73,7 +76,11 @@ describe('publishWebcam', () => {
       vi.stubGlobal('fetch', sendOffer);
       const stream = { getTracks: () => [track] } as unknown as MediaStream;
       const published = publishWebcam('cam', stream);
-      await vi.advanceTimersByTimeAsync(400);
+      await vi.advanceTimersByTimeAsync(settleMs === 1500 ? 1499 : settleMs);
+      if (settleMs === 1500) {
+        expect(sendOffer).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+      }
       expect(sendOffer).toHaveBeenCalledWith(
         'https://media.example.test/cam/whip',
         expect.objectContaining({ body: offer }),
