@@ -31,6 +31,30 @@ describe('alert-verification-limit', () => {
       nextVerificationRequestCount({ requested_at: olderSameDay, requests_today: 5 }),
     ).toThrow('Đã hết lượt xác minh trong ngày.');
   });
+
+  it('PDA-PREF-08: enforces the exact 60-second cooldown and UTC daily cap', () => {
+    jest.useFakeTimers({ now: new Date('2026-11-30T12:00:00.000Z') });
+    try {
+      const lastRequest = (milliseconds: number, requests_today: number) => ({
+        requested_at: new Date(Date.now() - milliseconds),
+        requests_today,
+      });
+
+      expect(() => nextVerificationRequestCount(lastRequest(59_999, 4))).toThrow(
+        'Vui lòng đợi một phút',
+      );
+      expect(nextVerificationRequestCount(lastRequest(60_000, 4))).toBe(5);
+      expect(() => nextVerificationRequestCount(lastRequest(60_000, 5))).toThrow(
+        'Đã hết lượt xác minh trong ngày',
+      );
+
+      jest.setSystemTime(new Date('2026-12-01T00:00:59.999Z'));
+      const previousDay = { requested_at: new Date('2026-11-30T23:59:59.999Z'), requests_today: 5 };
+      expect(nextVerificationRequestCount(previousDay)).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('EmailNotificationSettingsService unit edge cases', () => {
@@ -277,6 +301,177 @@ describe('EmailNotificationSettingsService unit edge cases', () => {
     register.mockRejectedValueOnce(new Error('AWS SNS down'));
     await expect(service.set('u1', { enabled: true, email: 'valid@test.com' })).rejects.toThrow(
       ServiceUnavailableException,
+    );
+  });
+
+  it('stages replacement email in pending columns, reverts cleanly, and promotes on confirmation', async () => {
+    const query = jest.fn();
+    const transaction = jest.fn();
+    const register = jest.fn().mockResolvedValue(undefined);
+    const confirmed = jest.fn();
+    const service = new EmailNotificationSettingsService(
+      validEmailConfig,
+      { query, transaction } as any,
+      { register, confirmed } as any,
+    );
+
+    const oldRequestedAt = new Date(Date.now() - 120_000);
+    const verifiedAt = new Date(Date.now() - 110_000);
+    const pendingSqls: string[] = [];
+
+    // 1. Changing from verified acc@test.com to next@test.com preserves verified active email
+    transaction.mockImplementation(async (cb) => {
+      const client = {
+        query: jest.fn().mockImplementation(async (sql: string) => {
+          pendingSqls.push(sql);
+          if (sql.includes('SELECT email FROM users')) return { rows: [{ email: 'acc@test.com' }] };
+          if (sql.includes('SELECT * FROM user_email_alert_settings')) {
+            return {
+              rows: [
+                {
+                  enabled: true,
+                  email: 'acc@test.com',
+                  registration_id: 'active-id',
+                  topic_arn: prefix + 'active-id',
+                  confirmation_sent: true,
+                  verified_at: verifiedAt,
+                  requested_at: oldRequestedAt,
+                  requests_today: 1,
+                  pending_email: null,
+                  pending_registration_id: null,
+                  pending_topic_arn: null,
+                  pending_requested_at: null,
+                  pending_confirmation_sent: false,
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        }),
+      };
+      return cb(client);
+    });
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT p.*, lower(u.email::text)')) {
+        return {
+          rows: [
+            {
+              account_email: 'acc@test.com',
+              email: 'acc@test.com',
+              enabled: true,
+              registration_id: 'active-id',
+              topic_arn: prefix + 'active-id',
+              confirmation_sent: true,
+              verified_at: verifiedAt,
+              pending_email: 'next@test.com',
+              pending_registration_id: 'pending-id',
+              pending_topic_arn: prefix + 'pending-id',
+              pending_requested_at: new Date(),
+              pending_confirmation_sent: true,
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+
+    const staged = await service.set('u1', { enabled: true, email: 'next@test.com' });
+    expect(staged).toMatchObject({
+      status: 'VERIFIED',
+      email: 'acc@test.com',
+      pendingEmail: 'next@test.com',
+      pendingConfirmationSent: true,
+    });
+    expect(pendingSqls.some((sql) => sql.includes('SET requested_at=clock_timestamp()'))).toBe(
+      true,
+    );
+    expect(pendingSqls.some((sql) => sql.includes('verified_at=NULL'))).toBe(false);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('SET pending_confirmation_sent=true'),
+      ['u1', expect.any(String)],
+    );
+
+    // 2. Reverting back to currently verified acc@test.com clears pending change without calling SNS
+    register.mockClear();
+    const revertSqls: string[] = [];
+    transaction.mockImplementation(async (cb) => {
+      const client = {
+        query: jest.fn().mockImplementation(async (sql: string) => {
+          revertSqls.push(sql);
+          if (sql.includes('SELECT email FROM users')) return { rows: [{ email: 'acc@test.com' }] };
+          if (sql.includes('SELECT * FROM user_email_alert_settings')) {
+            return {
+              rows: [
+                {
+                  enabled: true,
+                  email: 'acc@test.com',
+                  registration_id: 'active-id',
+                  topic_arn: prefix + 'active-id',
+                  confirmation_sent: true,
+                  verified_at: verifiedAt,
+                  requested_at: new Date(),
+                  requests_today: 2,
+                  pending_email: 'next@test.com',
+                  pending_registration_id: 'pending-id',
+                  pending_topic_arn: prefix + 'pending-id',
+                  pending_requested_at: new Date(),
+                  pending_confirmation_sent: true,
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        }),
+      };
+      return cb(client);
+    });
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          account_email: 'acc@test.com',
+          email: 'acc@test.com',
+          enabled: true,
+          registration_id: 'active-id',
+          topic_arn: prefix + 'active-id',
+          confirmation_sent: true,
+          verified_at: verifiedAt,
+          pending_email: null,
+          pending_registration_id: null,
+          pending_topic_arn: null,
+          pending_confirmation_sent: false,
+        },
+      ],
+    });
+    const reverted = await service.set('u1', { enabled: true, email: 'acc@test.com' });
+    expect(reverted).toMatchObject({
+      status: 'VERIFIED',
+      email: 'acc@test.com',
+      pendingEmail: null,
+      pendingConfirmationSent: false,
+    });
+    expect(revertSqls.some((sql) => sql.includes('pending_email=NULL'))).toBe(true);
+    expect(register).not.toHaveBeenCalled();
+
+    // 3. verifyPending promotes confirmed pending replacement email
+    query.mockReset();
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          is_pending_change: true,
+          registration_id: 'pending-id',
+          topic_arn: prefix + 'pending-id',
+          email: 'next@test.com',
+        },
+      ],
+    });
+    confirmed.mockResolvedValueOnce(true);
+    query.mockResolvedValueOnce({ rows: [] });
+    await service.verifyPending();
+    expect(confirmed).toHaveBeenCalledWith(prefix + 'pending-id', 'next@test.com');
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('SET email=pending_email,registration_id=pending_registration_id'),
+      ['pending-id'],
     );
   });
 });

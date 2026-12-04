@@ -3205,6 +3205,8 @@ components:
         enabled: { type: boolean }
         status: { type: string, enum: ["OFF", PENDING, VERIFIED] }
         confirmationSent: { type: boolean }
+        pendingEmail: { type: [string, "null"], format: email }
+        pendingConfirmationSent: { type: boolean }
 
     PhoneAlertSettingsInput:
       type: object
