@@ -58,10 +58,13 @@ describe('FrigateConfigService', () => {
       '-probesize',
       '32768',
     ]);
-    const direct = YAML.parse(service.generateUpdatedConfig('', { camera: mockCamera }));
-    expect(direct.cameras[mockCamera.slug].ffmpeg.inputs[0].input_args).toBe(
-      'preset-rtsp-restream-low-latency',
-    );
+  });
+
+  it('uses the MediaMTX relay for external RTSP so Frigate does not open a second camera session', () => {
+    const config = YAML.parse(service.generateUpdatedConfig('', { camera: mockCamera }));
+    const input = config.cameras[mockCamera.slug].ffmpeg.inputs[0];
+    expect(input.path).toBe('rtsp://mediamtx:8554/camera_cong_chinh');
+    expect(input.input_args).toContain('-probesize');
   });
 
   it('allows a larger probe for browser webcam streams from MediaMTX', () => {
@@ -111,7 +114,9 @@ describe('FrigateConfigService', () => {
     expect(parsed.cameras).toBeDefined();
     expect(parsed.cameras.camera_cong_chinh).toBeDefined();
     expect(parsed.cameras.camera_cong_chinh.enabled).toBe(true);
-    expect(parsed.cameras.camera_cong_chinh.ffmpeg.inputs[0].path).toBe(mockCamera.rtsp_url);
+    expect(parsed.cameras.camera_cong_chinh.ffmpeg.inputs[0].path).toBe(
+      'rtsp://mediamtx:8554/camera_cong_chinh',
+    );
     expect(parsed.cameras.camera_cong_chinh.detect.fps).toBe(5);
     expect(parsed.cameras.camera_cong_chinh.detect.min_initialized).toBeGreaterThanOrEqual(2);
     expect(parsed.cameras.camera_cong_chinh.detect.max_disappeared).toBe(75);

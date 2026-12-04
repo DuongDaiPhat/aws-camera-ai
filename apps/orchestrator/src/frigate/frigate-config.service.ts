@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isDeepStrictEqual } from 'node:util';
 import YAML from 'yaml';
-import { readNonEmptyConfigString } from '../config/env-config';
 import type { CameraAggregateRecord } from '../cameras/cameras.types';
 import type { CameraFrigateSettingsRecord } from '../cameras/cameras.types';
 
@@ -77,7 +76,8 @@ export class FrigateConfigService {
     for (const zone of zones.filter((candidate) => candidate.isEnabled)) {
       existingZones[zone.slug] = this.toFrigateZone(zone);
     }
-    const streamUrl = this.resolveStreamUrl(camera, mediamtxRtspBaseUrl);
+    // The browser and Frigate consume the same relay, leaving one reader at the source.
+    const streamUrl = `${mediamtxRtspBaseUrl.replace(/\/$/, '')}/${slug}`;
     const existingDetect = (existingCamera.detect as Record<string, unknown> | undefined) ?? {};
     const existingStationary =
       (existingDetect.stationary as Record<string, unknown> | undefined) ?? {};
@@ -116,11 +116,7 @@ export class FrigateConfigService {
         inputs: [
           {
             path: streamUrl,
-            input_args: this.streamInputArgs(
-              streamUrl,
-              mediamtxRtspBaseUrl,
-              camera.source_type_val,
-            ),
+            input_args: this.streamInputArgs(camera.source_type_val),
             roles: ['detect', 'record'],
           },
         ],
@@ -241,16 +237,7 @@ export class FrigateConfigService {
     return url.replace(/^(rtsps?:\/\/)[^/@]+@/i, '$1***:***@');
   }
 
-  private streamInputArgs(
-    streamUrl: string,
-    mediamtxRtspBaseUrl: string,
-    sourceType: CameraFrigateData['camera']['source_type_val'],
-  ): string | string[] {
-    const stream = new URL(streamUrl);
-    const relay = new URL(mediamtxRtspBaseUrl);
-    if (stream.hostname !== relay.hostname || stream.port !== relay.port) {
-      return 'preset-rtsp-restream-low-latency';
-    }
+  private streamInputArgs(sourceType: CameraFrigateData['camera']['source_type_val']): string[] {
     // Give mobile webcam streams more data to initialize the decoder, while
     // retaining the smaller probe that preserves opening frames of short replays.
     return [
@@ -300,30 +287,5 @@ export class FrigateConfigService {
       this.logger.error('Lỗi khi phân tích cú pháp YAML cấu hình Frigate:', err);
       throw new Error('YAML cấu hình Frigate không hợp lệ');
     }
-  }
-
-  private resolveStreamUrl(camera: CameraAggregateRecord, mediamtxRtspBaseUrl: string): string {
-    if (camera.source_type_val === 'RTSP') {
-      const rtspUrl = camera.source_rtsp_url ?? camera.rtsp_url;
-      if (rtspUrl) {
-        const url = new URL(rtspUrl),
-          internal = new URL(mediamtxRtspBaseUrl);
-        if (url.hostname === internal.hostname && url.port === internal.port) {
-          url.username =
-            internal.username ||
-            readNonEmptyConfigString(this.config, 'MEDIAMTX_PUBLISH_USERNAME', 'cam-internal');
-          url.password =
-            internal.password ||
-            readNonEmptyConfigString(
-              this.config,
-              'MEDIAMTX_PUBLISH_PASSWORD',
-              'local-dev-password',
-            );
-          return url.toString();
-        }
-        return rtspUrl;
-      }
-    }
-    return `${mediamtxRtspBaseUrl}/${camera.slug}`;
   }
 }

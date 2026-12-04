@@ -182,6 +182,8 @@ Dashboard thực hiện tuần tự:
 
 ### 6.1. Thử nguồn RTSP
 
+Frigate và Web đọc chung luồng MediaMTX. Với camera RTSP đã cấu hình trước bản cập nhật này, vào **Cài đặt Frigate & Đồng bộ** và đồng bộ lại một lần để Frigate chuyển sang đọc luồng MediaMTX. Kiểm tra `camera_fps > 0` và mở hình trực tiếp trong cùng ca thử.
+
 1. Chọn camera rồi mở tab **Cấu hình nguồn phát**.
 2. Chọn **Nguồn RTSP Trực tiếp**.
 3. Nhập URL RTSP và chọn transport TCP hoặc UDP.

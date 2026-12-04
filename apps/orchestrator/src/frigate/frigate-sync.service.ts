@@ -158,7 +158,7 @@ export class FrigateSyncService {
         camera,
         settings: currentSettings,
         zones,
-        mediamtxRtspBaseUrl: this.getMediaMtxRtspBaseUrl(camera.source_type_val),
+        mediamtxRtspBaseUrl: this.getMediaMtxRtspBaseUrl(),
       });
 
       const enabledSlugs = zones.filter((zone) => zone.isEnabled).map((zone) => zone.slug);
@@ -271,8 +271,7 @@ export class FrigateSyncService {
     return message.replace(/(rtsps?:\/\/)[^:/@\s]+:[^@/\s]+@/gi, '$1***:***@').slice(0, 500);
   }
 
-  private getMediaMtxRtspBaseUrl(sourceType: string | null): string {
-    if (sourceType === 'RTSP') return this.mediamtxRtspBaseUrl;
+  private getMediaMtxRtspBaseUrl(): string {
     const url = new URL(this.mediamtxRtspBaseUrl);
     url.username = this.mediaMtxPublishUsername;
     url.password = this.mediaMtxPublishPassword;
