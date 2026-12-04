@@ -250,7 +250,7 @@ it.each([-5000, 5000])('accepts a recent detection with a %i ms viewer clock off
   expect(liveIncidentBoxes(detail, now + offset)).toHaveLength(1);
 });
 
-it.each([0, 5000])(
+it.each([0, 5000, -20_000, 20_000])(
   'shows confirmed geometry after a two-second delay with a %i ms client offset',
   async (offset) => {
     vi.useFakeTimers();

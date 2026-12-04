@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { EventDetail, UIEventItem, components } from '@/types';
 import { fetchEventDetail } from '@/lib/events-client';
 
@@ -13,8 +13,17 @@ interface Signal {
   kind: 'fire' | 'fall' | 'stranger';
   title: string;
 }
-const empty = { events: [] as UIEventItem[], details: {} as Record<string, EventDetail>, now: 0 };
-const Signals = createContext(empty);
+const Signals = createContext<{
+  events: UIEventItem[];
+  details: Record<string, EventDetail>;
+  now: number;
+  updateCameraClock: (cameraId: string, offsetMs: number) => void;
+}>({
+  events: [],
+  details: {},
+  now: 0,
+  updateCameraClock: () => {},
+});
 
 export function cameraSignals(events: UIEventItem[], cameraId: string, now: number): Signal[] {
   return events.flatMap((event) => {
@@ -107,13 +116,23 @@ export function CameraSignalsProvider({
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [details, setDetails] = useState<Record<string, EventDetail>>({});
+  const [cameraClocks, setCameraClocks] = useState<Record<string, number>>({});
+  const updateCameraClock = useCallback((cameraId: string, offsetMs: number) => {
+    setCameraClocks((previous) => {
+      const offset = previous[cameraId];
+      // Small RTT changes should not re-render every viewport on each debug poll.
+      if (offset !== undefined && Math.abs(offset - offsetMs) < 250) return previous;
+      return { ...previous, [cameraId]: offsetMs };
+    });
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, []);
-  const relevant = events.filter(
-    (event) => cameraSignals([event], event.camera?.id ?? '', now).length > 0,
-  );
+  const relevant = events.filter((event) => {
+    const cameraId = event.camera?.id ?? '';
+    return cameraSignals([event], cameraId, now - (cameraClocks[cameraId] ?? 0)).length > 0;
+  });
   const key = relevant.map((event) => event.id + ':' + event.status).join('|');
   useEffect(() => {
     let active = true;
@@ -147,12 +166,21 @@ export function CameraSignalsProvider({
       retryTimers.forEach((timer) => clearTimeout(timer));
     };
   }, [key]);
-  return <Signals.Provider value={{ events, details, now }}>{children}</Signals.Provider>;
+  return (
+    <Signals.Provider value={{ events, details, now, updateCameraClock }}>
+      {children}
+    </Signals.Provider>
+  );
 }
 
-export function useCameraSignals(cameraId: string, clockOffsetMs = 0) {
-  const { events, details, now } = useContext(Signals);
-  const serverNow = now - clockOffsetMs;
+export function useCameraSignals(cameraId: string, clockOffsetMs?: number) {
+  const { events, details, now, updateCameraClock } = useContext(Signals);
+  useEffect(() => {
+    if (clockOffsetMs !== undefined && Number.isFinite(clockOffsetMs)) {
+      updateCameraClock(cameraId, clockOffsetMs);
+    }
+  }, [cameraId, clockOffsetMs, updateCameraClock]);
+  const serverNow = now - (clockOffsetMs ?? 0);
   const alerts = cameraSignals(events, cameraId, serverNow);
   const boxes = alerts.flatMap((alert) => {
     const detail = details[alert.id];
