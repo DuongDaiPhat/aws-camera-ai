@@ -499,3 +499,56 @@ it('keeps showing the active verified email while polling for a pending replacem
     mocked.mockReset();
   }
 });
+
+it('keeps verified delivery after a failed replacement confirmation and displays a notice when disabled', async () => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const mocked = vi.mocked(apiFetch);
+  const verified = {
+    available: true,
+    enabled: true,
+    accountEmail: 'user@example.com',
+    email: 'user@example.com',
+    status: 'VERIFIED',
+    confirmationSent: true,
+  };
+  mocked.mockImplementation(async (path, options) => {
+    if (path.endsWith('/phone'))
+      return { smsAvailable: false, callAvailable: false, status: 'OFF' };
+    if (options?.method !== 'PUT') return verified;
+    const { enabled, email } = JSON.parse(String(options.body));
+    return enabled
+      ? { ...verified, pendingEmail: email, pendingConfirmationSent: false }
+      : { ...verified, enabled: false, status: 'OFF' };
+  });
+  const input = (name: string) =>
+    container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const submit = () =>
+    input('email').form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  try {
+    await act(async () => root.render(<AlertDeliverySettings />));
+    input('email').value = 'replacement@example.com';
+    await act(async () => submit());
+    expect(container.textContent).toContain('Đã bật email cho user@example.com');
+    expect(container.textContent).toContain(
+      'Chưa gửi được thư xác nhận tới replacement@example.com. Hãy lưu lại để thử lại',
+    );
+    expect(container.textContent).toContain(
+      'Email hiện tại (user@example.com) vẫn đang hoạt động.',
+    );
+    input('emailEnabled').checked = false;
+    await act(async () => submit());
+    expect(mocked).toHaveBeenLastCalledWith('/account/alert-delivery/email', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: false, email: 'replacement@example.com' }),
+    });
+    expect(container.textContent).toContain('Đã tắt cảnh báo qua email.');
+  } finally {
+    await act(async () => root.unmount());
+    mocked.mockReset();
+  }
+});

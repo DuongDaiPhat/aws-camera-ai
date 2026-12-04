@@ -5,6 +5,7 @@ import { it, expect, vi } from 'vitest';
 import { publishWebcam } from '../source/webcam-publish';
 import {
   getWebcamSession,
+  startWebcamPreview,
   startWebcamPublish,
   stopAllWebcamSessions,
   stopWebcamSession,
@@ -64,6 +65,116 @@ it('keeps one publisher across view unmounts, repeat starts and module refresh; 
     host.remove();
     stopAllWebcamSessions();
     vi.restoreAllMocks();
+  }
+});
+
+it('discards a delayed camera permission response after stop', async () => {
+  const track = { stop: vi.fn() };
+  const stream = { active: true, getTracks: () => [track] };
+  let resolveCapture!: (value: typeof stream) => void;
+  const getUserMedia = vi.fn(
+    () =>
+      new Promise<typeof stream>((resolve) => {
+        resolveCapture = resolve;
+      }),
+  );
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  const camera = 'cancel-preview';
+  try {
+    const preview = startWebcamPreview(camera, 'external');
+    expect(getUserMedia).toHaveBeenCalledWith({
+      video: expect.objectContaining({ deviceId: { exact: 'external' } }),
+    });
+    await stopWebcamSession(camera);
+    resolveCapture(stream);
+    await expect(preview).rejects.toHaveProperty('name', 'AbortError');
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(getWebcamSession(camera)).toMatchObject({
+      stream: null,
+      error: null,
+      isPreviewing: false,
+    });
+  } finally {
+    stopAllWebcamSessions();
+  }
+});
+
+it('closes a late publisher and aborts its request when capture is stopped', async () => {
+  const track = { stop: vi.fn() };
+  const stream = { active: true, getTracks: () => [track] };
+  const peer = { close: vi.fn() } as unknown as RTCPeerConnection;
+  let resolvePublish!: (value: RTCPeerConnection) => void;
+  const publisher = vi.mocked(publishWebcam);
+  publisher.mockClear();
+  publisher.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolvePublish = resolve;
+      }),
+  );
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => stream) },
+  });
+  const camera = 'cancel-publish';
+  try {
+    const publishing = startWebcamPublish(camera);
+    await vi.waitFor(() => expect(publisher).toHaveBeenCalledOnce());
+    const options = publisher.mock.calls[0][2];
+    await stopWebcamSession(camera);
+    expect(options?.signal?.aborted).toBe(true);
+    resolvePublish(peer);
+    await publishing;
+    expect(peer.close).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(getWebcamSession(camera)).toMatchObject({ pc: null, isPublishing: false });
+  } finally {
+    stopAllWebcamSessions();
+    vi.clearAllMocks();
+  }
+});
+
+it('reuses capture after sustained disconnection and releases the webcam at the retry limit', async () => {
+  vi.useFakeTimers();
+  const track = { readyState: 'live', stop: vi.fn() };
+  const stream = { active: true, getTracks: () => [track], getVideoTracks: () => [track] };
+  const peers = Array.from({ length: 4 }, () =>
+    Object.assign(new EventTarget(), { connectionState: 'connected', close: vi.fn() }),
+  );
+  const getUserMedia = vi.fn(async () => stream);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  vi.mocked(publishWebcam).mockClear();
+  for (const peer of peers)
+    vi.mocked(publishWebcam).mockResolvedValueOnce(peer as unknown as RTCPeerConnection);
+  const camera = 'retry-limit';
+  try {
+    await startWebcamPublish(camera);
+    const first = peers[0];
+    first.connectionState = 'disconnected';
+    first.dispatchEvent(new Event('connectionstatechange'));
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(publishWebcam).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getWebcamSession(camera).pc).toBe(peers[1]);
+    for (const peer of peers.slice(1)) {
+      peer.connectionState = 'failed';
+      peer.dispatchEvent(new Event('connectionstatechange'));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(publishWebcam).toHaveBeenCalledTimes(4);
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(getWebcamSession(camera)).toMatchObject({
+      pc: null,
+      isPublishing: false,
+      error: 'Không thể nối lại webcam. Hãy thử truyền phát lại.',
+    });
+  } finally {
+    stopAllWebcamSessions();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   }
 });
 

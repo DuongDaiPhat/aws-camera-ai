@@ -87,6 +87,29 @@ it('aligns the overlay with the aspect ratio of the decoded video frame', async 
   }
 });
 
+it('shows a fullscreen refusal and clears it when the user retries successfully', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(<CameraStreamViewport streamUrl="/stream" title="Bếp" fullscreen />),
+    );
+    const surface = host.querySelector<HTMLElement>('[data-camera-viewport]')!;
+    surface.requestFullscreen = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Denied'))
+      .mockResolvedValueOnce(undefined);
+    const button = host.querySelector('button')!;
+    await act(async () => button.click());
+    expect(host.querySelector('[role=status]')?.textContent).toContain('chưa hỗ trợ toàn màn hình');
+    await act(async () => button.click());
+    expect(surface.requestFullscreen).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role=status]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 vi.mock('@/components/cameras/CameraLiveStream', () => ({
   CameraLiveStream: ({
     streamUrl,

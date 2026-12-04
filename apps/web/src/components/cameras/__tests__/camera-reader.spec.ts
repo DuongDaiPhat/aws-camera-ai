@@ -52,6 +52,14 @@ async function flush() {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 }
 
+it('reports unsupported playback without requesting a session when WebRTC is unavailable', () => {
+  vi.stubGlobal('RTCPeerConnection', undefined);
+  const listener = vi.fn();
+  dispose.push(subscribeCameraRead(address, listener));
+  expect(listener).toHaveBeenLastCalledWith({ status: 'unsupported', stream: null });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it('addresses WHEP with its original token and removes iframe-only options', () => {
   const url = cameraReadEndpoint(address + '&controls=false#player');
   expect(url.pathname).toBe('/cam_test/whep');

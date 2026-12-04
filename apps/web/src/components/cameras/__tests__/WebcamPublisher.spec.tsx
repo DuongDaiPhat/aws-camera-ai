@@ -74,4 +74,53 @@ describe('WebcamPublisher component', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('selects an unlabeled external webcam, previews it and stops capture on request', async () => {
+    const track = { stop: vi.fn() };
+    const stream = { active: true, getTracks: () => [track] };
+    const getUserMedia = vi.fn(async () => stream);
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => [
+          { kind: 'audioinput', deviceId: 'mic', label: 'Microphone' },
+          { kind: 'videoinput', deviceId: 'usb', label: '' },
+        ]),
+      },
+    });
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    try {
+      await act(async () =>
+        root.render(<WebcamPublisher cameraId="external" slug="cam_external" isAdmin={false} />),
+      );
+      const select = host.querySelector('select')!;
+      expect(select.textContent).toContain('Camera 1');
+      expect(select.textContent).not.toContain('Microphone');
+      await act(async () => {
+        select.value = 'device:usb';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await act(async () => host.querySelector('button')!.click());
+      expect(getUserMedia).toHaveBeenCalledWith({
+        video: expect.objectContaining({ deviceId: { exact: 'usb' } }),
+      });
+      expect(host.querySelector('video')!.srcObject).toBe(stream);
+      expect(select.disabled).toBe(true);
+      expect(host.textContent).not.toContain('Bắt đầu truyền phát WHIP');
+      await act(async () => host.querySelector('button')!.click());
+      expect(track.stop).toHaveBeenCalledOnce();
+      expect(host.querySelector('video')!.srcObject).toBeNull();
+      expect(select.disabled).toBe(false);
+    } finally {
+      await act(async () => root.unmount());
+      stopAllWebcamSessions();
+      if (descriptor) Object.defineProperty(navigator, 'mediaDevices', descriptor);
+      else Reflect.deleteProperty(navigator, 'mediaDevices');
+      vi.unstubAllGlobals();
+    }
+  });
 });

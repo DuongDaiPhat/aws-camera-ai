@@ -90,6 +90,10 @@ it('shows lightweight snapshots in the panel and verifies playback in the dialog
   await act(async () => root.render(<Harness />));
   expect(dialog().querySelectorAll('[data-online=true]')).toHaveLength(0);
   expect(dialog().textContent).toContain('Chưa có tín hiệu');
+  playbackStatus = 'unsupported';
+  await act(async () => root.render(<Harness />));
+  expect(dialog().textContent).toContain('Chưa hỗ trợ xem trực tiếp');
+  expect(dialog().querySelectorAll('[data-online=true]')).toHaveLength(0);
 });
 afterEach(async () => {
   await act(async () => root.unmount());

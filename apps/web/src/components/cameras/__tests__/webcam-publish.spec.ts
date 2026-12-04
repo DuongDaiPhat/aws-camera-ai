@@ -289,4 +289,61 @@ describe('publishWebcam', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(video.setParameters).toHaveBeenCalledTimes(2);
   });
+
+  it.each(['abort', 'timeout', 'complete'] as const)(
+    'cleans up ICE listeners when candidate gathering ends through %s',
+    async (outcome) => {
+      vi.useFakeTimers();
+      vi.mocked(fetchCamera).mockResolvedValue({
+        sourceType: 'BROWSER_WEBCAM',
+        isEnabled: true,
+      } as Awaited<ReturnType<typeof fetchCamera>>);
+      vi.mocked(createBrowserPublishSession).mockResolvedValue({
+        publishUrl: 'https://media.example.test/cam/whip',
+        token: 'lease',
+        streamKey: 'cam',
+        expiresAt: new Date().toISOString(),
+      });
+      const offer = { type: 'offer', sdp: 'v=0\r\n' };
+      const peer = Object.assign(new EventTarget(), {
+        iceGatheringState: 'gathering',
+        localDescription: offer,
+        addTrack: vi.fn(),
+        createOffer: vi.fn(async () => offer),
+        setLocalDescription: vi.fn(async () => {}),
+        close: vi.fn(),
+      });
+      const removed = vi.spyOn(peer, 'removeEventListener');
+      vi.stubGlobal(
+        'RTCPeerConnection',
+        vi.fn(function () {
+          return peer;
+        }),
+      );
+      const sendOffer = vi.fn(async () => ({ ok: false, status: 403 }));
+      vi.stubGlobal('fetch', sendOffer);
+      const controller = new AbortController();
+      const published = publishWebcam('cam', cameraStream, { signal: controller.signal });
+      const rejected = expect(published).rejects.toThrow(
+        outcome === 'complete'
+          ? 'MediaMTX từ chối truyền phát webcam (403)'
+          : outcome === 'timeout'
+            ? 'Hết thời gian thiết lập kết nối webcam'
+            : 'cancel publish',
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      if (outcome === 'abort') controller.abort(new DOMException('cancel publish', 'AbortError'));
+      if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(10_000);
+      if (outcome === 'complete') {
+        peer.iceGatheringState = 'complete';
+        peer.dispatchEvent(new Event('icegatheringstatechange'));
+      }
+      await rejected;
+      expect(sendOffer).toHaveBeenCalledTimes(outcome === 'complete' ? 1 : 0);
+      expect(peer.close).toHaveBeenCalledOnce();
+      expect(removed).toHaveBeenCalledWith('icegatheringstatechange', expect.any(Function));
+      expect(removed).toHaveBeenCalledWith('icecandidate', expect.any(Function));
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 });

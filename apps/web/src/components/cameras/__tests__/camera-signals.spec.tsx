@@ -31,6 +31,70 @@ const person = {
   confidence: 0.92,
   label: 'person',
 };
+
+it('retries a failed detail request and cancels retries after its alert closes', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const event = incident('retry-fire', 'FIRE_SMOKE_DETECTED', now);
+  const detail = {
+    ...event,
+    aiResults: [
+      {
+        module: 'M3_FIRE',
+        label: event.eventType,
+        status: 'SUCCESS',
+        confidence: 0.9,
+        metadata: { confirmedAt: event.detectedAt },
+        boundingBox: { x: 0.1, y: 0.1, width: 0.3, height: 0.3 },
+      },
+    ],
+  } as unknown as EventDetail;
+  const load = vi.mocked(fetchEventDetail);
+  load.mockReset();
+  load.mockRejectedValueOnce(new Error('Temporarily unavailable')).mockResolvedValueOnce(detail);
+  load.mockRejectedValue(new Error('Still unavailable'));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const render = (events: UIEventItem[]) =>
+    act(async () =>
+      root.render(
+        <CameraSignalsProvider events={events}>
+          <CameraAnnotations cameraId="cam" people={[]} height={562.5} />
+        </CameraSignalsProvider>,
+      ),
+    );
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    await render([event]);
+    expect(host.querySelector('[data-signal=fire]')).not.toBeNull();
+    expect(host.querySelector('svg > g')).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(2999));
+    expect(load).toHaveBeenCalledOnce();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(load).toHaveBeenLastCalledWith(event.id);
+    expect(host.querySelector('svg > g')).not.toBeNull();
+    const other = incident('retry-fall', 'FALL_DETECTED', now);
+    await render([other]);
+    expect(load).toHaveBeenCalledTimes(3);
+    await render([{ ...other, status: 'CLOSED' }]);
+    await act(async () => vi.advanceTimersByTimeAsync(3500));
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(host.querySelector('[data-signal]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    load.mockReset();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows recent unknown-person alerts with the stranger label', () => {
+  const now = Date.now();
+  const event = incident('stranger', 'UNKNOWN_PERSON', now);
+  expect(
+    cameraSignals([event, { ...event, id: 'invalid', detectedAt: 'invalid' }], 'cam', now),
+  ).toEqual([{ id: 'stranger', kind: 'stranger', title: 'Người lạ' }]);
+});
 it('renders real fire/fall alerts and confirmed geometry in the common camera layer, never on another camera', async () => {
   vi.useFakeTimers();
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {

@@ -165,3 +165,52 @@ it('does not restart a playing camera while its browser tab is hidden', async ()
   await act(async () => vi.advanceTimersByTimeAsync(11000));
   expect(reader.retryCameraRead).not.toHaveBeenCalled();
 });
+
+it('reports portrait metadata and retries when playing video emits an error', async () => {
+  const onAspectChange = vi.fn();
+  await act(async () =>
+    root.render(
+      <CameraLiveStream
+        streamUrl="http://localhost:8889/cam/?token=private"
+        title="Camera dọc"
+        onStatusChange={status}
+        onAspectChange={onAspectChange}
+      />,
+    ),
+  );
+  await act(async () => emit({ status: 'live', stream: {} as MediaStream }));
+  const video = host.querySelector('video')!;
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')));
+  expect(onAspectChange).not.toHaveBeenCalled();
+  Object.defineProperties(video, { videoWidth: { value: 720 }, videoHeight: { value: 1280 } });
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')));
+  expect(onAspectChange).toHaveBeenCalledWith(720 / 1280);
+  await act(async () => video.dispatchEvent(new Event('playing')));
+  expect(status).toHaveBeenLastCalledWith('live');
+  await act(async () => video.dispatchEvent(new Event('error')));
+  expect(status).toHaveBeenLastCalledWith('connecting');
+  expect(reader.retryCameraRead).toHaveBeenCalledWith('http://localhost:8889/cam/?token=private');
+});
+
+it('uses decoded frames to keep a live stream active and cancels the callback on replacement', async () => {
+  const video = host.querySelector('video')!;
+  const request = vi
+    .fn<(callback: () => void) => number>()
+    .mockReturnValueOnce(1)
+    .mockReturnValue(2);
+  const cancel = vi.fn();
+  Object.defineProperties(video, {
+    requestVideoFrameCallback: { value: request },
+    cancelVideoFrameCallback: { value: cancel },
+  });
+  await act(async () => emit({ status: 'live', stream: {} as MediaStream }));
+  await act(async () => video.dispatchEvent(new Event('playing')));
+  await act(async () => vi.advanceTimersByTimeAsync(9_000));
+  await act(async () => request.mock.calls[0][0]());
+  await act(async () => vi.advanceTimersByTimeAsync(9_000));
+  expect(reader.retryCameraRead).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(reader.retryCameraRead).toHaveBeenCalledOnce();
+  await act(async () => emit({ status: 'unavailable', stream: null }));
+  expect(cancel).toHaveBeenCalledWith(2);
+});

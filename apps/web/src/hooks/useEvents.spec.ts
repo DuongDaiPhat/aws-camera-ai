@@ -94,3 +94,38 @@ it('refreshes the event list and replaces the stream when the app returns to the
   }
   expect(stopStream).toHaveBeenCalledTimes(3);
 });
+
+it('shows new live events and replaces updated events in place without another notice', async () => {
+  vi.useFakeTimers();
+  const fetchList = vi.mocked(fetchEvents);
+  const subscribe = vi.mocked(subscribeEventsStream);
+  const first = { ...fire('NOTIFIED'), id: 'first' };
+  const incoming = { ...fire('ESCALATED'), id: 'incoming' };
+  fetchList.mockResolvedValue({ events: [first], total: 1 });
+  subscribe.mockReturnValue(vi.fn());
+  const root = createRoot(document.createElement('div'));
+  let state!: ReturnType<typeof useEvents>;
+  function Events() {
+    state = useEvents();
+    return null;
+  }
+  try {
+    await act(async () => root.render(createElement(Events)));
+    const callbacks = subscribe.mock.lastCall![0];
+    await act(async () => callbacks.onCreated?.(incoming));
+    expect(state.events).toEqual([incoming, first]);
+    expect(state.liveNoticeText).toBe(`⚡ ${incoming.aiTag} · Bep`);
+    const updated = { ...first, status: 'RESOLVED' as const };
+    await act(async () => callbacks.onUpdated?.(updated));
+    expect(state.events).toEqual([incoming, updated]);
+    expect(state.liveNoticeText).toBe(`⚡ ${incoming.aiTag} · Bep`);
+    expect(state.streamVersion).toBe(2);
+    await act(async () => vi.advanceTimersByTime(4_000));
+    expect(state.liveNoticeText).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    fetchList.mockReset();
+    subscribe.mockReset();
+  }
+});
