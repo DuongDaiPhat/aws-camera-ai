@@ -23,6 +23,7 @@ describe('publishWebcam', () => {
       >),
   );
   afterEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
   });
@@ -50,6 +51,7 @@ describe('publishWebcam', () => {
     class FakePeerConnection {
       iceGatheringState = 'complete';
       addTrack = vi.fn();
+      getSenders = () => [];
       createOffer = vi.fn().mockResolvedValue({ type: 'offer', sdp: 'offer-sdp' });
       setLocalDescription = vi.fn().mockResolvedValue(undefined);
       setRemoteDescription = vi.fn().mockResolvedValue(undefined);
@@ -128,6 +130,7 @@ describe('publishWebcam', () => {
       iceGatheringState = 'complete';
       localDescription = { sdp: 'offer' };
       addTrack = vi.fn();
+      getSenders = () => [];
       close = vi.fn();
       createOffer = vi.fn(async () => ({ type: 'offer', sdp: 'offer' }));
       setLocalDescription = vi.fn(async () => {});
@@ -142,5 +145,54 @@ describe('publishWebcam', () => {
     expect(updateCameraSource).not.toHaveBeenCalled();
     expect(updateCameraState).not.toHaveBeenCalled();
     expect(createBrowserPublishSession).toHaveBeenCalledOnce();
+  });
+
+  it('requests regular video keyframes only while the webcam publisher is open', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetchCamera).mockResolvedValue({
+      sourceType: 'BROWSER_WEBCAM',
+      isEnabled: true,
+    } as Awaited<ReturnType<typeof fetchCamera>>);
+    vi.mocked(createBrowserPublishSession).mockResolvedValue({
+      publishUrl: 'http://localhost:8889/cam/whip',
+      token: 'test-token',
+      streamKey: 'cam',
+      expiresAt: new Date().toISOString(),
+    });
+    const video = {
+      track: { kind: 'video', readyState: 'live' },
+      getParameters: vi.fn(() => ({ encodings: [{}] })),
+      setParameters: vi.fn(async () => {}),
+    };
+    class Peer {
+      connectionState = 'connected';
+      iceGatheringState = 'complete';
+      localDescription = { sdp: 'offer' };
+      addTrack = vi.fn();
+      getSenders = () => [video];
+      createOffer = vi.fn(async () => ({ type: 'offer', sdp: 'offer' }));
+      setLocalDescription = vi.fn(async () => {});
+      setRemoteDescription = vi.fn(async () => {});
+      close() {
+        this.connectionState = 'closed';
+      }
+    }
+    vi.stubGlobal('RTCPeerConnection', Peer);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, text: async () => 'answer' })),
+    );
+    const pc = await publishWebcam('cam', {
+      getTracks: () => [video.track],
+    } as unknown as MediaStream);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(video.setParameters).toHaveBeenCalledTimes(2);
+    expect(video.setParameters).toHaveBeenLastCalledWith(
+      { encodings: [{}] },
+      { encodingOptions: [{ keyFrame: true }] },
+    );
+    pc.close();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(video.setParameters).toHaveBeenCalledTimes(2);
   });
 });

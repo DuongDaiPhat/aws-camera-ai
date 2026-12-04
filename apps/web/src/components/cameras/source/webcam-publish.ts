@@ -6,6 +6,35 @@ import {
 } from '@/lib/cameras-client';
 
 const ICE_GATHERING_TIMEOUT_MS = 10_000;
+const KEYFRAME_INTERVAL_MS = 750;
+
+function scheduleWebcamKeyframes(peer: RTCPeerConnection, sender: RTCRtpSender): void {
+  const request = async () => {
+    if (
+      peer.connectionState === 'closed' ||
+      peer.connectionState === 'failed' ||
+      sender.track?.readyState !== 'live'
+    ) {
+      return;
+    }
+    if (peer.connectionState === 'connected') {
+      const parameters = sender.getParameters();
+      if (parameters.encodings.length > 0) {
+        const options = {
+          encodingOptions: parameters.encodings.map(() => ({ keyFrame: true })),
+        };
+        try {
+          await sender.setParameters(parameters, options);
+        } catch {
+          // Keep the negotiated stream if the browser rejects the optional keyframe request.
+          return;
+        }
+      }
+    }
+    setTimeout(() => void request(), KEYFRAME_INTERVAL_MS);
+  };
+  setTimeout(() => void request(), KEYFRAME_INTERVAL_MS);
+}
 
 function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
@@ -90,6 +119,8 @@ export async function publishWebcam(
 
     const answerSdp = await response.text();
     await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+    const videoSender = pc.getSenders().find((sender) => sender.track?.kind === 'video');
+    if (videoSender) scheduleWebcamKeyframes(pc, videoSender);
     return pc;
   } catch (error) {
     pc.close();
