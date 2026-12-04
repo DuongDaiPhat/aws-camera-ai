@@ -61,7 +61,7 @@ it('shows localized connection errors and never embeds the server error page', a
   expect(status).toHaveBeenLastCalledWith('unavailable');
 });
 
-it('reports live only after the native video plays, and drops live status when it waits', async () => {
+it('preserves live status across short stalls and reconnects if playback stops', async () => {
   const stream = {} as MediaStream;
   await act(async () => emit({ status: 'live', stream }));
   expect(status).toHaveBeenLastCalledWith('connecting');
@@ -71,9 +71,30 @@ it('reports live only after the native video plays, and drops live status when i
   expect(status).toHaveBeenLastCalledWith('live');
   expect(host.querySelector('[role=status]')).toBeNull();
   await act(async () => video.dispatchEvent(new Event('waiting')));
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(status).toHaveBeenLastCalledWith('live');
+  await act(async () => video.dispatchEvent(new Event('playing')));
+  await act(async () => vi.advanceTimersByTimeAsync(1500));
+  expect(status).toHaveBeenLastCalledWith('live');
+  await act(async () => video.dispatchEvent(new Event('stalled')));
+  await act(async () => vi.advanceTimersByTimeAsync(1500));
   expect(status).toHaveBeenLastCalledWith('connecting');
   await act(async () => vi.advanceTimersByTimeAsync(10000));
   expect(reader.retryCameraRead).toHaveBeenCalled();
+});
+
+it('offers manual playback when the browser blocks autoplay', async () => {
+  vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(
+    new DOMException('User action required', 'NotAllowedError'),
+  );
+  await act(async () => emit({ status: 'live', stream: {} as MediaStream }));
+  const button = host.querySelector('button')!;
+  expect(button.textContent).toBe('Chạm để phát');
+  await act(async () => vi.advanceTimersByTimeAsync(11_000));
+  expect(reader.retryCameraRead).not.toHaveBeenCalled();
+  await act(async () => button.click());
+  await act(async () => host.querySelector('video')!.dispatchEvent(new Event('playing')));
+  expect(status).toHaveBeenLastCalledWith('live');
 });
 
 it('resumes the same receiver with no playback watchdog while parked', async () => {

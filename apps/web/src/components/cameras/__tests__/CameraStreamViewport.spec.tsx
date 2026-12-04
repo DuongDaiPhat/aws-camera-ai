@@ -66,17 +66,48 @@ it('keeps the player node across metadata renders and requests fullscreen on vid
   }
 });
 
+it('aligns the overlay with the aspect ratio of the decoded video frame', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <CameraStreamViewport streamUrl="/stream" title="Bếp" width={1280} height={720}>
+          {(overlayHeight) => <svg viewBox={`0 0 1000 ${overlayHeight}`} />}
+        </CameraStreamViewport>,
+      ),
+    );
+    const video = host.querySelector('video')!;
+    Object.defineProperties(video, { videoWidth: { value: 720 }, videoHeight: { value: 1280 } });
+    await act(async () => video.dispatchEvent(new Event('resize')));
+    const viewBoxHeight = Number(host.querySelector('svg')?.getAttribute('viewBox')?.split(' ')[3]);
+    expect(viewBoxHeight).toBeCloseTo(1000 * (1280 / 720));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 vi.mock('@/components/cameras/CameraLiveStream', () => ({
   CameraLiveStream: ({
     streamUrl,
     onStatusChange,
+    onAspectChange,
   }: {
     streamUrl: string;
     onStatusChange?: (status: 'live') => void;
+    onAspectChange?: (aspect: number) => void;
   }) => {
     React.useEffect(() => {
       onStatusChange?.('live');
     }, [streamUrl]);
-    return <video data-stream-url={streamUrl} />;
+    return (
+      <video
+        data-stream-url={streamUrl}
+        onResize={(event) => {
+          const video = event.currentTarget;
+          onAspectChange?.(video.videoWidth / video.videoHeight);
+        }}
+      />
+    );
   },
 }));

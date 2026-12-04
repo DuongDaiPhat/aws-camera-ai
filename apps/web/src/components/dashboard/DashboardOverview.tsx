@@ -78,7 +78,7 @@ export function DashboardOverview({
     loadCameras,
     toggleCamera,
     toggleLoadingMap,
-  } = useCameras(undefined, { active: live, pollMs: 5000 });
+  } = useCameras(undefined, { active: live, userId });
   const { ordered, save } = useCameraOrder(cameras, userId);
   const {
     layout,

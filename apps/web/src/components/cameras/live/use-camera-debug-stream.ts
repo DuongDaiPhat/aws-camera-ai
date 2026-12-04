@@ -3,9 +3,12 @@
 import { useEffect, useState } from 'react';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
 import { ApiError } from '@/lib/api-client';
+import { stopCameraReaders } from './camera-reader';
 
 export const DEBUG_STREAM_POLL_MS = 125;
 const ERROR_RETRY_MS = 2000;
+// The backend only reuses tokens with at least 30 seconds of validity remaining.
+const READ_URL_TTL_MS = 28_000;
 interface Snapshot {
   data: CameraDebugStream | null;
   error: boolean;
@@ -19,14 +22,43 @@ interface Subscription {
   controller: AbortController;
 }
 const subscriptions = new Map<string, Subscription>();
+const readUrls = new Map<string, { url: string; expiresAt: number }>();
 const EMPTY: Snapshot = { data: null, error: false };
+
+function cachedRead(cameraId: string): Snapshot {
+  const now = Date.now();
+  for (const [id, entry] of readUrls) {
+    if (entry.expiresAt <= now) readUrls.delete(id);
+  }
+  const cached = readUrls.get(cameraId);
+  return cached
+    ? { data: { cameraId, streamUrl: cached.url, detections: [], activeZones: [] }, error: false }
+    : EMPTY;
+}
+
+export function forgetCameraRead(cameraId: string) {
+  readUrls.delete(cameraId);
+  stopCameraReaders(cameraId);
+}
+
+function stopSubscription(entry: Subscription) {
+  entry.stopped = true;
+  entry.controller.abort();
+  clearTimeout(entry.timer);
+}
+
+export function clearCameraDebugStreams() {
+  readUrls.clear();
+  for (const entry of subscriptions.values()) stopSubscription(entry);
+  subscriptions.clear();
+}
 
 /** A dashboard tile and its area card share one ordered polling loop. */
 export function subscribeCameraDebug(cameraId: string, listener: Listener): () => void {
   let entry = subscriptions.get(cameraId);
   if (!entry) {
     entry = {
-      snapshot: EMPTY,
+      snapshot: cachedRead(cameraId),
       listeners: new Set(),
       stopped: false,
       controller: new AbortController(),
@@ -42,11 +74,15 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
       if (current.stopped) return;
       // A late response for another camera must never paint this viewport.
       if (data.cameraId && data.cameraId !== cameraId) throw new Error('Camera response mismatch');
+      if (data.streamUrl) {
+        readUrls.set(cameraId, { url: data.streamUrl, expiresAt: Date.now() + READ_URL_TTL_MS });
+      } else forgetCameraRead(cameraId);
       current.snapshot = { data, error: false };
     } catch (error) {
       if (current.stopped) return;
       // Keep an established player on transient API failures. The tracker expires old boxes.
       const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      if (denied) forgetCameraRead(cameraId);
       current.snapshot = { data: denied ? null : current.snapshot.data, error: true };
     }
     for (const notify of current.listeners) notify(current.snapshot);
@@ -61,9 +97,7 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
   return () => {
     current.listeners.delete(listener);
     if (current.listeners.size) return;
-    current.stopped = true;
-    current.controller.abort();
-    clearTimeout(current.timer);
+    stopSubscription(current);
     if (subscriptions.get(cameraId) === current) subscriptions.delete(cameraId);
   };
 }

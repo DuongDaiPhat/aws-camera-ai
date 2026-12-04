@@ -52,6 +52,16 @@
   line-height: 1.6;
   color: #aa9aba;
 }
+.state button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: #26212e;
+  color: #f0e8fa;
+  font: inherit;
+  cursor: pointer;
+}
 @container (max-width: 260px) {
   .state {
     padding: 8px;

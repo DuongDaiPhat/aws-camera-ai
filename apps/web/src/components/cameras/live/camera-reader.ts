@@ -1,3 +1,5 @@
+import { hasWebRtcCandidate, readWebRtcIceServers } from './webrtc-ice-servers';
+
 export type LiveStreamStatus = 'connecting' | 'live' | 'unavailable' | 'unsupported';
 export interface LiveStreamSnapshot {
   status: LiveStreamStatus;
@@ -7,6 +9,9 @@ export interface LiveStreamSnapshot {
 const RETRY_DELAY_MS = 2500;
 const CONNECTION_TIMEOUT_MS = 10000;
 const SESSION_DELETE_TIMEOUT_MS = 3000;
+const ICE_SETTLE_MS = 350;
+const ICE_TIMEOUT_MS = 1500;
+const READER_IDLE_GRACE_MS = 25_000;
 type Listener = (snapshot: LiveStreamSnapshot) => void;
 interface ReadResource {
   url: string;
@@ -48,26 +53,48 @@ function deleteReadResource(resource?: ReadResource) {
   }).catch(() => undefined);
 }
 
-function gatherCandidates(peer: RTCPeerConnection, signal: AbortSignal): Promise<void> {
+function gatherCandidates(
+  peer: RTCPeerConnection,
+  signal: AbortSignal,
+  preferServerCandidates: boolean,
+): Promise<void> {
+  signal.throwIfAborted();
   if (peer.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise((resolve, reject) => {
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const cleanup = () => {
+      clearTimeout(settle);
+      clearTimeout(deadline);
       peer.removeEventListener('icegatheringstatechange', changed);
+      peer.removeEventListener('icecandidate', changed);
       signal.removeEventListener('abort', aborted);
+    };
+    const complete = () => {
+      cleanup();
+      resolve();
     };
     const changed = () => {
       if (peer.iceGatheringState === 'complete') {
-        cleanup();
-        resolve();
+        complete();
+      } else if (!settle && hasWebRtcCandidate(peer, preferServerCandidates)) {
+        settle = setTimeout(complete, ICE_SETTLE_MS);
       }
     };
     const aborted = () => {
       cleanup();
-      reject(new Error('Read cancelled'));
+      reject(signal.reason);
     };
+    const deadline = setTimeout(() => {
+      if (hasWebRtcCandidate(peer, false)) complete();
+      else {
+        cleanup();
+        reject(new Error('No WebRTC candidate received'));
+      }
+    }, ICE_TIMEOUT_MS);
     peer.addEventListener('icegatheringstatechange', changed);
+    peer.addEventListener('icecandidate', changed);
     signal.addEventListener('abort', aborted, { once: true });
-    if (signal.aborted) aborted();
+    changed();
   });
 }
 
@@ -77,7 +104,9 @@ class CameraReader {
   snapshot: LiveStreamSnapshot = { status: 'connecting', stream: null };
   private attempt?: Attempt;
   private retry?: ReturnType<typeof setTimeout>;
+  private idle?: ReturnType<typeof setTimeout>;
   private stopped = false;
+  cameraId?: string;
 
   constructor(address: string) {
     this.address = address;
@@ -104,14 +133,15 @@ class CameraReader {
     if (this.stopped || this.retry) return;
     this.release();
     this.emit('unavailable');
+    if (!this.listeners.size) return;
     this.retry = setTimeout(() => {
       this.retry = undefined;
       void this.connect();
     }, RETRY_DELAY_MS);
   };
 
-  private createAttempt(): Attempt {
-    const peer = new RTCPeerConnection();
+  private createAttempt(iceServers: RTCIceServer[]): Attempt {
+    const peer = new RTCPeerConnection({ bundlePolicy: 'max-bundle', iceServers });
     const current: Attempt = {
       peer,
       abort: new AbortController(),
@@ -140,16 +170,16 @@ class CameraReader {
     this.emit('connecting');
     let attempt: Attempt | undefined;
     try {
-      attempt = this.createAttempt();
+      const iceServers = readWebRtcIceServers();
+      attempt = this.createAttempt(iceServers);
       const current = attempt;
       const { peer } = current;
       await peer.setLocalDescription(await peer.createOffer());
-      await gatherCandidates(peer, current.abort.signal);
+      await gatherCandidates(peer, current.abort.signal, iceServers.length > 0);
       if (this.attempt !== current) return;
       const endpoint = cameraReadEndpoint(this.address);
       const token = endpoint.searchParams.get('token');
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      // Send a complete video-only offer to the authenticated WHEP endpoint.
       const response = await fetch(endpoint.href, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/sdp' },
@@ -180,14 +210,30 @@ class CameraReader {
 
   stop() {
     this.stopped = true;
+    clearTimeout(this.idle);
     clearTimeout(this.retry);
     this.release();
+  }
+
+  resume() {
+    clearTimeout(this.idle);
+    this.idle = undefined;
+    if (!this.attempt && !this.retry) void this.connect();
+  }
+
+  closeWhenIdle(close: () => void) {
+    if (this.snapshot.status === 'live') this.idle = setTimeout(close, READER_IDLE_GRACE_MS);
+    else close();
   }
 }
 
 // Dashboard and area views share a receiver but keep independent video elements.
 const readers = new Map<string, CameraReader>();
-export function subscribeCameraRead(address: string, listener: Listener): () => void {
+export function subscribeCameraRead(
+  address: string,
+  listener: Listener,
+  cameraId?: string,
+): () => void {
   const key = cameraReadKey(address);
   let reader = readers.get(key);
   if (!reader) {
@@ -195,16 +241,26 @@ export function subscribeCameraRead(address: string, listener: Listener): () => 
     readers.set(key, reader);
   }
   reader.address = address;
+  reader.cameraId = cameraId ?? reader.cameraId;
   reader.listeners.add(listener);
   listener(reader.snapshot);
-  if (reader.listeners.size === 1) void reader.connect();
+  if (reader.listeners.size === 1) reader.resume();
   return () => {
-    reader.listeners.delete(listener);
-    if (reader.listeners.size === 0) {
+    if (!reader.listeners.delete(listener) || reader.listeners.size || readers.get(key) !== reader)
+      return;
+    reader.closeWhenIdle(() => {
       reader.stop();
-      if (readers.get(key) === reader) readers.delete(key);
-    }
+      readers.delete(key);
+    });
   };
+}
+
+export function stopCameraReaders(cameraId: string) {
+  for (const [key, reader] of readers) {
+    if (reader.cameraId !== cameraId) continue;
+    reader.stop();
+    readers.delete(key);
+  }
 }
 
 export function stopAllCameraReaders() {

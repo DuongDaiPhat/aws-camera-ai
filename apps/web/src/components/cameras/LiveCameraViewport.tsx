@@ -12,9 +12,6 @@ import { hasLiveSource } from './live/live-stream-state';
 import type { LiveStreamStatus } from './live/camera-reader';
 import styles from './styles/live-camera-viewport.module.css';
 
-// The backend renews read tokens when less than 30 seconds of validity remain.
-const READ_URL_RESUME_MS = 28_000;
-
 export function LiveCameraViewport({
   camera,
   compact = false,
@@ -49,25 +46,7 @@ export function LiveCameraViewport({
   const active = available && !paused && (eager || visible);
   const retaining = available && keepConnection;
   const { data, error } = useCameraDebugStream(camera.id, active, retaining);
-  const recentRead = useRef<{ cameraId: string; url: string; receivedAt: number } | null>(null);
-  useEffect(() => {
-    if (!eager || !available || error) {
-      recentRead.current = null;
-    } else if (data?.streamUrl) {
-      recentRead.current = { cameraId: camera.id, url: data.streamUrl, receivedAt: Date.now() };
-    }
-  }, [available, camera.id, data, eager, error]);
-
-  const previousRead = recentRead.current;
-  const recentUrl =
-    eager &&
-    active &&
-    !error &&
-    previousRead?.cameraId === camera.id &&
-    Date.now() - previousRead.receivedAt < READ_URL_RESUME_MS
-      ? previousRead.url
-      : undefined;
-  const streamUrl = data?.streamUrl ?? recentUrl;
+  const streamUrl = data?.streamUrl;
   const canRead =
     (active || retaining) && Boolean(streamUrl) && hasLiveSource(camera, session.isPublishing);
   const notify = useRef(onStatusChange);
@@ -81,7 +60,6 @@ export function LiveCameraViewport({
     active && !compact && camera.detectionEnabled !== false,
     camera.sourceType,
   );
-  const height = (1000 * (camera.detectHeight || 720)) / (camera.detectWidth || 1280);
   return (
     <div
       ref={surface}
@@ -91,6 +69,7 @@ export function LiveCameraViewport({
     >
       {canRead && streamUrl ? (
         <CameraStreamViewport
+          cameraId={camera.id}
           streamUrl={streamUrl}
           title={camera.name}
           width={camera.detectWidth || 1280}
@@ -99,9 +78,12 @@ export function LiveCameraViewport({
           poster={data?.snapshotUrl ?? undefined}
           onStatusChange={onStatusChange}
         >
-          {active && !compact && (
-            <CameraAnnotations cameraId={camera.id} people={people} height={height} />
-          )}
+          {(overlayHeight) =>
+            active &&
+            !compact && (
+              <CameraAnnotations cameraId={camera.id} people={people} height={overlayHeight} />
+            )
+          }
         </CameraStreamViewport>
       ) : (
         <div className={styles.placeholder} role="status">

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { CameraOff } from 'lucide-react';
 import {
   cameraReadKey,
@@ -14,9 +14,11 @@ import styles from './styles/camera-live-stream.module.css';
 
 const VIDEO_WAIT_TIMEOUT_MS = 10000;
 const VIDEO_PROGRESS_POLL_MS = 1000;
+const VIDEO_STALL_GRACE_MS = 1500;
 const EMPTY: LiveStreamSnapshot = { status: 'connecting', stream: null };
 
 interface CameraLiveStreamProps {
+  cameraId?: string;
   streamUrl: string;
   title: string;
   className?: string;
@@ -24,9 +26,11 @@ interface CameraLiveStreamProps {
   suspended?: boolean;
   poster?: string;
   onStatusChange?: (status: LiveStreamStatus) => void;
+  onAspectChange?: (aspect: number) => void;
 }
 
 export function CameraLiveStream({
+  cameraId,
   streamUrl,
   title,
   className,
@@ -34,6 +38,7 @@ export function CameraLiveStream({
   suspended = false,
   poster,
   onStatusChange,
+  onAspectChange,
 }: CameraLiveStreamProps) {
   const video = useRef<HTMLVideoElement>(null);
   const notify = useRef(onStatusChange);
@@ -43,16 +48,20 @@ export function CameraLiveStream({
   address.current = streamUrl;
   const [read, setRead] = useState({ key: '', snapshot: EMPTY });
   const [playingStream, setPlayingStream] = useState<MediaStream | null>(null);
+  const [blockedStream, setBlockedStream] = useState<MediaStream | null>(null);
+  const stallTimer = useRef<ReturnType<typeof setTimeout>>();
   const snapshot = read.key === key ? read.snapshot : EMPTY;
-  const showPoster = Boolean(poster) && playingStream === null;
+  const needsManualPlay =
+    !suspended && snapshot.stream !== null && blockedStream === snapshot.stream;
+  const showPoster = Boolean(poster) && (!snapshot.stream || playingStream !== snapshot.stream);
   const status =
-    snapshot.status === 'live' && playingStream !== snapshot.stream
+    snapshot.status === 'live' && (needsManualPlay || playingStream !== snapshot.stream)
       ? 'connecting'
       : snapshot.status;
 
   useEffect(
-    () => subscribeCameraRead(address.current, (snapshot) => setRead({ key, snapshot })),
-    [key],
+    () => subscribeCameraRead(address.current, (snapshot) => setRead({ key, snapshot }), cameraId),
+    [cameraId, key],
   );
   useEffect(() => refreshCameraReadUrl(streamUrl), [streamUrl]);
   useEffect(() => {
@@ -65,20 +74,31 @@ export function CameraLiveStream({
   }, [snapshot.stream]);
   useEffect(() => {
     const node = video.current;
-    if (!node || !snapshot.stream) return;
+    const stream = snapshot.stream;
+    if (!node || !stream) return;
+    let active = true;
     if (suspended) node.pause();
-    else void node.play()?.catch(() => undefined);
+    else {
+      void node.play()?.catch((error: DOMException) => {
+        if (active && error?.name === 'NotAllowedError') setBlockedStream(stream);
+      });
+    }
+    return () => {
+      active = false;
+      clearTimeout(stallTimer.current);
+      stallTimer.current = undefined;
+    };
   }, [snapshot.stream, suspended]);
   useEffect(() => {
     notify.current?.(status);
   }, [status]);
   useEffect(() => {
-    if (suspended || status !== 'connecting' || !snapshot.stream) return;
+    if (suspended || needsManualPlay || status !== 'connecting' || !snapshot.stream) return;
     const timeout = setTimeout(() => retryCameraRead(streamUrl), VIDEO_WAIT_TIMEOUT_MS);
     return () => clearTimeout(timeout);
-  }, [status, snapshot.stream, streamUrl, suspended]);
+  }, [status, snapshot.stream, streamUrl, suspended, needsManualPlay]);
   useEffect(() => {
-    if (suspended || !snapshot.stream) return;
+    if (suspended || needsManualPlay || !snapshot.stream) return;
     const node = video.current;
     let lastTime = video.current?.currentTime ?? 0;
     let lastProgressAt = Date.now();
@@ -106,7 +126,20 @@ export function CameraLiveStream({
       clearInterval(interval);
       if (frame !== undefined) node?.cancelVideoFrameCallback(frame);
     };
-  }, [snapshot.stream, suspended]);
+  }, [snapshot.stream, suspended, needsManualPlay]);
+
+  function reportAspect(event: SyntheticEvent<HTMLVideoElement>) {
+    const { videoWidth, videoHeight } = event.currentTarget;
+    if (videoWidth > 0 && videoHeight > 0) onAspectChange?.(videoWidth / videoHeight);
+  }
+
+  function handleStall() {
+    if (suspended || !snapshot.stream || stallTimer.current !== undefined) return;
+    stallTimer.current = setTimeout(() => {
+      stallTimer.current = undefined;
+      setPlayingStream(null);
+    }, VIDEO_STALL_GRACE_MS);
+  }
 
   return (
     <div className={`${styles.player} ${className ?? ''}`} data-stream-status={status}>
@@ -120,36 +153,50 @@ export function CameraLiveStream({
         controlsList="nofullscreen"
         disablePictureInPicture
         aria-label={`Luồng trực tiếp ${title}`}
-        onPlaying={() => setPlayingStream(snapshot.stream)}
-        onWaiting={() => {
-          if (!suspended) setPlayingStream(null);
+        onLoadedMetadata={reportAspect}
+        onResize={reportAspect}
+        onPlaying={() => {
+          clearTimeout(stallTimer.current);
+          stallTimer.current = undefined;
+          setBlockedStream(null);
+          setPlayingStream(snapshot.stream);
         }}
-        onStalled={() => {
-          if (!suspended) setPlayingStream(null);
-        }}
+        onWaiting={handleStall}
+        onStalled={handleStall}
         onError={() => {
+          clearTimeout(stallTimer.current);
+          stallTimer.current = undefined;
+          setBlockedStream(null);
           setPlayingStream(null);
           if (!suspended) retryCameraRead(streamUrl);
         }}
       />
-      {status !== 'live' && (
-        <div className={styles.state} data-poster={showPoster} role="status">
-          <CameraOff aria-hidden="true" />
-          <strong>
-            {status === 'unsupported'
-              ? 'Trình duyệt chưa hỗ trợ xem trực tiếp'
-              : status === 'unavailable'
-                ? 'Chưa nhận được tín hiệu camera'
-                : 'Đang kết nối camera…'}
-          </strong>
-          <span>
-            {status === 'unsupported'
-              ? 'Hãy sử dụng trình duyệt có hỗ trợ WebRTC.'
-              : status === 'unavailable'
-                ? 'Bật nguồn phát hoặc kiểm tra kết nối. Hệ thống sẽ tự thử lại.'
-                : 'Đang chờ hình ảnh từ nguồn phát.'}
-          </span>
+      {needsManualPlay ? (
+        <div className={styles.state} data-poster={showPoster}>
+          <button type="button" onClick={() => void video.current?.play()?.catch(() => undefined)}>
+            Chạm để phát
+          </button>
         </div>
+      ) : (
+        status !== 'live' && (
+          <div className={styles.state} data-poster={showPoster} role="status">
+            <CameraOff aria-hidden="true" />
+            <strong>
+              {status === 'unsupported'
+                ? 'Trình duyệt chưa hỗ trợ xem trực tiếp'
+                : status === 'unavailable'
+                  ? 'Chưa nhận được tín hiệu camera'
+                  : 'Đang kết nối camera…'}
+            </strong>
+            <span>
+              {status === 'unsupported'
+                ? 'Hãy sử dụng trình duyệt có hỗ trợ WebRTC.'
+                : status === 'unavailable'
+                  ? 'Bật nguồn phát hoặc kiểm tra kết nối. Hệ thống sẽ tự thử lại.'
+                  : 'Đang chờ hình ảnh từ nguồn phát.'}
+            </span>
+          </div>
+        )
       )}
     </div>
   );

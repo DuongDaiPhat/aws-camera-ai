@@ -6,6 +6,8 @@ import { getCurrentUser, logout } from '@/lib/auth-client';
 import type { CurrentUser } from '@/types';
 import { stopAllWebcamSessions } from '@/components/cameras/source/webcam-session-manager';
 import { stopAllCameraReaders } from '@/components/cameras/live/camera-reader';
+import { clearCameraDebugStreams } from '@/components/cameras/live/use-camera-debug-stream';
+import { clearCameraListCache } from './useCameras';
 
 export function useAuth() {
   const router = useRouter();
@@ -42,6 +44,8 @@ export function useAuth() {
 
   const handleLogout = useCallback(async () => {
     stopAllWebcamSessions();
+    clearCameraDebugStreams();
+    clearCameraListCache();
     stopAllCameraReaders();
     try {
       if ((await logout()) === 'redirect') return;

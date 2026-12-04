@@ -4,11 +4,12 @@ import {
   cameraReadEndpoint,
   subscribeCameraRead,
   refreshCameraReadUrl,
+  stopCameraReaders,
   stopAllCameraReaders,
   type LiveStreamSnapshot,
 } from '../live/camera-reader';
 
-class Peer {
+class Peer extends EventTarget {
   static instances: Peer[] = [];
   iceGatheringState = 'complete';
   connectionState = 'new';
@@ -21,6 +22,7 @@ class Peer {
   setLocalDescription = vi.fn(async () => {});
   setRemoteDescription = vi.fn(async () => {});
   constructor() {
+    super();
     Peer.instances.push(this);
   }
 }
@@ -42,6 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   dispose.forEach((stop) => stop());
+  stopAllCameraReaders();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -57,7 +60,7 @@ it('addresses WHEP with its original token and removes iframe-only options', () 
   expect(url.hash).toBe('');
 });
 
-it('shares a receiver and tears it down only after the final view closes', async () => {
+it('reuses the live receiver during the idle window and releases it after 25 seconds idle', async () => {
   const first = vi.fn(),
     second = vi.fn();
   const stop = subscribeCameraRead(address, first);
@@ -77,11 +80,43 @@ it('shares a receiver and tears it down only after the final view closes', async
   stop();
   expect(Peer.instances[0]!.close).not.toHaveBeenCalled();
   dispose.pop()!();
+  await vi.advanceTimersByTimeAsync(10_000);
+  const resumed = vi.fn();
+  const stopResumed = subscribeCameraRead(address, resumed);
+  expect(resumed).toHaveBeenLastCalledWith({ status: 'live', stream });
+  expect(Peer.instances).toHaveLength(1);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  stopResumed();
+  await vi.advanceTimersByTimeAsync(25_000);
   expect(Peer.instances[0]!.close).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenLastCalledWith(
     'http://localhost:8889/cam_test/whep/session',
     expect.objectContaining({ method: 'DELETE' }),
   );
+});
+
+it('posts the offer after a direct candidate settles without waiting for ICE completion', async () => {
+  dispose.push(subscribeCameraRead(address, vi.fn()));
+  const peer = Peer.instances[0]!;
+  peer.iceGatheringState = 'gathering';
+  peer.localDescription.sdp += '\r\na=candidate:1 1 UDP 1 192.0.2.1 1234 typ host\r\n';
+  await flush();
+  await vi.advanceTimersByTimeAsync(349);
+  expect(fetcher).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it('bounds the wait when gathering does not finish and no candidate is available', async () => {
+  dispose.push(subscribeCameraRead(address, vi.fn()));
+  const peer = Peer.instances[0]!;
+  peer.iceGatheringState = 'gathering';
+  await flush();
+  await vi.advanceTimersByTimeAsync(1499);
+  expect(peer.close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(peer.close).toHaveBeenCalledOnce();
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('turns a missing stream into unavailable and retries with a refreshed read token', async () => {
@@ -118,6 +153,17 @@ it('closes read sessions on logout and preserves a replacement after stale clean
   stop();
   dispose.push(subscribeCameraRead(address, vi.fn()));
   expect(Peer.instances).toHaveLength(2);
+  expect(Peer.instances[1]!.close).not.toHaveBeenCalled();
+});
+
+it('closes only the disabled camera, even during its idle window', async () => {
+  const stop = subscribeCameraRead(address, vi.fn(), 'disabled-id');
+  dispose.push(subscribeCameraRead(address.replace('cam_test', 'cam_other'), vi.fn(), 'other-id'));
+  await flush();
+  Peer.instances[0]!.ontrack?.({ streams: [{} as MediaStream] } as unknown as RTCTrackEvent);
+  stop();
+  stopCameraReaders('disabled-id');
+  expect(Peer.instances[0]!.close).toHaveBeenCalledOnce();
   expect(Peer.instances[1]!.close).not.toHaveBeenCalled();
 });
 

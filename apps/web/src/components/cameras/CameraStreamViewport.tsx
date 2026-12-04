@@ -19,6 +19,7 @@ export function containCameraFrame(width: number, height: number, aspect: number
 }
 
 export function CameraStreamViewport({
+  cameraId,
   streamUrl,
   title,
   width = 1280,
@@ -29,11 +30,12 @@ export function CameraStreamViewport({
   poster,
   onStatusChange,
 }: {
+  cameraId?: string;
   streamUrl: string;
   title: string;
   width?: number;
   height?: number;
-  children?: ReactNode;
+  children?: ReactNode | ((overlayHeight: number) => ReactNode);
   fullscreen?: boolean;
   suspended?: boolean;
   poster?: string;
@@ -46,7 +48,9 @@ export function CameraStreamViewport({
     null,
   );
   const readKey = cameraReadKey(streamUrl);
-  const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
+  const [frame, setFrame] = useState<{ address: string; aspect: number }>();
+  const configuredAspect = width > 0 && height > 0 ? width / height : 16 / 9;
+  const aspect = frame?.address === readKey ? frame.aspect : configuredAspect;
   useEffect(() => {
     const node = surface.current;
     if (!node) return;
@@ -74,18 +78,28 @@ export function CameraStreamViewport({
     <div ref={surface} className={styles.viewport} data-camera-viewport>
       <div className={styles.image} style={rectangle}>
         <CameraLiveStream
+          cameraId={cameraId}
           streamUrl={streamUrl}
           title={title}
           className={styles.stream}
           interactive={false}
           suspended={suspended}
           poster={poster}
+          onAspectChange={(aspect) => {
+            setFrame((current) =>
+              current?.address === readKey && current.aspect === aspect
+                ? current
+                : { address: readKey, aspect },
+            );
+          }}
           onStatusChange={(status) => {
             setPlayback({ address: readKey, status });
             onStatusChange?.(status);
           }}
         />
-        {playback?.address === readKey && playback.status === 'live' && children}
+        {playback?.address === readKey &&
+          playback.status === 'live' &&
+          (typeof children === 'function' ? children(1000 / aspect) : children)}
       </div>
       {fullscreen && (
         <button

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
-import { DEBUG_STREAM_POLL_MS, subscribeCameraDebug } from '../live/use-camera-debug-stream';
+import {
+  clearCameraDebugStreams,
+  DEBUG_STREAM_POLL_MS,
+  subscribeCameraDebug,
+} from '../live/use-camera-debug-stream';
 
 vi.mock('@/lib/cameras-client', () => ({ fetchCameraDebugStream: vi.fn() }));
 const disposers: (() => void)[] = [];
@@ -17,6 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   disposers.splice(0).forEach((dispose) => dispose());
+  clearCameraDebugStreams();
   vi.useRealTimers();
 });
 
@@ -87,4 +92,25 @@ it('drops a response whose camera identity does not match the subscription', asy
   subscribe('a', notify);
   await vi.advanceTimersByTimeAsync(0);
   expect(notify.mock.lastCall?.[0]).toEqual({ error: true, data: null });
+});
+
+it('warms a remount with only the recent read URL and expires it after 28 seconds', async () => {
+  vi.mocked(fetchCameraDebugStream)
+    .mockResolvedValueOnce(data('warm'))
+    .mockImplementation(() => new Promise(() => {}));
+  const stop = subscribe('warm');
+  await vi.advanceTimersByTimeAsync(0);
+  stop();
+  const resumed = vi.fn();
+  subscribe('warm', resumed)();
+  expect(resumed).toHaveBeenCalledWith(
+    expect.objectContaining({
+      error: false,
+      data: { cameraId: 'warm', streamUrl: '/stream?token=a', detections: [], activeZones: [] },
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(28_000);
+  const expired = vi.fn();
+  subscribe('warm', expired);
+  expect(expired).toHaveBeenCalledWith({ error: false, data: null });
 });
