@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
+import { ApiError } from '@/lib/api-client';
 
-export const DEBUG_STREAM_POLL_MS = 35;
+export const DEBUG_STREAM_POLL_MS = 125;
 const ERROR_RETRY_MS = 2000;
 interface Snapshot {
   data: CameraDebugStream | null;
@@ -42,10 +43,11 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
       // A late response for another camera must never paint this viewport.
       if (data.cameraId && data.cameraId !== cameraId) throw new Error('Camera response mismatch');
       current.snapshot = { data, error: false };
-    } catch {
+    } catch (error) {
       if (current.stopped) return;
       // Keep an established player on transient API failures. The tracker expires old boxes.
-      current.snapshot = { data: current.snapshot.data, error: true };
+      const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      current.snapshot = { data: denied ? null : current.snapshot.data, error: true };
     }
     for (const notify of current.listeners) notify(current.snapshot);
     if (!current.stopped) {
@@ -66,14 +68,19 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
   };
 }
 
-export function useCameraDebugStream(cameraId: string, enabled: boolean): Snapshot {
+export function useCameraDebugStream(cameraId: string, enabled: boolean, retain = false): Snapshot {
   const [state, setState] = useState<{ id: string; snapshot: Snapshot }>({
     id: '',
     snapshot: EMPTY,
   });
   useEffect(() => {
     if (!enabled) return;
-    return subscribeCameraDebug(cameraId, (snapshot) => setState({ id: cameraId, snapshot }));
+    return subscribeCameraDebug(cameraId, (snapshot) => {
+      if (snapshot !== EMPTY) setState({ id: cameraId, snapshot });
+    });
   }, [cameraId, enabled]);
-  return enabled && state.id === cameraId ? state.snapshot : EMPTY;
+  useEffect(() => {
+    if (!enabled && !retain) setState({ id: '', snapshot: EMPTY });
+  }, [enabled, retain]);
+  return (enabled || retain) && state.id === cameraId ? state.snapshot : EMPTY;
 }

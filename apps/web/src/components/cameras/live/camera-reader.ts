@@ -202,9 +202,14 @@ export function subscribeCameraRead(address: string, listener: Listener): () => 
     reader.listeners.delete(listener);
     if (reader.listeners.size === 0) {
       reader.stop();
-      readers.delete(key);
+      if (readers.get(key) === reader) readers.delete(key);
     }
   };
+}
+
+export function stopAllCameraReaders() {
+  for (const reader of readers.values()) reader.stop();
+  readers.clear();
 }
 
 export function refreshCameraReadUrl(address: string) {

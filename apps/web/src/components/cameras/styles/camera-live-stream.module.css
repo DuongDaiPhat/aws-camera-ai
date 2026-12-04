@@ -32,6 +32,16 @@
   color: #ad95c6;
   flex-shrink: 0;
 }
+.state[data-poster='true'] {
+  top: auto;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  background: rgb(16 16 20 / 82%);
+}
+.state[data-poster='true'] > svg {
+  display: none;
+}
 .state strong {
   font-size: clamp(10px, 1vw, 14px);
   line-height: 1.5;

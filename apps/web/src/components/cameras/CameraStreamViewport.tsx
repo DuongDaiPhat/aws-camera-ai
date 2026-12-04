@@ -25,6 +25,8 @@ export function CameraStreamViewport({
   height = 720,
   children,
   fullscreen = false,
+  suspended = false,
+  poster,
   onStatusChange,
 }: {
   streamUrl: string;
@@ -33,6 +35,8 @@ export function CameraStreamViewport({
   height?: number;
   children?: ReactNode;
   fullscreen?: boolean;
+  suspended?: boolean;
+  poster?: string;
   onStatusChange?: (status: LiveStreamStatus) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -74,6 +78,8 @@ export function CameraStreamViewport({
           title={title}
           className={styles.stream}
           interactive={false}
+          suspended={suspended}
+          poster={poster}
           onStatusChange={(status) => {
             setPlayback({ address: readKey, status });
             onStatusChange?.(status);

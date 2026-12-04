@@ -21,6 +21,8 @@ interface CameraLiveStreamProps {
   title: string;
   className?: string;
   interactive?: boolean;
+  suspended?: boolean;
+  poster?: string;
   onStatusChange?: (status: LiveStreamStatus) => void;
 }
 
@@ -29,6 +31,8 @@ export function CameraLiveStream({
   title,
   className,
   interactive = true,
+  suspended = false,
+  poster,
   onStatusChange,
 }: CameraLiveStreamProps) {
   const video = useRef<HTMLVideoElement>(null);
@@ -40,6 +44,7 @@ export function CameraLiveStream({
   const [read, setRead] = useState({ key: '', snapshot: EMPTY });
   const [playingStream, setPlayingStream] = useState<MediaStream | null>(null);
   const snapshot = read.key === key ? read.snapshot : EMPTY;
+  const showPoster = Boolean(poster) && playingStream === null;
   const status =
     snapshot.status === 'live' && playingStream !== snapshot.stream
       ? 'connecting'
@@ -59,15 +64,21 @@ export function CameraLiveStream({
     };
   }, [snapshot.stream]);
   useEffect(() => {
+    const node = video.current;
+    if (!node || !snapshot.stream) return;
+    if (suspended) node.pause();
+    else void node.play()?.catch(() => undefined);
+  }, [snapshot.stream, suspended]);
+  useEffect(() => {
     notify.current?.(status);
   }, [status]);
   useEffect(() => {
-    if (status !== 'connecting' || !snapshot.stream) return;
+    if (suspended || status !== 'connecting' || !snapshot.stream) return;
     const timeout = setTimeout(() => retryCameraRead(streamUrl), VIDEO_WAIT_TIMEOUT_MS);
     return () => clearTimeout(timeout);
-  }, [status, snapshot.stream, streamUrl]);
+  }, [status, snapshot.stream, streamUrl, suspended]);
   useEffect(() => {
-    if (!snapshot.stream) return;
+    if (suspended || !snapshot.stream) return;
     const node = video.current;
     let lastTime = video.current?.currentTime ?? 0;
     let lastProgressAt = Date.now();
@@ -95,13 +106,14 @@ export function CameraLiveStream({
       clearInterval(interval);
       if (frame !== undefined) node?.cancelVideoFrameCallback(frame);
     };
-  }, [snapshot.stream]);
+  }, [snapshot.stream, suspended]);
 
   return (
     <div className={`${styles.player} ${className ?? ''}`} data-stream-status={status}>
       <video
         ref={video}
-        autoPlay
+        autoPlay={!suspended}
+        poster={poster}
         muted
         playsInline
         controls={interactive}
@@ -109,15 +121,19 @@ export function CameraLiveStream({
         disablePictureInPicture
         aria-label={`Luồng trực tiếp ${title}`}
         onPlaying={() => setPlayingStream(snapshot.stream)}
-        onWaiting={() => setPlayingStream(null)}
-        onStalled={() => setPlayingStream(null)}
+        onWaiting={() => {
+          if (!suspended) setPlayingStream(null);
+        }}
+        onStalled={() => {
+          if (!suspended) setPlayingStream(null);
+        }}
         onError={() => {
           setPlayingStream(null);
-          retryCameraRead(streamUrl);
+          if (!suspended) retryCameraRead(streamUrl);
         }}
       />
       {status !== 'live' && (
-        <div className={styles.state} role="status">
+        <div className={styles.state} data-poster={showPoster} role="status">
           <CameraOff aria-hidden="true" />
           <strong>
             {status === 'unsupported'

@@ -4,6 +4,7 @@ import {
   cameraReadEndpoint,
   subscribeCameraRead,
   refreshCameraReadUrl,
+  stopAllCameraReaders,
   type LiveStreamSnapshot,
 } from '../live/camera-reader';
 
@@ -100,6 +101,24 @@ it('turns a missing stream into unavailable and retries with a refreshed read to
   expect(listener.mock.lastCall?.[0].status).toBe('live');
   refreshCameraReadUrl(address.replace('private', 'next-token'));
   expect(Peer.instances).toHaveLength(2);
+});
+
+it('closes read sessions on logout and preserves a replacement after stale cleanup', async () => {
+  const stop = subscribeCameraRead(address, vi.fn());
+  await flush();
+  stopAllCameraReaders();
+  expect(Peer.instances[0]!.close).toHaveBeenCalledOnce();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    'http://localhost:8889/cam_test/whep/session',
+    expect.objectContaining({ method: 'DELETE' }),
+  );
+
+  dispose.push(subscribeCameraRead(address.replace('private', 'new-session'), vi.fn()));
+  await flush();
+  stop();
+  dispose.push(subscribeCameraRead(address, vi.fn()));
+  expect(Peer.instances).toHaveLength(2);
+  expect(Peer.instances[1]!.close).not.toHaveBeenCalled();
 });
 
 it('reconnects after transport failure and releases a reader that never gets a track', async () => {

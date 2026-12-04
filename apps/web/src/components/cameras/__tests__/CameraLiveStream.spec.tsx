@@ -20,6 +20,8 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
@@ -72,6 +74,37 @@ it('reports live only after the native video plays, and drops live status when i
   expect(status).toHaveBeenLastCalledWith('connecting');
   await act(async () => vi.advanceTimersByTimeAsync(10000));
   expect(reader.retryCameraRead).toHaveBeenCalled();
+});
+
+it('resumes the same receiver with no playback watchdog while parked', async () => {
+  const stream = {} as MediaStream;
+  const render = (suspended: boolean) =>
+    act(async () =>
+      root.render(
+        <CameraLiveStream
+          streamUrl="http://localhost:8889/cam/?token=private"
+          title="Camera thử nghiệm"
+          suspended={suspended}
+          poster="/last-incident.jpg"
+          onStatusChange={status}
+        />,
+      ),
+    );
+  await act(async () => emit({ status: 'live', stream }));
+  const video = host.querySelector('video')!;
+  await act(async () => video.dispatchEvent(new Event('playing')));
+  await render(true);
+  expect(video.pause).toHaveBeenCalledOnce();
+  expect(video.srcObject).toBe(stream);
+  await act(async () => video.dispatchEvent(new Event('waiting')));
+  await act(async () => vi.advanceTimersByTimeAsync(20_000));
+  expect(reader.retryCameraRead).not.toHaveBeenCalled();
+  await render(false);
+  expect(video.srcObject).toBe(stream);
+  expect(host.querySelector('[role=status]')).toBeNull();
+  expect(video.getAttribute('poster')).toBe('/last-incident.jpg');
+  expect(reader.subscribeCameraRead).toHaveBeenCalledOnce();
+  expect(stop).not.toHaveBeenCalled();
 });
 
 it('detects a frozen video even when the browser does not emit waiting', async () => {
