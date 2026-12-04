@@ -70,6 +70,30 @@ export class CameraSourcesRepository {
     }));
   }
 
+  async findActiveRtspSources(): Promise<
+    Array<{
+      cameraId: string;
+      slug: string;
+      rtspUrl: string;
+      transport: 'TCP' | 'UDP';
+    }>
+  > {
+    const result = await this.pool.query<{
+      cameraId: string;
+      slug: string;
+      rtspUrl: string;
+      transport: 'TCP' | 'UDP';
+    }>(`
+      SELECT c.id AS "cameraId", c.slug, COALESCE(s.rtsp_url, c.rtsp_url) AS "rtspUrl", s.transport
+      FROM cameras c
+      JOIN camera_sources s ON s.camera_id = c.id
+      WHERE c.is_enabled AND s.source_type = 'RTSP'
+        AND s.status <> 'STOPPED'
+        AND COALESCE(s.rtsp_url, c.rtsp_url) IS NOT NULL
+    `);
+    return result.rows;
+  }
+
   async isEnabledMediaPath(slug: string, action: string, actorId?: string): Promise<boolean> {
     const result = await this.pool.query<{ allowed: boolean }>(
       `SELECT EXISTS (

@@ -116,6 +116,36 @@ describe('FfmpegSourceRunnerService (Slice CAM)', () => {
   });
 
   describe('Khoi chay FFmpeg thanh cong', () => {
+    it('relays a live RTSP camera to MediaMTX without opening a video file', async () => {
+      const child = Object.assign(new EventEmitter(), { pid: 9994, stderr: new EventEmitter() });
+      mockSpawn(child);
+      const rtspUrl = 'rtsp://192.0.2.12:554/stream';
+      await expect(
+        service.start({
+          cameraId: mockCameraId,
+          slug: mockSlug,
+          rtspUrl,
+          transport: 'UDP',
+        }),
+      ).resolves.toEqual({ success: true, pid: 9994 });
+      expect(child_process.spawnSync).not.toHaveBeenCalled();
+      expect(child_process.spawn).toHaveBeenCalledWith(
+        'ffmpeg',
+        expect.arrayContaining([
+          '-rtsp_transport',
+          'udp',
+          '-i',
+          rtspUrl,
+          '-map',
+          '0:v:0',
+          '-c:v',
+          'copy',
+          'rtsp://localhost:8554/cam_living_room',
+        ]),
+        expect.any(Object),
+      );
+    });
+
     it('goi child_process.spawn voi copy video khi video la h264 dung chuan 1280x720', async () => {
       (fs.existsSync as jest.Mock).mockReturnValue(true);
       (child_process.spawnSync as unknown as jest.Mock).mockReturnValue({

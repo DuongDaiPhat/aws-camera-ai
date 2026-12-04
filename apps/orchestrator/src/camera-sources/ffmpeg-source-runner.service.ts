@@ -8,6 +8,7 @@ import { readNonEmptyConfigString, readPositiveConfigNumber } from '../config/en
 import { MediaMtxService, SLUG_REGEX } from './media-mtx.service';
 
 const MAX_STDERR_BYTES = 4096;
+const RTSP_RETRY_LIMIT_MS = 30_000;
 
 interface ActiveProcessInfo {
   process: ChildProcess;
@@ -21,6 +22,7 @@ interface ActiveProcessInfo {
 export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationShutdown {
   private readonly logger = new Logger(FfmpegSourceRunnerService.name);
   private readonly activeProcesses = new Map<string, ActiveProcessInfo>();
+  private readonly operations = new Map<string, Promise<unknown>>();
   private readonly retryCounters = new Map<string, number>();
 
   private readonly retryTimers = new Map<string, NodeJS.Timeout>();
@@ -64,7 +66,22 @@ export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationSh
     }
   }
 
-  async start(options: SourceRunOptions): Promise<SourceRunResult> {
+  start(options: SourceRunOptions): Promise<SourceRunResult> {
+    return this.runInOrder(options.cameraId, () => this.startProcess(options));
+  }
+
+  private runInOrder<T>(cameraId: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.operations.get(cameraId);
+    const next = previous ? previous.then(operation, operation) : operation();
+    this.operations.set(cameraId, next);
+    const finish = () => {
+      if (this.operations.get(cameraId) === next) this.operations.delete(cameraId);
+    };
+    void next.then(finish, finish);
+    return next;
+  }
+
+  private async startProcess(options: SourceRunOptions): Promise<SourceRunResult> {
     const { cameraId, slug, videoPath, loop = true } = options;
 
     if (!SLUG_REGEX.test(slug)) {
@@ -75,19 +92,48 @@ export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationSh
       };
     }
 
-    if (this.isRunning(cameraId)) {
+    if (this.isRunning(cameraId) || this.retryTimers.has(cameraId)) {
       this.logger.warn(
         `Source runner cho camera ${slug} (${cameraId}) đang chạy, dừng trước khi chạy lại`,
       );
-      await this.stop(cameraId);
+      await this.stopProcess(cameraId);
     }
 
-    const validation = this.validateSafeVideoPath(videoPath);
-    if (validation.error) return validation.error;
-    const resolvedFilePath = validation.safePath!;
-
     const outputRtspUrl = this.mediaMtxService.getPublishRtspUrl(slug);
-    const args = this.buildFfmpegArgs(resolvedFilePath, outputRtspUrl, loop);
+    let args: string[];
+    if (options.rtspUrl) {
+      const input = URL.canParse(options.rtspUrl) ? new URL(options.rtspUrl) : null;
+      if (!input || !['rtsp:', 'rtsps:'].includes(input.protocol) || !input.hostname) {
+        return {
+          success: false,
+          errorCode: 'INVALID_RTSP_URL',
+          errorMessage: 'URL RTSP không hợp lệ',
+        };
+      }
+      args = [
+        '-nostdin',
+        '-rtsp_transport',
+        options.transport === 'UDP' ? 'udp' : 'tcp',
+        '-timeout',
+        '5000000',
+        '-i',
+        options.rtspUrl,
+        '-map',
+        '0:v:0',
+        '-an',
+        '-c:v',
+        'copy',
+        '-f',
+        'rtsp',
+        '-rtsp_transport',
+        'tcp',
+        outputRtspUrl,
+      ];
+    } else {
+      const validation = this.validateSafeVideoPath(videoPath);
+      if (validation.error) return validation.error;
+      args = this.buildFfmpegArgs(validation.safePath!, outputRtspUrl, loop);
+    }
 
     this.logger.log(
       `Khởi chạy FFmpeg publisher cho camera ${slug} -> ${this.redactRtspUrl(outputRtspUrl)}`,
@@ -168,7 +214,11 @@ export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationSh
     });
   }
 
-  async stop(cameraId: string): Promise<boolean> {
+  stop(cameraId: string): Promise<boolean> {
+    return this.runInOrder(cameraId, () => this.stopProcess(cameraId));
+  }
+
+  private async stopProcess(cameraId: string): Promise<boolean> {
     const retryTimer = this.retryTimers.get(cameraId);
     if (retryTimer) {
       clearTimeout(retryTimer);
@@ -229,8 +279,12 @@ export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationSh
   }
 
   async cleanup(): Promise<void> {
-    const cameraIds = Array.from(this.activeProcesses.keys());
-    await Promise.all(cameraIds.map((id) => this.stop(id)));
+    const cameraIds = new Set([
+      ...this.activeProcesses.keys(),
+      ...this.retryTimers.keys(),
+      ...this.operations.keys(),
+    ]);
+    await Promise.all(Array.from(cameraIds, (id) => this.stop(id)));
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -317,6 +371,7 @@ export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationSh
     const { process, pid, slug, options } = info;
 
     process.stderr?.on('data', (chunk: Buffer) => {
+      if (options.rtspUrl) return;
       const remainingBytes = MAX_STDERR_BYTES - Buffer.byteLength(info.stderrBuffer);
       if (remainingBytes <= 0) return;
       const raw = chunk.toString('utf-8');
@@ -334,23 +389,26 @@ export class FfmpegSourceRunnerService implements ISourceRunner, OnApplicationSh
       );
 
       // Nếu không còn trong activeProcesses tức là chủ động stop
-      if (!this.activeProcesses.has(cameraId)) return;
+      if (this.activeProcesses.get(cameraId) !== info) return;
 
       this.activeProcesses.delete(cameraId);
 
       // Xử lý crash và retry có giới hạn
-      if (code !== 0 && signal !== 'SIGTERM' && signal !== 'SIGKILL') {
-        const retries = (this.retryCounters.get(cameraId) ?? 0) + 1;
+      if ((options.rtspUrl || code !== 0) && signal !== 'SIGTERM' && signal !== 'SIGKILL') {
+        const retries = Math.min((this.retryCounters.get(cameraId) ?? 0) + 1, this.maxRetries + 1);
         this.retryCounters.set(cameraId, retries);
 
-        if (retries <= this.maxRetries) {
+        if (options.rtspUrl || retries <= this.maxRetries) {
+          const delay = options.rtspUrl
+            ? Math.min(this.retryDelayMs * 2 ** (retries - 1), RTSP_RETRY_LIMIT_MS)
+            : this.retryDelayMs;
           this.logger.warn(
-            `FFmpeg crash cho camera ${slug}. Thử lại lần ${retries}/${this.maxRetries} sau ${this.retryDelayMs}ms...`,
+            `Luồng FFmpeg cho camera ${slug} đã đóng. Thử kết nối lại sau ${delay}ms...`,
           );
           const t = setTimeout(() => {
             this.retryTimers.delete(cameraId);
             void this.start(options);
-          }, this.retryDelayMs);
+          }, delay);
           this.retryTimers.set(cameraId, t);
         } else {
           this.logger.error(

@@ -224,6 +224,30 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
   });
 
   describe('Camera source updates', () => {
+    it('starts the saved RTSP URL for an enabled camera', async () => {
+      const phoneUrl = 'rtsp://192.0.2.12:554/stream';
+      repository.findById.mockResolvedValueOnce({ ...mockCamera, is_enabled: true });
+      repository.findSourceByCameraId.mockResolvedValueOnce(null);
+      repository.upsertSource.mockResolvedValueOnce({
+        camera_id: mockCamera.id,
+        source_type: 'RTSP',
+        rtsp_url: phoneUrl,
+        transport: 'TCP',
+        status: 'NOT_CONFIGURED',
+      } as Awaited<ReturnType<CamerasRepository['upsertSource']>>);
+      await service.updateCameraSource(
+        mockCamera.id,
+        { sourceType: 'RTSP', rtspUrl: phoneUrl, transport: 'TCP' },
+        'ADMIN',
+      );
+      expect(mockCameraSourcesService.startCameraSource).toHaveBeenCalledWith(
+        mockCamera.id,
+        mockCamera.slug,
+        'RTSP',
+        { rtspUrl: phoneUrl, transport: 'TCP' },
+      );
+    });
+
     it('khong restart Frigate khi khoi dong lai cung mot nguon browser webcam', async () => {
       const browserCamera: CameraAggregateRecord = {
         ...mockCamera,

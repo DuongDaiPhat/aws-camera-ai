@@ -31,17 +31,30 @@ export class CameraSourcesService implements OnModuleInit {
     cameraId: string,
     slug: string,
     sourceType: CameraSourceType,
-    options?: { videoKey?: string | null; loop?: boolean; rtspUrl?: string | null },
+    options?: {
+      videoKey?: string | null;
+      loop?: boolean;
+      rtspUrl?: string | null;
+      transport?: 'TCP' | 'UDP' | null;
+    },
   ): Promise<void> {
     this.logger.log(`Bắt đầu chạy nguồn phát cho camera ${slug} (${sourceType})`);
 
-    if (sourceType === 'VIDEO_FILE') {
-      const res = await this.sourceRunner.start({
-        cameraId,
-        slug,
-        videoPath: options?.videoKey ?? undefined,
-        loop: options?.loop ?? true,
-      });
+    const rtspUrl = sourceType === 'RTSP' ? options?.rtspUrl : null;
+    if (
+      sourceType === 'VIDEO_FILE' ||
+      (rtspUrl && !this.mediaMtxService.isOwnRtspPath(slug, rtspUrl))
+    ) {
+      const res = await this.sourceRunner.start(
+        rtspUrl
+          ? { cameraId, slug, rtspUrl, transport: options?.transport ?? 'TCP' }
+          : {
+              cameraId,
+              slug,
+              videoPath: options?.videoKey ?? undefined,
+              loop: options?.loop ?? true,
+            },
+      );
 
       if (res.success) {
         await this.repository.updateRuntimeStatus(cameraId, 'STARTING', res.pid);
@@ -69,9 +82,7 @@ export class CameraSourcesService implements OnModuleInit {
 
   async stopCameraSource(cameraId: string): Promise<void> {
     this.logger.log(`Dừng nguồn phát cho camera ${cameraId}`);
-    if (this.sourceRunner.isRunning(cameraId)) {
-      await this.sourceRunner.stop(cameraId);
-    }
+    await this.sourceRunner.stop(cameraId);
     this.mediaMtxService.revokeBrowserSession(cameraId);
     await this.repository.updateRuntimeStatus(cameraId, 'STOPPED', null);
   }
@@ -98,12 +109,10 @@ export class CameraSourcesService implements OnModuleInit {
 
   async restoreActiveSources(): Promise<void> {
     try {
-      const activeVideos = await this.repository.findActiveVideoSources();
-      if (activeVideos.length === 0) return;
-
-      this.logger.log(
-        `Khôi phục ${activeVideos.length} nguồn video publisher sau khi khởi động server...`,
-      );
+      const [activeVideos, activeRtsp] = await Promise.all([
+        this.repository.findActiveVideoSources(),
+        this.repository.findActiveRtspSources(),
+      ]);
 
       for (const item of activeVideos) {
         await this.startCameraSource(item.cameraId, item.slug, 'VIDEO_FILE', {
@@ -111,8 +120,12 @@ export class CameraSourcesService implements OnModuleInit {
           loop: item.videoLoop,
         });
       }
+      for (const item of activeRtsp) {
+        if (this.mediaMtxService.isOwnRtspPath(item.slug, item.rtspUrl)) continue;
+        await this.startCameraSource(item.cameraId, item.slug, 'RTSP', item);
+      }
     } catch (error) {
-      this.logger.error('Lỗi khi khôi phục các nguồn phát video hoạt động:', error);
+      this.logger.error('Lỗi khi khôi phục các nguồn phát đang bật:', error);
     }
   }
 }

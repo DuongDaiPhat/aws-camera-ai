@@ -22,6 +22,13 @@ describe('MediaMtxService (Slice CAM)', () => {
     service = module.get<MediaMtxService>(MediaMtxService);
   });
 
+  it('recognizes the same internal MediaMTX path across local aliases', () => {
+    expect(service.isOwnRtspPath('cam_test', 'rtsp://127.0.0.1:8554/cam_test')).toBe(true);
+    expect(service.isOwnRtspPath('cam_test', 'rtsp://mediamtx:8554/cam_test/')).toBe(true);
+    expect(service.isOwnRtspPath('cam_test', 'rtsp://mediamtx:8554/cam_other')).toBe(false);
+    expect(service.isOwnRtspPath('cam_test', 'rtsp://192.0.2.12:8554/cam_test')).toBe(false);
+  });
+
   describe('createBrowserSession', () => {
     it('tra ve publishUrl WHIP va streamKey voi slug hop le', () => {
       const session = service.createBrowserSession('cam_living_room');

@@ -273,7 +273,8 @@ export class CamerasService implements CameraConfigPortV1 {
           {
             videoKey: existing.source_video_key,
             loop: existing.source_video_loop ?? true,
-            rtspUrl: existing.rtsp_url,
+            rtspUrl: existing.source_rtsp_url ?? existing.rtsp_url,
+            transport: existing.source_transport,
           },
         );
       }
@@ -419,6 +420,7 @@ export class CamerasService implements CameraConfigPortV1 {
     }
 
     await this.camerasRepository.delete(id);
+    if (existing.source_type_val === 'RTSP') await this.cameraSourcesService.stopCameraSource(id);
     this.invalidateDebugCache(id);
     this.logger.log(`Đã xóa camera ${existing.slug} (${id})`);
   }
@@ -462,7 +464,10 @@ export class CamerasService implements CameraConfigPortV1 {
       return this.mapToSourceDetail(currentSource, role);
     }
 
-    if (currentSource && currentSource.source_type !== dto.sourceType) {
+    if (
+      currentSource &&
+      (currentSource.source_type !== dto.sourceType || dto.sourceType === 'RTSP')
+    ) {
       await this.cameraSourcesService.stopCameraSource(cameraId);
       this.detectionTracker.clearCamera(camera.slug);
     }
@@ -476,6 +481,12 @@ export class CamerasService implements CameraConfigPortV1 {
       webcam_device_label: dto.webcamDeviceLabel,
       status: 'NOT_CONFIGURED',
     });
+    if (camera.is_enabled && updatedSource.source_type === 'RTSP') {
+      await this.cameraSourcesService.startCameraSource(cameraId, camera.slug, 'RTSP', {
+        rtspUrl: updatedSource.rtsp_url ?? camera.rtsp_url,
+        transport: updatedSource.transport,
+      });
+    }
     await this.camerasRepository.bumpFrigateConfigVersion(cameraId);
     await this.frigateSyncService.syncCamera(cameraId).catch((error) => {
       this.logger.warn(
@@ -772,6 +783,7 @@ export class CamerasService implements CameraConfigPortV1 {
       videoKey: source.video_object_key,
       loop: source.video_loop,
       rtspUrl: source.rtsp_url,
+      transport: source.transport,
     });
     await this.frigateSyncService.syncCamera(cameraId).catch((error) => {
       this.logger.warn(`Đồng bộ Frigate khi khởi động nguồn camera ${cameraId} thất bại:`, error);
