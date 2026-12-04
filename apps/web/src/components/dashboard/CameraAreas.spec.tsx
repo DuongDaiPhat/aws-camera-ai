@@ -150,12 +150,12 @@ describe('camera area manager', () => {
     await click('Hủy', dialog());
     expect(names(dialog())[0]).toBe('Xem Camera 6');
   });
-  it('supports drag ordering, denies viewer toggles and closes during a critical alert', async () => {
+  it('allows personal drag ordering but hides Viewer power controls and closes during a critical alert', async () => {
     await act(async () => root.render(<Harness admin={false} />));
     await click('Xem tất cả');
-    expect(button('Bật tắt Camera 1', dialog()).disabled).toBe(true);
+    expect(dialog().querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(dialog().textContent).toContain('Đang bật');
     expect(dialog().textContent).not.toContain('Bật / tắt nguồn phát');
-    await click('Bật tắt Camera 1', dialog());
     expect(toggle).not.toHaveBeenCalled();
     await click('Chỉnh sửa thứ tự', dialog());
     const cards = dialog().querySelectorAll('[draggable="true"]');

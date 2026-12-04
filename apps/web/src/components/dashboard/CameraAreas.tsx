@@ -370,18 +370,19 @@ export function CameraAreas({
                               ? 'Đang bật'
                               : 'Đã tắt'}
                         </span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-label={`Bật tắt ${camera.name}`}
-                          aria-checked={camera.isEnabled}
-                          className={styles.switch}
-                          disabled={!isAdmin || Boolean(toggleLoadingMap[camera.id])}
-                          title={!isAdmin ? 'Chỉ quản trị viên có quyền bật tắt camera' : undefined}
-                          onClick={() => void onToggle(camera.id, !camera.isEnabled)}
-                        >
-                          <span />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-label={`Bật tắt ${camera.name}`}
+                            aria-checked={camera.isEnabled}
+                            className={styles.switch}
+                            disabled={Boolean(toggleLoadingMap[camera.id])}
+                            onClick={() => void onToggle(camera.id, !camera.isEnabled)}
+                          >
+                            <span />
+                          </button>
+                        )}
                       </div>
                       {editing && (
                         <div className={styles.priority}>
