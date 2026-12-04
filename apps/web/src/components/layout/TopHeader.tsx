@@ -26,6 +26,9 @@ interface TopHeaderProps {
   notificationControl?: ReactNode;
   compact?: boolean;
   showCalendar?: boolean;
+  menuControl?: ReactNode;
+  collapseCalendarOnMobile?: boolean;
+  mobileOnly?: boolean;
 }
 function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -149,7 +152,11 @@ export function TopHeader({
   onViewPlayback,
   compact = false,
   showCalendar = true,
+  menuControl,
+  collapseCalendarOnMobile = true,
+  mobileOnly = false,
 }: TopHeaderProps) {
+  const [calendarExpanded, setCalendarExpanded] = useState(false);
   const status =
     pendingCount === null
       ? 'Đang đồng bộ trạng thái cảnh báo.'
@@ -157,9 +164,16 @@ export function TopHeader({
         ? `${pendingCount} cảnh báo đang chờ xử lý.`
         : 'Không có cảnh báo đang chờ xử lý.';
   return (
-    <header className={styles.header} data-compact={compact} data-calendar={showCalendar}>
+    <header
+      className={styles.header}
+      data-compact={compact}
+      data-calendar={showCalendar}
+      data-mobile-bar={Boolean(menuControl)}
+      data-mobile-only={mobileOnly}
+    >
       <div className={styles.greetingCard} data-entry-part="greeting">
         <div className={styles.greetingContent}>
+          {menuControl}
           <div className={styles.copy}>
             <h1>{isDashboard ? `Xin chào, ${userName}!` : pageTitle}</h1>
             <p>
@@ -172,6 +186,17 @@ export function TopHeader({
             </span>
           </div>
           <div className={styles.greetingActions}>
+            {showCalendar && collapseCalendarOnMobile && (
+              <button
+                type="button"
+                className={styles.calendarToggle}
+                aria-label={calendarExpanded ? 'Thu gọn lịch' : 'Mở lịch'}
+                aria-expanded={calendarExpanded}
+                onClick={() => setCalendarExpanded((open) => !open)}
+              >
+                <CalendarDays size={18} aria-hidden="true" />
+              </button>
+            )}
             {leadingAction}
             {notificationControl ?? (
               <button
@@ -201,11 +226,17 @@ export function TopHeader({
         </div>
       </div>
       {showCalendar && (
-        <WeekCalendar
-          selectedDate={selectedDate}
-          onSelectDate={onSelectDate}
-          onViewPlayback={onViewPlayback}
-        />
+        <div
+          className={styles.calendarRegion}
+          data-collapsible={collapseCalendarOnMobile}
+          data-open={calendarExpanded}
+        >
+          <WeekCalendar
+            selectedDate={selectedDate}
+            onSelectDate={onSelectDate}
+            onViewPlayback={onViewPlayback}
+          />
+        </div>
       )}
     </header>
   );

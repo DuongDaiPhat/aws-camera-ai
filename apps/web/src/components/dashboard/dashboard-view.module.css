@@ -32,7 +32,8 @@
   min-width: 0;
   padding: 0 0 24px;
 }
-.sidebarBackdrop {
+.mobileDrawer,
+.mobileMenuButton {
   display: none;
 }
 .workspace {
@@ -199,25 +200,55 @@
     --sidebar-width: 208px;
   }
 }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
   .layoutWrapper,
   .layoutWrapper[data-sidebar-expanded='true'] {
     display: block;
-    padding: 12px 12px 24px 90px;
+    padding: calc(10px + var(--safe-top)) max(10px, var(--safe-right))
+      calc(20px + var(--safe-bottom)) max(10px, var(--safe-left));
   }
-  .sidebarBackdrop {
+  .mobileMenuButton {
+    display: inline-grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border: 1px solid #ffffff40;
+    border-radius: 10px;
+    background: #ffffff14;
+    color: #fff;
+  }
+  .mobileDrawer[open] {
     display: block;
     position: fixed;
     inset: 0;
-    background: #18112166;
-    z-index: 25;
+    width: min(300px, calc(100% - 42px));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
     border: 0;
+    background: transparent;
+    animation: drawer-enter 180ms ease-out;
+  }
+  .mobileDrawer::backdrop {
+    background: #18112180;
+  }
+  :global(body):has(.mobileDrawer[open]) {
+    overflow: hidden;
+  }
+  .layoutWrapper[data-admin='true'] .mainContent > header:not([data-mobile-bar]) {
+    display: none;
   }
 }
-@media (max-width: 420px) {
-  .layoutWrapper {
-    padding-right: 10px;
-    padding-left: 84px;
+@keyframes drawer-enter {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobileDrawer[open] {
+    animation: none;
   }
 }
 
@@ -407,6 +438,24 @@ button.headerSosButton:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }
+button.headerSosButton > .sosDesktopLabel,
+button.headerSosButton > .sosMobileLabel {
+  position: static;
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.sosMobileLabel {
+  display: none;
+}
+@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  .sosDesktopLabel {
+    display: none;
+  }
+  .sosMobileLabel {
+    display: inline;
+  }
+}
 
 .sosBanner {
   margin: 0 0 14px;
@@ -425,26 +474,50 @@ button.headerSosButton:disabled {
   color: #991b1b;
 }
 
-.layoutWrapper[data-page='known-faces'] {
-  --known-faces-inset: 44px;
+@media (min-width: 1001px) {
+  .layoutWrapper[data-page='cameras'][data-role='VIEWER'] {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .layoutWrapper[data-page='cameras'][data-role='VIEWER'] .mainContent,
+  .layoutWrapper[data-page='cameras'][data-role='VIEWER'] .workspace {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .layoutWrapper[data-page='cameras'][data-role='VIEWER'] .mainContent {
+    padding-bottom: 0;
+  }
+  .layoutWrapper[data-page='cameras'][data-role='VIEWER'] .mainContent > header {
+    flex: none;
+  }
+  .layoutWrapper[data-page='cameras'][data-role='VIEWER'] .workspace {
+    flex: 1;
+  }
+
+  .layoutWrapper[data-page='known-faces'] {
+    --known-faces-inset: 44px;
+  }
+  .layoutWrapper[data-page='known-faces'] .mainContent {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--known-faces-inset));
+    min-height: min-content;
+    padding-bottom: 0;
+  }
+  .layoutWrapper[data-page='known-faces'] .mainContent > header {
+    flex: none;
+  }
+  .layoutWrapper[data-page='known-faces'] .workspace {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: min-content;
+  }
 }
-.layoutWrapper[data-page='known-faces'] .mainContent {
-  display: flex;
-  flex-direction: column;
-  height: calc(100dvh - var(--known-faces-inset));
-  min-height: min-content;
-  padding-bottom: 0;
-}
-.layoutWrapper[data-page='known-faces'] .mainContent > header {
-  flex: none;
-}
-.layoutWrapper[data-page='known-faces'] .workspace {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: min-content;
-}
-@media (max-width: 1100px) {
+@media (min-width: 1001px) and (max-width: 1100px) {
   .layoutWrapper[data-page='known-faces'] {
     --known-faces-inset: 36px;
   }

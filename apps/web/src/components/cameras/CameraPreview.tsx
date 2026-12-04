@@ -17,6 +17,7 @@ import styles from './styles/camera-preview.module.css';
 
 interface CameraPreviewProps {
   camera: Camera;
+  fitHeight?: boolean;
 }
 
 function useStoredToggle(key: string, defaultValue: boolean): [boolean, () => void] {
@@ -39,7 +40,7 @@ function useStoredToggle(key: string, defaultValue: boolean): [boolean, () => vo
   return [val, toggle];
 }
 
-export function CameraPreview({ camera }: CameraPreviewProps) {
+export function CameraPreview({ camera, fitHeight = false }: CameraPreviewProps) {
   const [playback, setPlayback] = useState<{ id: string; status: LiveStreamStatus } | null>(null);
   const isPlaying = camera.isEnabled && playback?.id === camera.id && playback.status === 'live';
   const effectiveStatus = isPlaying
@@ -85,7 +86,6 @@ export function CameraPreview({ camera }: CameraPreviewProps) {
   );
 
   const personCount = detectedPeople.length;
-  const overlayHeight = (1000 * (camera.detectHeight || 720)) / (camera.detectWidth || 1280);
 
   const resolution =
     camera.detectWidth && camera.detectHeight
@@ -93,7 +93,7 @@ export function CameraPreview({ camera }: CameraPreviewProps) {
       : '1280x720';
 
   return (
-    <div className={styles.debugContainer}>
+    <div className={styles.debugContainer} data-fit-height={fitHeight}>
       <CameraDebugToolbar
         debugEnabled={debugEnabled}
         showPerson={showPerson}
@@ -106,6 +106,7 @@ export function CameraPreview({ camera }: CameraPreviewProps) {
       <div className={styles.videoWrapper}>
         {debugData?.streamUrl && hasLiveSource(camera, isPublishing) ? (
           <CameraStreamViewport
+            cameraId={camera.id}
             streamUrl={debugData.streamUrl}
             title={camera.name}
             width={camera.detectWidth}
@@ -113,22 +114,25 @@ export function CameraPreview({ camera }: CameraPreviewProps) {
             fullscreen
             onStatusChange={(status) => setPlayback({ id: camera.id, status })}
           >
-            {debugEnabled && camera.isEnabled && (
-              <CameraAnnotations
-                cameraId={camera.id}
-                people={showPerson ? detectedPeople : []}
-                height={overlayHeight}
-                showFootpoint={showZone}
-              >
-                {showZone && (
-                  <ZonePolygonLayer
-                    zones={zones}
-                    activeZoneSlugs={activeZoneSlugs}
-                    height={overlayHeight}
-                  />
-                )}
-              </CameraAnnotations>
-            )}
+            {(overlayHeight) =>
+              debugEnabled &&
+              camera.isEnabled && (
+                <CameraAnnotations
+                  cameraId={camera.id}
+                  people={showPerson ? detectedPeople : []}
+                  height={overlayHeight}
+                  showFootpoint={showZone}
+                >
+                  {showZone && (
+                    <ZonePolygonLayer
+                      zones={zones}
+                      activeZoneSlugs={activeZoneSlugs}
+                      height={overlayHeight}
+                    />
+                  )}
+                </CameraAnnotations>
+              )
+            }
           </CameraStreamViewport>
         ) : (
           <div className={styles.videoPlaceholder}>

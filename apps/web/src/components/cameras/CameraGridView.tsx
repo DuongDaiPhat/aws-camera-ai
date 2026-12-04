@@ -5,24 +5,28 @@ import type { Camera } from '@/types';
 import { CameraGridTile } from './CameraGridTile';
 import styles from './styles/camera-grid.module.css';
 
+type GridLayout = 'auto' | '1' | '2' | '3';
+
 interface GridToolbarProps {
   onlineCount: number;
   totalCount: number;
-  layout: 'auto' | '2' | '3';
+  layout: GridLayout;
+  isViewer: boolean;
   showOsd: boolean;
   showDetections: boolean;
   focusedId: string | null;
   onResetFocus: () => void;
-  onLayoutChange: (layout: 'auto' | '2' | '3') => void;
+  onLayoutChange: (layout: GridLayout) => void;
   onToggleOsd: () => void;
   onToggleDetections: () => void;
-  onSwitchToList: () => void;
+  onSwitchToList?: () => void;
 }
 
 function GridToolbar({
   onlineCount,
   totalCount,
   layout,
+  isViewer,
   showOsd,
   showDetections,
   focusedId,
@@ -35,10 +39,12 @@ function GridToolbar({
   return (
     <div className={styles.gridToolbar}>
       <div className={styles.toolbarLeft}>
-        <span className={styles.wallTitle}>
-          <span className={styles.wallLiveDot} />
-          Tường giám sát toàn bộ Camera
-        </span>
+        {!isViewer && (
+          <span className={styles.wallTitle}>
+            <span className={styles.wallLiveDot} />
+            Tường giám sát toàn bộ Camera
+          </span>
+        )}
         <span className={styles.cameraCountBadge}>
           {onlineCount}/{totalCount} Camera đang online
         </span>
@@ -59,16 +65,17 @@ function GridToolbar({
         <div className={styles.segmentedGroup}>
           <button
             type="button"
-            className={`${styles.segBtn} ${layout === 'auto' ? styles.segBtnActive : ''}`}
-            onClick={() => onLayoutChange('auto')}
-            title="Tự động phân bổ lưới"
+            className={`${styles.segBtn} ${layout === (isViewer ? '1' : 'auto') ? styles.segBtnActive : ''}`}
+            onClick={() => onLayoutChange(isViewer ? '1' : 'auto')}
+            aria-pressed={layout === (isViewer ? '1' : 'auto')}
           >
-            Tự động
+            {isViewer ? '1 camera' : 'Tự động'}
           </button>
           <button
             type="button"
             className={`${styles.segBtn} ${layout === '2' ? styles.segBtnActive : ''}`}
             onClick={() => onLayoutChange('2')}
+            aria-pressed={layout === '2'}
             title="Lưới 2 cột (2x2)"
           >
             Lưới 2x2
@@ -77,6 +84,7 @@ function GridToolbar({
             type="button"
             className={`${styles.segBtn} ${layout === '3' ? styles.segBtnActive : ''}`}
             onClick={() => onLayoutChange('3')}
+            aria-pressed={layout === '3'}
             title="Lưới 3 cột (3x2)"
           >
             Lưới 3x2
@@ -101,29 +109,31 @@ function GridToolbar({
           AI Box: {showDetections ? 'BẬT' : 'TẮT'}
         </button>
 
-        <button
-          type="button"
-          className={styles.actionBtn}
-          onClick={onSwitchToList}
-          title="Chuyển sang chế độ danh sách & cấu hình"
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
+        {onSwitchToList && (
+          <button
+            type="button"
+            className={styles.actionBtn}
+            onClick={onSwitchToList}
+            title="Chuyển sang chế độ danh sách & cấu hình"
           >
-            <line x1="8" y1="6" x2="21" y2="6" />
-            <line x1="8" y1="12" x2="21" y2="12" />
-            <line x1="8" y1="18" x2="21" y2="18" />
-            <line x1="3" y1="6" x2="3.01" y2="6" />
-            <line x1="3" y1="12" x2="3.01" y2="12" />
-            <line x1="3" y1="18" x2="3.01" y2="18" />
-          </svg>
-          Dạng danh sách
-        </button>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <line x1="8" y1="6" x2="21" y2="6" />
+              <line x1="8" y1="12" x2="21" y2="12" />
+              <line x1="8" y1="18" x2="21" y2="18" />
+              <line x1="3" y1="6" x2="3.01" y2="6" />
+              <line x1="3" y1="12" x2="3.01" y2="12" />
+              <line x1="3" y1="18" x2="3.01" y2="18" />
+            </svg>
+            Dạng danh sách
+          </button>
+        )}
       </div>
     </div>
   );
@@ -133,6 +143,7 @@ interface CameraGridViewProps {
   cameras: Camera[];
   selectedCameraId?: string | null;
   isAdmin?: boolean;
+  isViewer?: boolean;
   onSelectCamera: (cameraId: string) => void;
   onSwitchToList: (cameraId?: string) => void;
   onToggleState: (cameraId: string, isEnabled: boolean) => void;
@@ -141,11 +152,14 @@ interface CameraGridViewProps {
 export function CameraGridView({
   cameras,
   selectedCameraId,
+  isAdmin = false,
+  isViewer = false,
   onSelectCamera,
   onSwitchToList,
   onToggleState,
 }: CameraGridViewProps) {
-  const [layout, setLayout] = useState<'auto' | '2' | '3'>('auto');
+  const [layout, setLayout] = useState<GridLayout>(isViewer ? '2' : 'auto');
+  const [page, setPage] = useState(0);
   const [showOsd, setShowOsd] = useState(true);
   const [showDetections, setShowDetections] = useState(true);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -174,55 +188,76 @@ export function CameraGridView({
     [cameras],
   );
 
-  const displayedCameras = useMemo(() => {
-    if (focusedId) return cameras.filter((c) => c.id === focusedId);
-    return cameras;
-  }, [cameras, focusedId]);
-
-  const gridClass = useMemo(() => {
-    if (focusedId || cameras.length === 1) return styles.gridColsAuto;
-    if (layout === '2') return styles.gridCols2;
-    if (layout === '3') return styles.gridCols3;
-    return cameras.length <= 4 ? styles.gridCols2 : styles.gridCols3;
-  }, [layout, focusedId, cameras.length]);
+  const pageSize = layout === '1' ? 1 : layout === '3' ? 6 : 4;
+  const totalPages = Math.max(1, Math.ceil(cameras.length / pageSize));
+  const currentPage = Math.min(page, totalPages - 1);
+  const focusedCamera = cameras.find((camera) => camera.id === focusedId);
+  const displayedCameras = focusedCamera
+    ? [focusedCamera]
+    : isViewer
+      ? cameras.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+      : cameras;
+  const columns =
+    displayedCameras.length <= 1
+      ? 1
+      : layout === '3' || (!isViewer && layout === 'auto' && cameras.length > 4)
+        ? 3
+        : 2;
+  const gridClass =
+    columns === 1 ? styles.gridColsAuto : columns === 2 ? styles.gridCols2 : styles.gridCols3;
 
   return (
-    <div className={styles.gridContainer}>
+    <div className={styles.gridContainer} data-viewer={isViewer}>
       <GridToolbar
         onlineCount={onlineCount}
         totalCount={cameras.length}
         layout={layout}
+        isViewer={isViewer}
         showOsd={showOsd}
         showDetections={showDetections}
-        focusedId={focusedId}
+        focusedId={focusedCamera?.id ?? null}
         onResetFocus={() => setFocusedId(null)}
-        onLayoutChange={setLayout}
+        onLayoutChange={(nextLayout) => {
+          setLayout(nextLayout);
+          setPage(0);
+          setFocusedId(null);
+        }}
         onToggleOsd={() => setShowOsd((prev) => !prev)}
         onToggleDetections={() => setShowDetections((prev) => !prev)}
-        onSwitchToList={() => onSwitchToList(selectedCameraId ?? undefined)}
+        onSwitchToList={isViewer ? undefined : () => onSwitchToList(selectedCameraId ?? undefined)}
       />
 
       {displayedCameras.length === 0 ? (
         <div className={styles.emptyState}>
-          <span className={styles.emptyStateTitle}>Chưa có camera nào trong hệ thống</span>
-          <p style={{ margin: 0, fontSize: '13px' }}>
-            Vui lòng chuyển sang chế độ danh sách để thêm hoặc cấu hình camera.
-          </p>
-          <button
-            type="button"
-            className={styles.actionBtn}
-            onClick={() => onSwitchToList()}
-            style={{ marginTop: '10px' }}
-          >
-            Quay lại danh sách
-          </button>
+          <span className={styles.emptyStateTitle}>
+            {isViewer ? 'Chưa có camera được chia sẻ' : 'Chưa có camera nào trong hệ thống'}
+          </span>
+          {!isViewer && (
+            <>
+              <p style={{ margin: 0, fontSize: '13px' }}>
+                Vui lòng chuyển sang chế độ danh sách để thêm hoặc cấu hình camera.
+              </p>
+              <button
+                type="button"
+                className={styles.actionBtn}
+                onClick={() => onSwitchToList()}
+                style={{ marginTop: '10px' }}
+              >
+                Quay lại danh sách
+              </button>
+            </>
+          )}
         </div>
       ) : (
-        <div className={`${styles.matrixGrid} ${gridClass}`}>
+        <div
+          className={`${styles.matrixGrid} ${gridClass}`}
+          data-camera-rows={Math.ceil(displayedCameras.length / columns)}
+        >
           {displayedCameras.map((cam) => (
             <CameraGridTile
               key={cam.id}
               camera={cam}
+              isAdmin={isAdmin}
               showOsd={showOsd}
               showDetections={showDetections}
               isFocused={focusedId === cam.id}
@@ -234,6 +269,29 @@ export function CameraGridView({
             />
           ))}
         </div>
+      )}
+      {isViewer && !focusedCamera && totalPages > 1 && (
+        <nav className={styles.gridPagination} aria-label="Phân trang camera">
+          <button
+            type="button"
+            className={styles.actionBtn}
+            disabled={currentPage === 0}
+            onClick={() => setPage(currentPage - 1)}
+          >
+            Trang trước
+          </button>
+          <span role="status">
+            {currentPage + 1} / {totalPages}
+          </span>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            disabled={currentPage >= totalPages - 1}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            Trang sau
+          </button>
+        </nav>
       )}
     </div>
   );

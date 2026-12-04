@@ -159,4 +159,31 @@ describe('CameraGridView component', () => {
     expect(html).toContain('5 FPS');
     expect(html).toContain('1280x720');
   });
+
+  it('giới hạn lưới người xem theo trang và chỉ hiện bật tắt cho người quản lý', () => {
+    const cameras = Array.from({ length: 7 }, (_, index) => ({
+      ...mockCameras[0],
+      id: String(index),
+      name: `Camera kiểm thử ${index + 1}`,
+    }));
+    function render(isAdmin: boolean) {
+      return renderToStaticMarkup(
+        <CameraGridView
+          cameras={cameras}
+          isViewer={!isAdmin}
+          isAdmin={isAdmin}
+          onSelectCamera={vi.fn()}
+          onSwitchToList={vi.fn()}
+          onToggleState={vi.fn()}
+        />,
+      );
+    }
+    const viewer = render(false);
+    expect(viewer).toContain('Camera kiểm thử 4');
+    expect(viewer).not.toContain('Camera kiểm thử 5');
+    expect(viewer).toContain('Trang sau');
+    expect(viewer).not.toContain('Dạng danh sách');
+    expect(viewer).not.toContain('title="Tắt camera"');
+    expect(render(true)).toContain('title="Tắt camera"');
+  });
 });

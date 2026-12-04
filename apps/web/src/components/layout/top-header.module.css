@@ -513,3 +513,52 @@
 .header[data-calendar='false'] .copy p {
   display: none;
 }
+
+.calendarRegion {
+  display: contents;
+}
+.greetingActions .calendarToggle,
+.header[data-mobile-only='true'] {
+  display: none;
+}
+@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  .header[data-mobile-bar='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .header[data-mobile-bar='true'] .greetingCard {
+    padding: 7px 9px;
+    border-radius: 14px;
+  }
+  .header[data-mobile-bar='true'] .greetingContent {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .header[data-mobile-bar='true'] .copy h1 {
+    font-size: clamp(15px, 4vw, 19px);
+    letter-spacing: -0.025em;
+  }
+  .header[data-mobile-bar='true'] .copy p,
+  .header[data-mobile-bar='true'] .alertStatus,
+  .greetingActions .themePreview,
+  .calendarRegion[data-collapsible='true'][data-open='false'] {
+    display: none;
+  }
+  .header[data-mobile-bar='true'] .greetingActions {
+    order: initial;
+    width: auto;
+    gap: 5px;
+    padding: 0;
+  }
+  .header[data-mobile-bar='true'] .greetingActions button {
+    min-width: 40px;
+    height: 42px;
+  }
+  .greetingActions .calendarToggle {
+    display: flex;
+  }
+}

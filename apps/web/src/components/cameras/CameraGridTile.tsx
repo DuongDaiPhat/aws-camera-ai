@@ -46,6 +46,7 @@ function GridTileOsd({
 
 interface CameraGridTileProps {
   camera: Camera;
+  isAdmin?: boolean;
   showOsd?: boolean;
   showDetections?: boolean;
   isFocused?: boolean;
@@ -58,6 +59,7 @@ interface CameraGridTileProps {
 
 export function CameraGridTile({
   camera,
+  isAdmin = false,
   showOsd = true,
   showDetections = true,
   isFocused = false,
@@ -76,7 +78,6 @@ export function CameraGridTile({
     camera.isEnabled && showDetections,
     camera.sourceType,
   );
-  const overlayHeight = (1000 * (camera.detectHeight || 720)) / (camera.detectWidth || 1280);
 
   const { isPublishing: isWebcamPublishing } = useWebcamSession(camera.id);
   const isWebcamActive = camera.sourceType === 'BROWSER_WEBCAM' && isWebcamPublishing;
@@ -125,19 +126,23 @@ export function CameraGridTile({
       >
         {canRead && debugData?.streamUrl ? (
           <CameraStreamViewport
+            cameraId={camera.id}
             streamUrl={debugData.streamUrl}
             title={camera.name}
             width={camera.detectWidth}
             height={camera.detectHeight}
             onStatusChange={(status) => setPlayback({ id: camera.id, status })}
           >
-            {isLive && showDetections && (
-              <CameraAnnotations
-                cameraId={camera.id}
-                people={personDetections}
-                height={overlayHeight}
-              />
-            )}
+            {(overlayHeight) =>
+              isLive &&
+              showDetections && (
+                <CameraAnnotations
+                  cameraId={camera.id}
+                  people={personDetections}
+                  height={overlayHeight}
+                />
+              )
+            }
           </CameraStreamViewport>
         ) : (
           <div className={styles.noSignalWrapper}>
@@ -188,18 +193,20 @@ export function CameraGridTile({
             type="button"
             className={`${styles.tileBtn} ${styles.tileBtnPrimary}`}
             onClick={() => onSwitchToList(camera.id)}
-            title="Mở cấu hình & chi tiết camera"
+            title={isAdmin ? 'Mở cấu hình & chi tiết camera' : 'Xem chi tiết camera'}
           >
             Chi tiết
           </button>
-          <button
-            type="button"
-            className={styles.tileBtn}
-            onClick={() => onToggleState(camera.id, !camera.isEnabled)}
-            title={camera.isEnabled ? 'Tắt camera' : 'Bật camera'}
-          >
-            {camera.isEnabled ? 'Tắt' : 'Bật'}
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className={styles.tileBtn}
+              onClick={() => onToggleState(camera.id, !camera.isEnabled)}
+              title={camera.isEnabled ? 'Tắt camera' : 'Bật camera'}
+            >
+              {camera.isEnabled ? 'Tắt' : 'Bật'}
+            </button>
+          )}
         </div>
       </div>
     </div>

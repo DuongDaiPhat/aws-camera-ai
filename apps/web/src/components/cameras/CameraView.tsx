@@ -135,8 +135,8 @@ function CameraDetailPanel({
         </div>
       )}
 
-      <div style={{ display: currentTab === 'preview' ? 'block' : 'none' }}>
-        <CameraPreview camera={camera} />
+      <div className={styles.previewPane} hidden={currentTab !== 'preview'}>
+        <CameraPreview camera={camera} fitHeight={isViewer} />
       </div>
 
       {!isViewer && (
@@ -182,7 +182,7 @@ export function CameraView({ user }: CameraViewProps) {
     loadCameras,
     selectCamera,
     toggleCamera,
-  } = useCameras();
+  } = useCameras(undefined, { userId: user?.id });
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>(() => (isViewer ? 'grid' : 'list'));
 
@@ -205,6 +205,7 @@ export function CameraView({ user }: CameraViewProps) {
   }, [cameras]);
 
   const handleToggleState = async (id: string, isEnabled: boolean) => {
+    if (!isAdmin) return;
     if (!isEnabled) {
       void stopWebcamSession(id);
     }
@@ -212,18 +213,21 @@ export function CameraView({ user }: CameraViewProps) {
   };
 
   return (
-    <div className={styles.container}>
+    <section
+      className={styles.container}
+      data-viewer={isViewer}
+      aria-label={isViewer ? 'Camera trực tiếp' : undefined}
+    >
       <div className={styles.header}>
-        <div className={styles.titles}>
-          <h2 className={styles.title}>
-            {isViewer ? 'Camera trực tiếp' : 'Quản lý Camera & Nguồn phát'}
-          </h2>
-          <p className={styles.subtitle}>
-            {isViewer
-              ? 'Xem các camera được chia sẻ với bạn, đổi bố cục và phóng to.'
-              : 'Theo dõi trạng thái, xem trực tiếp và quản lý nguồn hình ảnh từ camera, webcam hoặc video.'}
-          </p>
-        </div>
+        {!isViewer && (
+          <div className={styles.titles}>
+            <h2 className={styles.title}>Quản lý Camera &amp; Nguồn phát</h2>
+            <p className={styles.subtitle}>
+              Theo dõi trạng thái, xem trực tiếp và quản lý nguồn hình ảnh từ camera, webcam hoặc
+              video.
+            </p>
+          </div>
+        )}
 
         <div className={styles.headerActions}>
           {isAdmin && (
@@ -239,8 +243,9 @@ export function CameraView({ user }: CameraViewProps) {
             <button
               type="button"
               className={`${styles.viewModeBtn} ${viewMode === 'list' ? styles.viewModeBtnActive : ''}`}
+              aria-pressed={viewMode === 'list'}
               onClick={() => handleSetViewMode('list')}
-              title="Chế độ xem danh sách & cấu hình"
+              title={isViewer ? 'Xem danh sách camera' : 'Chế độ xem danh sách & cấu hình'}
             >
               <svg
                 width="14"
@@ -262,8 +267,9 @@ export function CameraView({ user }: CameraViewProps) {
             <button
               type="button"
               className={`${styles.viewModeBtn} ${viewMode === 'grid' ? styles.viewModeBtnActive : ''}`}
+              aria-pressed={viewMode === 'grid'}
               onClick={() => handleSetViewMode('grid')}
-              title="Chế độ lưới hiển thị toàn bộ camera"
+              title={isViewer ? 'Xem lưới camera' : 'Chế độ lưới hiển thị toàn bộ camera'}
             >
               <svg
                 width="14"
@@ -278,7 +284,7 @@ export function CameraView({ user }: CameraViewProps) {
                 <rect x="14" y="14" width="7" height="7" />
                 <rect x="3" y="14" width="7" height="7" />
               </svg>
-              Lưới toàn bộ cam
+              {isViewer ? 'Dạng lưới' : 'Lưới toàn bộ cam'}
             </button>
           </div>
 
@@ -333,6 +339,7 @@ export function CameraView({ user }: CameraViewProps) {
           cameras={cameras}
           selectedCameraId={selectedCameraId}
           isAdmin={isAdmin}
+          isViewer={isViewer}
           onSelectCamera={selectCamera}
           onSwitchToList={(id) => {
             if (id) selectCamera(id);
@@ -361,6 +368,6 @@ export function CameraView({ user }: CameraViewProps) {
           />
         </div>
       )}
-    </div>
+    </section>
   );
 }

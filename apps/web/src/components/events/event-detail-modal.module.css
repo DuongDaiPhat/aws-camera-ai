@@ -1294,7 +1294,12 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.25) 50%, transparent 75%);
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.25) 50%,
+    transparent 75%
+  );
   transform: translateX(-110%);
   transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
@@ -1394,14 +1399,18 @@
   margin: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 950px) and (max-height: 500px) {
   .overlay {
-    padding: 8px;
+    padding: max(8px, var(--safe-top)) max(8px, var(--safe-right)) max(8px, var(--safe-bottom))
+      max(8px, var(--safe-left));
   }
-  .fireModal {
-    max-height: calc(100dvh - 16px);
+  .modal {
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
     border-radius: 18px;
   }
+}
+
+@media (max-width: 760px) {
   .fireLayout {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;

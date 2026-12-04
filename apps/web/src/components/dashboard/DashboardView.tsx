@@ -1,6 +1,7 @@
 'use client';
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { Menu } from 'lucide-react';
 import { CameraSignalsProvider } from '@/components/cameras/live/CameraSignals';
 import { PlaybackView } from '@/components/playback/PlaybackView';
 import { NotificationBell, isPendingNotification, isUnreadNotification } from './NotificationBell';
@@ -68,6 +69,9 @@ const ADMIN_PAGE_TITLES: Record<string, string> = {
   'admin-audit': 'Nhật ký quản trị',
   'admin-settings': 'Cài đặt hệ thống',
 };
+
+const DRAWER_VIEWPORT =
+  '(max-width: 700px), (max-width: 950px) and (max-height: 500px) and (orientation: landscape)';
 
 function EventsListSection({
   isLoading,
@@ -230,6 +234,60 @@ function DashboardEventDetails({
   );
 }
 
+function DashboardNavigation({
+  mobileOpen,
+  onClose,
+  ...sidebar
+}: ComponentProps<typeof Sidebar> & { mobileOpen: boolean; onClose: () => void }) {
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = drawer.current;
+    if (!dialog) return;
+    if (!mobileOpen) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    const mobileViewport = window.matchMedia(DRAWER_VIEWPORT);
+    const closeOnDesktop = () => {
+      if (!mobileViewport.matches) dialog.close();
+    };
+    if (mobileViewport.matches && !dialog.open) dialog.showModal();
+    mobileViewport.addEventListener('change', closeOnDesktop);
+    return () => mobileViewport.removeEventListener('change', closeOnDesktop);
+  }, [mobileOpen]);
+
+  return (
+    <>
+      <Sidebar {...sidebar} />
+      <dialog
+        ref={drawer}
+        id="dashboard-navigation-drawer"
+        className={styles.mobileDrawer}
+        aria-label="Điều hướng Argus AI"
+        onClose={onClose}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
+        <Sidebar
+          {...sidebar}
+          drawer
+          expanded
+          onToggle={onClose}
+          onSelectNav={(page) => {
+            sidebar.onSelectNav(page);
+            onClose();
+          }}
+          onLogout={() => {
+            onClose();
+            sidebar.onLogout();
+          }}
+        />
+      </dialog>
+    </>
+  );
+}
+
 export function DashboardView() {
   const { user, handleLogout } = useAuth();
   const isViewer = user?.role === 'VIEWER';
@@ -265,6 +323,7 @@ export function DashboardView() {
     setActiveNav(page);
   };
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedEventForModal, setSelectedEventForModal] = useState<UIEventItem | null>(null);
   const [sosBusy, setSosBusy] = useState(false);
   const [sosNotice, setSosNotice] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -292,6 +351,7 @@ export function DashboardView() {
   const attentionId = attention.event?.id;
   useEffect(() => {
     if (attentionId) {
+      setMobileNavOpen(false);
       setSelectedEventForModal(null);
       entrance.finish();
     }
@@ -299,6 +359,18 @@ export function DashboardView() {
   const selectedEvent = selectedEventForModal
     ? (events.find((event) => event.id === selectedEventForModal.id) ?? selectedEventForModal)
     : null;
+  const menuControl = (
+    <button
+      type="button"
+      className={styles.mobileMenuButton}
+      aria-label="Mở menu"
+      aria-controls="dashboard-navigation-drawer"
+      aria-expanded={mobileNavOpen}
+      onClick={() => setMobileNavOpen(true)}
+    >
+      <Menu size={21} aria-hidden="true" />
+    </button>
+  );
 
   if (user?.role === 'ADMIN') {
     const adminTitle = ADMIN_PAGE_TITLES[activeNav] ?? ADMIN_PAGE_TITLES.dashboard;
@@ -306,31 +378,31 @@ export function DashboardView() {
       <div
         className={styles.layoutWrapper}
         data-admin="true"
+        data-role={user.role}
         data-sidebar-expanded={sidebarExpanded}
         data-page={activeNav}
         data-login-entry={entrance.phase}
       >
-        <Sidebar
+        <DashboardNavigation
+          mobileOpen={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
           expanded={sidebarExpanded}
           onToggle={() => setSidebarExpanded((value) => !value)}
           user={user}
           activeNav={activeNav}
-          onSelectNav={(nav) => {
-            navigate(nav);
-            if (window.matchMedia('(max-width: 700px)').matches) setSidebarExpanded(false);
-          }}
+          onSelectNav={navigate}
           onLogout={handleLogout}
         />
 
-        {sidebarExpanded && (
-          <button
-            className={styles.sidebarBackdrop}
-            aria-label="Đóng menu"
-            onClick={() => setSidebarExpanded(false)}
-          />
-        )}
-
         <div className={styles.mainContent}>
+          <TopHeader
+            mobileOnly
+            menuControl={menuControl}
+            pageTitle={adminTitle}
+            isDashboard={false}
+            showCalendar={false}
+            notificationControl={false}
+          />
           <header className={adminStyles.adminTopBar}>
             <div className={adminStyles.adminTopBarMeta}>
               <span className={adminStyles.adminRoleTag}>System Admin Console</span>
@@ -368,10 +440,13 @@ export function DashboardView() {
     );
   }
 
+  const viewerCameraPage = isViewer && (activeNav === 'dashboard' || activeNav === 'cameras');
+
   return (
     <CameraSignalsProvider events={events}>
       <div
         className={styles.layoutWrapper}
+        data-role={user?.role}
         data-sidebar-expanded={sidebarExpanded}
         data-page={isViewer && activeNav === 'dashboard' ? 'cameras' : activeNav}
         data-login-entry={entrance.phase}
@@ -380,72 +455,71 @@ export function DashboardView() {
         }}
         aria-hidden={attention.event ? true : undefined}
       >
-        <Sidebar
+        <DashboardNavigation
+          mobileOpen={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
           expanded={sidebarExpanded}
           onToggle={() => setSidebarExpanded((value) => !value)}
           user={user}
           activeNav={activeNav}
-          onSelectNav={(nav) => {
-            navigate(nav);
-            if (window.matchMedia('(max-width: 700px)').matches) setSidebarExpanded(false);
-          }}
+          onSelectNav={navigate}
           onLogout={handleLogout}
           unresolvedEventCount={unreadNotificationCount ?? undefined}
           onlineCameraCount={currentCameraCount}
         />
 
-        {sidebarExpanded && (
-          <button
-            className={styles.sidebarBackdrop}
-            aria-label="Đóng menu"
-            onClick={() => setSidebarExpanded(false)}
-          />
-        )}
         <div className={styles.mainContent}>
-          {!showInbox && (
-            <TopHeader
-              selectedDate={calendarDate}
-              onSelectDate={setCalendarDate}
-              onViewPlayback={activeNav === 'playback' ? undefined : () => navigate('playback')}
-              isDashboard={activeNav === 'dashboard'}
-              compact={activeNav === 'playback' || activeNav === 'known-faces'}
-              userName={user?.fullName || 'bạn'}
-              pendingCount={notificationCount}
-              pageTitle={
-                isViewer
+          <TopHeader
+            mobileOnly={showInbox}
+            menuControl={menuControl}
+            selectedDate={calendarDate}
+            onSelectDate={setCalendarDate}
+            onViewPlayback={activeNav === 'playback' ? undefined : () => navigate('playback')}
+            isDashboard={activeNav === 'dashboard' && !viewerCameraPage}
+            compact={viewerCameraPage || activeNav === 'playback' || activeNav === 'known-faces'}
+            showCalendar={!viewerCameraPage && !showInbox}
+            collapseCalendarOnMobile={activeNav !== 'playback'}
+            userName={user?.fullName || 'bạn'}
+            pendingCount={notificationCount}
+            pageTitle={
+              viewerCameraPage
+                ? 'Camera trực tiếp'
+                : isViewer
                   ? (VIEWER_PAGE_TITLES[activeNav] ?? VIEWER_PAGE_TITLES.dashboard)
                   : user?.role === 'CAREGIVER' && activeNav === 'wellness'
                     ? 'Kiểm tra an toàn'
                     : (PAGE_TITLES[activeNav] ?? PAGE_TITLES.dashboard)
-              }
-              onViewEvents={() => navigate('events')}
-              leadingAction={
-                isViewer ? (
-                  <button
-                    type="button"
-                    className={styles.headerSosButton}
-                    disabled={sosBusy || Boolean(attention.event)}
-                    onClick={() => void handleHeaderSos()}
-                  >
+            }
+            onViewEvents={() => navigate('events')}
+            leadingAction={
+              isViewer ? (
+                <button
+                  type="button"
+                  className={styles.headerSosButton}
+                  disabled={sosBusy || Boolean(attention.event)}
+                  onClick={() => void handleHeaderSos()}
+                >
+                  <span className={styles.sosDesktopLabel}>
                     {sosBusy ? 'Đang gửi…' : 'Yêu cầu trợ giúp'}
-                  </button>
-                ) : undefined
-              }
-              notificationControl={
-                <NotificationBell
-                  now={notificationNow}
-                  readIds={read}
-                  events={events}
-                  isLoading={eventState.isLoading}
-                  error={eventState.error}
-                  onRetry={eventState.reload}
-                  onViewDetail={openEventDetails}
-                  onViewAll={() => navigate('events')}
-                  disabled={Boolean(attention.event)}
-                />
-              }
-            />
-          )}
+                  </span>
+                  <span className={styles.sosMobileLabel}>{sosBusy ? 'Đang gửi…' : 'SOS'}</span>
+                </button>
+              ) : undefined
+            }
+            notificationControl={
+              <NotificationBell
+                now={notificationNow}
+                readIds={read}
+                events={events}
+                isLoading={eventState.isLoading}
+                error={eventState.error}
+                onRetry={eventState.reload}
+                onViewDetail={openEventDetails}
+                onViewAll={() => navigate('events')}
+                disabled={Boolean(attention.event)}
+              />
+            }
+          />
 
           <main className={styles.workspace}>
             <Fragment key={activeNav}>

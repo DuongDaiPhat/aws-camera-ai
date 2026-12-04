@@ -363,7 +363,8 @@
     min-height: 0;
   }
   .tile {
-    height: 190px;
+    aspect-ratio: 16 / 9;
+    height: auto;
   }
   .noSignal strong {
     font-size: 12px;
