@@ -176,10 +176,16 @@
   color: #eee6f7;
   font-size: 11px;
   max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+.frameLabel > svg {
+  flex: none;
+}
+.frameName {
+  min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
-  pointer-events: none;
 }
 .tileExpand {
   position: absolute;
@@ -341,6 +347,7 @@
   .cameraPanel {
     padding: 12px;
     border-radius: 18px;
+    min-height: 0;
   }
   .sectionHeading > .selectWrap {
     flex: 1;
@@ -358,13 +365,22 @@
     margin-left: auto;
   }
   .monitorGrid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
     grid-template-rows: none !important;
     min-height: 0;
   }
-  .tile {
+  .cameraPanel:not(:fullscreen):not([data-expanded='true']) .monitorGrid {
+    flex: none;
+  }
+  .cameraPanel:not(:fullscreen):not([data-expanded='true']) .tile:not(:fullscreen) {
+    width: 100%;
     aspect-ratio: 16 / 9;
     height: auto;
+    min-height: 0;
+    --camera-placeholder-footer-space: 32px;
+  }
+  .liveFrame {
+    min-height: 0;
   }
   .noSignal strong {
     font-size: 12px;

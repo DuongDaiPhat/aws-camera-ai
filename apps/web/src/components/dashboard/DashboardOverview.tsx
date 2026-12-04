@@ -31,7 +31,7 @@ const LiveCamera = memo(function LiveCamera({
       <LiveCameraViewport camera={camera} paused={paused} keepConnection={keepConnection} eager />
       <span className={styles.frameLabel}>
         <Icon name="camera" size={15} />
-        {camera.name}
+        <span className={styles.frameName}>{camera.name}</span>
       </span>
     </div>
   );
