@@ -193,14 +193,19 @@ function PhoneSettingsForm() {
 function EmailSettingsForm() {
   const { state, setState, error, notice, setNotice, busy, update } =
     useDeliverySettings<EmailSettings>('email');
-  const pending = state?.status === 'PENDING' && state.confirmationSent;
+  const pending =
+    (state?.status === 'PENDING' && state.confirmationSent) ||
+    Boolean(state?.pendingEmail && state.pendingConfirmationSent);
   useEffect(() => {
     if (!pending || busy) return;
     const controller = new AbortController();
     const timer = setInterval(() => {
       void apiFetch<EmailSettings>(ROOT + '/email', { signal: controller.signal })
         .then((next) => {
-          if (!controller.signal.aborted) setState(next);
+          if (!controller.signal.aborted) {
+            setState(next);
+            if (next.status === 'VERIFIED' && !next.pendingEmail) setNotice('');
+          }
         })
         .catch(() => undefined);
     }, 10_000);
@@ -208,8 +213,9 @@ function EmailSettingsForm() {
       clearInterval(timer);
       controller.abort();
     };
-  }, [busy, pending, setState]);
+  }, [busy, pending, setNotice, setState]);
   if (!state) return <p role={error ? 'alert' : 'status'}>{error || 'Đang tải cài đặt email…'}</p>;
+  const displayEmail = state.pendingEmail ?? state.email;
   return (
     <section className={styles.ruleCard}>
       <div className={styles.cardHeader}>
@@ -217,7 +223,7 @@ function EmailSettingsForm() {
       </div>
       <div className={styles.alertDeliveryBody}>
         <form
-          key={JSON.stringify([state.enabled, state.email])}
+          key={JSON.stringify([state.enabled, state.email, state.pendingEmail ?? null])}
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
@@ -225,9 +231,16 @@ function EmailSettingsForm() {
               enabled: data.has('emailEnabled'),
               email: String(data.get('email') ?? '').trim() || undefined,
             }).then((next) => {
-              if (next) {
-                setNotice(next.enabled ? 'Đã lưu cài đặt email.' : 'Đã tắt cảnh báo qua email.');
-              }
+              if (!next) return;
+              setNotice(
+                !next.enabled
+                  ? 'Đã tắt cảnh báo qua email.'
+                  : next.pendingEmail
+                    ? next.pendingConfirmationSent
+                      ? `Đã gửi thư xác nhận tới ${next.pendingEmail}. Email hiện tại (${next.email}) vẫn nhận cảnh báo cho đến khi bạn xác nhận.`
+                      : `Chưa gửi được thư xác nhận tới ${next.pendingEmail}. Email hiện tại (${next.email}) vẫn đang hoạt động.`
+                    : 'Đã lưu cài đặt email.',
+              );
             });
           }}
         >
@@ -247,7 +260,7 @@ function EmailSettingsForm() {
               name="email"
               maxLength={254}
               placeholder={state.accountEmail}
-              defaultValue={state.email !== state.accountEmail ? state.email : ''}
+              defaultValue={displayEmail !== state.accountEmail ? displayEmail : ''}
               disabled={busy}
             />
           </label>
@@ -269,6 +282,13 @@ function EmailSettingsForm() {
                   ? 'Chưa gửi được thư xác nhận. Hãy lưu lại để thử lại.'
                   : 'Đã tắt cảnh báo qua email'}
         </p>
+        {state.available && state.enabled && state.pendingEmail && (
+          <p className={styles.viewerHint} role="status">
+            {state.pendingConfirmationSent
+              ? `Đang chờ xác nhận đổi sang ${state.pendingEmail} (email ${state.email} vẫn nhận cảnh báo cho đến khi bạn xác nhận).`
+              : `Chưa gửi được thư xác nhận tới ${state.pendingEmail}. Hãy lưu lại để thử lại (email ${state.email} vẫn đang hoạt động).`}
+          </p>
+        )}
         {notice && (
           <p className={styles.viewerSavedNotice} role="status">
             {notice}

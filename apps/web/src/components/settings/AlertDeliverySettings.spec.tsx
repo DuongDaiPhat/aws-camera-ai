@@ -421,3 +421,81 @@ it('polls for email confirmation while pending and stops on unmount', async () =
     mocked.mockReset();
   }
 });
+
+it('keeps showing the active verified email while polling for a pending replacement email', async () => {
+  vi.useFakeTimers();
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const mocked = vi.mocked(apiFetch);
+
+  const phone = {
+    smsAvailable: true,
+    callAvailable: true,
+    smsEnabled: false,
+    callEnabled: false,
+    accountPhone: null,
+    phone: null,
+    status: 'OFF',
+  };
+  let emailState = {
+    available: true,
+    enabled: true,
+    accountEmail: 'user@example.com',
+    email: 'old@example.com',
+    status: 'VERIFIED',
+    confirmationSent: true,
+    pendingEmail: null as string | null,
+    pendingConfirmationSent: false,
+  };
+
+  mocked.mockImplementation(async (path, options) => {
+    if (path.endsWith('/phone')) return phone;
+    if (options?.method === 'PUT') {
+      emailState = {
+        ...emailState,
+        pendingEmail: 'new@example.com',
+        pendingConfirmationSent: true,
+      };
+      return emailState;
+    }
+    return emailState;
+  });
+
+  const input = (name: string) =>
+    container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+
+  try {
+    await act(async () => root.render(<AlertDeliverySettings />));
+    expect(container.textContent).toContain('Đã bật email cho old@example.com');
+
+    input('email').value = 'new@example.com';
+    await act(async () => {
+      input('email').form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(container.textContent).toContain('Đã bật email cho old@example.com');
+    expect(container.textContent).toContain('Đang chờ xác nhận đổi sang new@example.com');
+    expect(container.textContent).toContain('Đã gửi thư xác nhận tới new@example.com.');
+
+    emailState = {
+      ...emailState,
+      email: 'new@example.com',
+      pendingEmail: null,
+      pendingConfirmationSent: false,
+    };
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    expect(container.textContent).toContain('Đã bật email cho new@example.com');
+    expect(container.textContent).not.toContain('Đang chờ xác nhận đổi sang');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    mocked.mockReset();
+  }
+});
