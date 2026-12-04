@@ -268,9 +268,12 @@ describe('Dashboard navigation', () => {
   it('opens the shared overview for a Viewer and keeps its selection when navigating back', async () => {
     await render('VIEWER');
     const overview = region('Camera Tổng quan')!;
+    const header = () => host.querySelector<HTMLElement>('header[data-compact]')!;
     expect(host.querySelector('[data-role="VIEWER"][data-page="dashboard"]')).not.toBeNull();
     expect(host.querySelector('h1')?.textContent).toBe('Xin chào, An!');
-    expect(region('Lịch tuần')).not.toBeNull();
+    expect(header().dataset.compact).toBe('true');
+    expect(region('Lịch tuần')).toBeNull();
+    expect(header().querySelector('[aria-label="Mở lịch"]')).toBeNull();
     expect(overview.hidden).toBe(false);
     expect(overview.dataset.canManage).toBe('false');
     expect(region('Camera VIEWER')).toBeNull();
@@ -279,17 +282,22 @@ describe('Dashboard navigation', () => {
     await click('Trang camera 1', overview);
     await click('Mở trang Camera', overview);
     expect(region('Camera VIEWER')).not.toBeNull();
+    expect(header().dataset.compact).toBe('true');
     expect(region('Lịch tuần')).toBeNull();
     expect(overview.hidden).toBe(true);
 
     await click('Trang của tôi', desktop());
     expect(overview.hidden).toBe(false);
+    expect(header().dataset.compact).toBe('true');
+    expect(region('Lịch tuần')).toBeNull();
     expect(button('Trang camera 2', overview)).toBeDefined();
     expect(deps.overviewUnmounted).not.toHaveBeenCalled();
   });
 
   it('keeps the Caregiver overview and its current page while switching sections', async () => {
     await render('CAREGIVER');
+    expect(host.querySelector<HTMLElement>('header[data-compact]')?.dataset.compact).toBe('false');
+    expect(region('Lịch tuần')).not.toBeNull();
     await click('Trang camera 1');
     const overview = region('Camera Tổng quan')!;
     for (const [route, section] of [

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Camera } from '@/types';
 import { CameraGridTile } from './CameraGridTile';
 import styles from './styles/camera-grid.module.css';
@@ -20,6 +20,7 @@ interface GridToolbarProps {
   onToggleOsd: () => void;
   onToggleDetections: () => void;
   onSwitchToList?: () => void;
+  actions?: ReactNode;
 }
 
 function GridToolbar({
@@ -35,9 +36,10 @@ function GridToolbar({
   onToggleOsd,
   onToggleDetections,
   onSwitchToList,
+  actions,
 }: GridToolbarProps) {
   return (
-    <div className={styles.gridToolbar}>
+    <div className={styles.gridToolbar} role="group" aria-label="Điều khiển lưới camera">
       <div className={styles.toolbarLeft}>
         {!isViewer && (
           <span className={styles.wallTitle}>
@@ -114,7 +116,7 @@ function GridToolbar({
             type="button"
             className={styles.actionBtn}
             onClick={onSwitchToList}
-            title="Chuyển sang chế độ danh sách & cấu hình"
+            title={isViewer ? 'Xem danh sách camera' : 'Chuyển sang chế độ danh sách & cấu hình'}
           >
             <svg
               width="14"
@@ -134,6 +136,7 @@ function GridToolbar({
             Dạng danh sách
           </button>
         )}
+        {actions}
       </div>
     </div>
   );
@@ -144,6 +147,7 @@ interface CameraGridViewProps {
   selectedCameraId?: string | null;
   isAdmin?: boolean;
   isViewer?: boolean;
+  toolbarActions?: ReactNode;
   onSelectCamera: (cameraId: string) => void;
   onSwitchToList: (cameraId?: string) => void;
   onToggleState: (cameraId: string, isEnabled: boolean) => void;
@@ -154,6 +158,7 @@ export function CameraGridView({
   selectedCameraId,
   isAdmin = false,
   isViewer = false,
+  toolbarActions,
   onSelectCamera,
   onSwitchToList,
   onToggleState,
@@ -224,7 +229,8 @@ export function CameraGridView({
         }}
         onToggleOsd={() => setShowOsd((prev) => !prev)}
         onToggleDetections={() => setShowDetections((prev) => !prev)}
-        onSwitchToList={isViewer ? undefined : () => onSwitchToList(selectedCameraId ?? undefined)}
+        onSwitchToList={() => onSwitchToList(selectedCameraId ?? undefined)}
+        actions={toolbarActions}
       />
 
       {displayedCameras.length === 0 ? (

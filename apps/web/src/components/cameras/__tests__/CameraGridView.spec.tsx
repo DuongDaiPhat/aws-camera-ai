@@ -300,7 +300,7 @@ describe('CameraGridView component', () => {
     expect(viewer).toContain('Camera kiểm thử 4');
     expect(viewer).not.toContain('Camera kiểm thử 5');
     expect(viewer).toContain('Trang sau');
-    expect(viewer).not.toContain('Dạng danh sách');
+    expect(viewer).toContain('Dạng danh sách');
     expect(viewer).not.toContain('title="Tắt camera"');
     expect(render(true)).toContain('title="Tắt camera"');
   });

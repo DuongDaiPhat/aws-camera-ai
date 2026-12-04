@@ -440,7 +440,7 @@ export function DashboardView() {
     );
   }
 
-  const viewerCameraPage = isViewer && activeNav === 'cameras';
+  const viewerLivePage = isViewer && (activeNav === 'dashboard' || activeNav === 'cameras');
 
   return (
     <CameraSignalsProvider events={events}>
@@ -476,19 +476,17 @@ export function DashboardView() {
             onSelectDate={setCalendarDate}
             onViewPlayback={activeNav === 'playback' ? undefined : () => navigate('playback')}
             isDashboard={activeNav === 'dashboard'}
-            compact={viewerCameraPage || activeNav === 'playback' || activeNav === 'known-faces'}
-            showCalendar={!viewerCameraPage && !showInbox}
+            compact={viewerLivePage || activeNav === 'playback' || activeNav === 'known-faces'}
+            showCalendar={!viewerLivePage && !showInbox}
             collapseCalendarOnMobile={activeNav !== 'playback'}
             userName={user?.fullName || 'bạn'}
             pendingCount={notificationCount}
             pageTitle={
-              viewerCameraPage
-                ? 'Camera trực tiếp'
-                : isViewer
-                  ? (VIEWER_PAGE_TITLES[activeNav] ?? VIEWER_PAGE_TITLES.dashboard)
-                  : user?.role === 'CAREGIVER' && activeNav === 'wellness'
-                    ? 'Kiểm tra an toàn'
-                    : (PAGE_TITLES[activeNav] ?? PAGE_TITLES.dashboard)
+              isViewer
+                ? (VIEWER_PAGE_TITLES[activeNav] ?? VIEWER_PAGE_TITLES.dashboard)
+                : user?.role === 'CAREGIVER' && activeNav === 'wellness'
+                  ? 'Kiểm tra an toàn'
+                  : (PAGE_TITLES[activeNav] ?? PAGE_TITLES.dashboard)
             }
             onViewEvents={() => navigate('events')}
             leadingAction={

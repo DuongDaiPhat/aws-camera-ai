@@ -212,109 +212,116 @@ export function CameraView({ user }: CameraViewProps) {
     await toggleCamera(id, isEnabled);
   };
 
+  const viewerGrid = isViewer && viewMode === 'grid';
+  const refreshButton = (
+    <button
+      type="button"
+      className={styles.refreshBtn}
+      onClick={() => void loadCameras()}
+      title="Làm mới trạng thái"
+      disabled={isLoading}
+    >
+      {isLoading ? (
+        <span className={styles.spinner} />
+      ) : (
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path d="M23 4v6h-6" />
+          <path d="M1 20v-6h6" />
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+        </svg>
+      )}
+      Làm mới
+    </button>
+  );
+
   return (
     <section
       className={styles.container}
       data-viewer={isViewer}
       aria-label={isViewer ? 'Camera trực tiếp' : undefined}
     >
-      <div className={styles.header}>
-        {!isViewer && (
-          <div className={styles.titles}>
-            <h2 className={styles.title}>Quản lý Camera &amp; Nguồn phát</h2>
-            <p className={styles.subtitle}>
-              Theo dõi trạng thái, xem trực tiếp và quản lý nguồn hình ảnh từ camera, webcam hoặc
-              video.
-            </p>
-          </div>
-        )}
-
-        <div className={styles.headerActions}>
-          {isAdmin && (
-            <AddCameraButton
-              onCreated={(id) => {
-                void loadCameras();
-                selectCamera(id);
-              }}
-            />
+      {!viewerGrid && (
+        <div className={styles.header}>
+          {!isViewer && (
+            <div className={styles.titles}>
+              <h2 className={styles.title}>Quản lý Camera &amp; Nguồn phát</h2>
+              <p className={styles.subtitle}>
+                Theo dõi trạng thái, xem trực tiếp và quản lý nguồn hình ảnh từ camera, webcam hoặc
+                video.
+              </p>
+            </div>
           )}
-          {/* Nút toggle chuyển qua lại giữa Danh sách và Lưới toàn bộ cam */}
-          <div className={styles.viewModeGroup} role="group" aria-label="Chế độ xem camera">
-            <button
-              type="button"
-              className={`${styles.viewModeBtn} ${viewMode === 'list' ? styles.viewModeBtnActive : ''}`}
-              aria-pressed={viewMode === 'list'}
-              onClick={() => handleSetViewMode('list')}
-              title={isViewer ? 'Xem danh sách camera' : 'Chế độ xem danh sách & cấu hình'}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <line x1="8" y1="6" x2="21" y2="6" />
-                <line x1="8" y1="12" x2="21" y2="12" />
-                <line x1="8" y1="18" x2="21" y2="18" />
-                <line x1="3" y1="6" x2="3.01" y2="6" />
-                <line x1="3" y1="12" x2="3.01" y2="12" />
-                <line x1="3" y1="18" x2="3.01" y2="18" />
-              </svg>
-              Dạng danh sách
-            </button>
-            <button
-              type="button"
-              className={`${styles.viewModeBtn} ${viewMode === 'grid' ? styles.viewModeBtnActive : ''}`}
-              aria-pressed={viewMode === 'grid'}
-              onClick={() => handleSetViewMode('grid')}
-              title={isViewer ? 'Xem lưới camera' : 'Chế độ lưới hiển thị toàn bộ camera'}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-              </svg>
-              {isViewer ? 'Dạng lưới' : 'Lưới toàn bộ cam'}
-            </button>
-          </div>
 
-          <button
-            type="button"
-            className={styles.refreshBtn}
-            onClick={() => void loadCameras()}
-            title="Làm mới trạng thái"
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <span className={styles.spinner} />
-            ) : (
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M23 4v6h-6" />
-                <path d="M1 20v-6h6" />
-                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-              </svg>
+          <div className={styles.headerActions}>
+            {isAdmin && (
+              <AddCameraButton
+                onCreated={(id) => {
+                  void loadCameras();
+                  selectCamera(id);
+                }}
+              />
             )}
-            Làm mới
-          </button>
+            {/* Nút toggle chuyển qua lại giữa Danh sách và Lưới toàn bộ cam */}
+            <div className={styles.viewModeGroup} role="group" aria-label="Chế độ xem camera">
+              <button
+                type="button"
+                className={`${styles.viewModeBtn} ${viewMode === 'list' ? styles.viewModeBtnActive : ''}`}
+                aria-pressed={viewMode === 'list'}
+                onClick={() => handleSetViewMode('list')}
+                title={isViewer ? 'Xem danh sách camera' : 'Chế độ xem danh sách & cấu hình'}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <line x1="8" y1="6" x2="21" y2="6" />
+                  <line x1="8" y1="12" x2="21" y2="12" />
+                  <line x1="8" y1="18" x2="21" y2="18" />
+                  <line x1="3" y1="6" x2="3.01" y2="6" />
+                  <line x1="3" y1="12" x2="3.01" y2="12" />
+                  <line x1="3" y1="18" x2="3.01" y2="18" />
+                </svg>
+                Dạng danh sách
+              </button>
+              <button
+                type="button"
+                className={`${styles.viewModeBtn} ${viewMode === 'grid' ? styles.viewModeBtnActive : ''}`}
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => handleSetViewMode('grid')}
+                title={isViewer ? 'Xem lưới camera' : 'Chế độ lưới hiển thị toàn bộ camera'}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                </svg>
+                {isViewer ? 'Dạng lưới' : 'Lưới toàn bộ cam'}
+              </button>
+            </div>
+
+            {refreshButton}
+          </div>
         </div>
-      </div>
+      )}
 
       {error && (
         <div className={styles.errorBanner}>
@@ -340,6 +347,7 @@ export function CameraView({ user }: CameraViewProps) {
           selectedCameraId={selectedCameraId}
           isAdmin={isAdmin}
           isViewer={isViewer}
+          toolbarActions={viewerGrid ? refreshButton : undefined}
           onSelectCamera={selectCamera}
           onSwitchToList={(id) => {
             if (id) selectCamera(id);
