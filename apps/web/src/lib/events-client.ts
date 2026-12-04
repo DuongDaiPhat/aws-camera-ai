@@ -195,6 +195,7 @@ export function fetchEventStats(windowHours?: number): Promise<EventStats> {
 export interface EventsStreamHandlers {
   onCreated: (event: UIEventItem) => void;
   onUpdated: (event: UIEventItem) => void;
+  onResume?: () => void;
 }
 
 const SSE_RECONNECT_BASE_MS = 2000;
@@ -286,8 +287,19 @@ export function subscribeEventsStream(handlers: EventsStreamHandlers): () => voi
     connect(nextToken);
   });
 
+  function resume() {
+    if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+    const token = getAccessToken();
+    if (token) connect(token);
+    handlers.onResume?.();
+  }
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('online', resume);
+
   return () => {
     closed = true;
+    document.removeEventListener('visibilitychange', resume);
+    window.removeEventListener('online', resume);
     unsubscribeToken();
     clearReconnect();
     closeCurrent();

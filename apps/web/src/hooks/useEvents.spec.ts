@@ -61,38 +61,39 @@ it('filters actual zone IDs even when two cameras have the same room name', () =
   expect(filterEvents([first, second], 'ALL', 'zone:missing')).toEqual([]);
 });
 
-it('refreshes the event list and replaces the stream when the app returns to the foreground', async () => {
+it('refreshes the event list without showing a loading state when the shared stream resumes', async () => {
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
   });
-  const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   const stopStream = vi.fn();
   vi.mocked(subscribeEventsStream).mockReturnValue(stopStream);
   vi.mocked(fetchEvents).mockResolvedValue({ events: [], total: 0 });
-  const root = createRoot(document.createElement('div'));
+  const host = document.createElement('div');
+  const root = createRoot(host);
   function Events() {
-    useEvents();
-    return null;
+    return useEvents().isLoading ? 'loading' : 'ready';
   }
   try {
     await act(async () => root.render(createElement(Events)));
-    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     expect(fetchEvents).toHaveBeenCalledTimes(1);
-    expect(subscribeEventsStream).toHaveBeenCalledTimes(1);
-    visible.mockReturnValue('visible');
-    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    const { onResume } = vi.mocked(subscribeEventsStream).mock.lastCall![0];
+    let complete!: (result: Awaited<ReturnType<typeof fetchEvents>>) => void;
+    vi.mocked(fetchEvents).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    );
+    await act(async () => onResume?.());
     expect(fetchEvents).toHaveBeenCalledTimes(2);
-    expect(subscribeEventsStream).toHaveBeenCalledTimes(2);
-    expect(stopStream).toHaveBeenCalledTimes(1);
-    await act(async () => window.dispatchEvent(new Event('online')));
-    expect(fetchEvents).toHaveBeenCalledTimes(3);
-    expect(subscribeEventsStream).toHaveBeenCalledTimes(3);
+    expect(host.textContent).toBe('ready');
+    expect(subscribeEventsStream).toHaveBeenCalledTimes(1);
+    await act(async () => complete({ events: [], total: 0 }));
   } finally {
     await act(async () => root.unmount());
-    visible.mockRestore();
   }
-  expect(stopStream).toHaveBeenCalledTimes(3);
+  expect(stopStream).toHaveBeenCalledOnce();
 });
 
 it('shows new live events and replaces updated events in place without another notice', async () => {

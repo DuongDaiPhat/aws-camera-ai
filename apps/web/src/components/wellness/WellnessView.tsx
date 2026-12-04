@@ -89,7 +89,11 @@ export function WellnessView({ user }: { user: CurrentUser | null }) {
       });
     };
     const interval = setInterval(reload, 5000);
-    const unsubscribe = subscribeEventsStream({ onCreated: reload, onUpdated: reload });
+    const unsubscribe = subscribeEventsStream({
+      onCreated: reload,
+      onUpdated: reload,
+      onResume: reload,
+    });
     return () => {
       mounted = false;
       clearInterval(interval);
