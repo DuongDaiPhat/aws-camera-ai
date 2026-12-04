@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isDeepStrictEqual } from 'node:util';
 import YAML from 'yaml';
+import { readNonEmptyConfigString } from '../config/env-config';
 import type { CameraAggregateRecord } from '../cameras/cameras.types';
 import type { CameraFrigateSettingsRecord } from '../cameras/cameras.types';
 
@@ -77,7 +78,7 @@ export class FrigateConfigService {
       existingZones[zone.slug] = this.toFrigateZone(zone);
     }
     // The browser and Frigate consume the same relay, leaving one reader at the source.
-    const streamUrl = `${mediamtxRtspBaseUrl.replace(/\/$/, '')}/${slug}`;
+    const streamUrl = this.relayStreamUrl(camera, mediamtxRtspBaseUrl);
     const existingDetect = (existingCamera.detect as Record<string, unknown> | undefined) ?? {};
     const existingStationary =
       (existingDetect.stationary as Record<string, unknown> | undefined) ?? {};
@@ -235,6 +236,23 @@ export class FrigateConfigService {
 
   private maskStreamAuth(url: string): string {
     return url.replace(/^(rtsps?:\/\/)[^/@]+@/i, '$1***:***@');
+  }
+
+  private relayStreamUrl(camera: CameraAggregateRecord, baseUrl: string): string {
+    const url = new URL(`${baseUrl.replace(/\/$/, '')}/${camera.slug}`);
+    if (camera.source_type_val === 'RTSP' && !url.username && !url.password) {
+      url.username = readNonEmptyConfigString(
+        this.config,
+        'MEDIAMTX_PUBLISH_USERNAME',
+        'cam-internal',
+      );
+      url.password = readNonEmptyConfigString(
+        this.config,
+        'MEDIAMTX_PUBLISH_PASSWORD',
+        'local-dev-password',
+      );
+    }
+    return url.toString();
   }
 
   private streamInputArgs(sourceType: CameraFrigateData['camera']['source_type_val']): string[] {
