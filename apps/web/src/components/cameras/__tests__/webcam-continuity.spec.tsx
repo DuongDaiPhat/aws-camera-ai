@@ -178,6 +178,58 @@ it('reuses capture after sustained disconnection and releases the webcam at the 
   }
 });
 
+it('waits for the network to return before recreating a disconnected WHIP publisher', async () => {
+  vi.useFakeTimers();
+  const camera = 'offline-during-recovery';
+  const track = { readyState: 'live', stop: vi.fn() };
+  const stream = { active: true, getTracks: () => [track], getVideoTracks: () => [track] };
+  const getUserMedia = vi.fn(async () => stream);
+  const originalPeer = Object.assign(new EventTarget(), {
+    connectionState: 'connected',
+    close: vi.fn(),
+  });
+  const recoveredPeer = Object.assign(new EventTarget(), {
+    connectionState: 'connected',
+    close: vi.fn(),
+  });
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  const publisher = vi.mocked(publishWebcam);
+  publisher.mockClear();
+  publisher
+    .mockResolvedValueOnce(originalPeer as unknown as RTCPeerConnection)
+    .mockImplementationOnce(async () => {
+      if (!navigator.onLine) throw new TypeError('Failed to fetch');
+      return recoveredPeer as unknown as RTCPeerConnection;
+    });
+
+  try {
+    await startWebcamPublish(camera);
+    originalPeer.connectionState = 'disconnected';
+    originalPeer.dispatchEvent(new Event('connectionstatechange'));
+    online.mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(publisher).toHaveBeenCalledOnce();
+    expect(originalPeer.close).not.toHaveBeenCalled();
+    expect(track.stop).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(publisher).toHaveBeenCalledTimes(2);
+    expect(originalPeer.close).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(getWebcamSession(camera)).toMatchObject({ pc: recoveredPeer, isPublishing: true });
+  } finally {
+    stopAllWebcamSessions();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  }
+});
+
 it('normalizes portrait video for Frigate and releases the derived track on stop', async () => {
   const originalTrack = { getSettings: () => ({ width: 720, height: 1280 }), stop: vi.fn() };
   const original = {

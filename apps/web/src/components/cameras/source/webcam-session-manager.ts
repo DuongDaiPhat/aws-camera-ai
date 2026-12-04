@@ -148,6 +148,7 @@ function monitorWebcamPublication(pc: RTCPeerConnection, stream: MediaStream, re
   let wakeLock: WakeLockSentinel | undefined;
   let wakeLockPending = false;
   let disposed = false;
+  const canRecover = () => document.visibilityState === 'visible' && navigator.onLine !== false;
 
   async function keepScreenOn() {
     if (
@@ -172,13 +173,12 @@ function monitorWebcamPublication(pc: RTCPeerConnection, stream: MediaStream, re
 
   function checkPublication() {
     clearTimeout(retry);
-    if (disposed || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+    if (disposed || !canRecover()) return;
     if (track?.readyState === 'ended' || !stream.active || pc.connectionState === 'failed') {
       recover();
     } else if (pc.connectionState === 'disconnected') {
       retry = setTimeout(() => {
-        if (document.visibilityState === 'visible' && pc.connectionState === 'disconnected')
-          recover();
+        if (canRecover() && pc.connectionState === 'disconnected') recover();
       }, 3000);
     }
     void keepScreenOn();
