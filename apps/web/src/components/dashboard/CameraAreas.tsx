@@ -264,7 +264,9 @@ export function CameraAreas({
                   <p>
                     {editing
                       ? 'Kéo thả, dùng mũi tên hoặc nhập số ưu tiên 1, 2, 3…'
-                      : 'Chọn camera để xem. Bật / tắt nguồn phát ngay tại đây.'}
+                      : isAdmin
+                        ? 'Chọn camera để xem. Bật / tắt nguồn phát ngay tại đây.'
+                        : 'Chọn camera để xem.'}
                   </p>
                 </div>
                 <button type="button" aria-label="Đóng tất cả camera" onClick={close}>

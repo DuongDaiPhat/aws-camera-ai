@@ -154,6 +154,9 @@ describe('camera area manager', () => {
     await act(async () => root.render(<Harness admin={false} />));
     await click('Xem tất cả');
     expect(button('Bật tắt Camera 1', dialog()).disabled).toBe(true);
+    expect(dialog().textContent).not.toContain('Bật / tắt nguồn phát');
+    await click('Bật tắt Camera 1', dialog());
+    expect(toggle).not.toHaveBeenCalled();
     await click('Chỉnh sửa thứ tự', dialog());
     const cards = dialog().querySelectorAll('[draggable="true"]');
     const data = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => 'cam-6' };

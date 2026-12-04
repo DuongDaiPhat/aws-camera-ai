@@ -440,7 +440,7 @@ export function DashboardView() {
     );
   }
 
-  const viewerCameraPage = isViewer && (activeNav === 'dashboard' || activeNav === 'cameras');
+  const viewerCameraPage = isViewer && activeNav === 'cameras';
 
   return (
     <CameraSignalsProvider events={events}>
@@ -448,7 +448,7 @@ export function DashboardView() {
         className={styles.layoutWrapper}
         data-role={user?.role}
         data-sidebar-expanded={sidebarExpanded}
-        data-page={isViewer && activeNav === 'dashboard' ? 'cameras' : activeNav}
+        data-page={activeNav}
         data-login-entry={entrance.phase}
         ref={(node) => {
           if (node) node.inert = Boolean(attention.event);
@@ -475,7 +475,7 @@ export function DashboardView() {
             selectedDate={calendarDate}
             onSelectDate={setCalendarDate}
             onViewPlayback={activeNav === 'playback' ? undefined : () => navigate('playback')}
-            isDashboard={activeNav === 'dashboard' && !viewerCameraPage}
+            isDashboard={activeNav === 'dashboard'}
             compact={viewerCameraPage || activeNav === 'playback' || activeNav === 'known-faces'}
             showCalendar={!viewerCameraPage && !showInbox}
             collapseCalendarOnMobile={activeNav !== 'playback'}
@@ -545,8 +545,6 @@ export function DashboardView() {
                 <KnownFacesView isAdmin={canManageHousehold} />
               ) : !isViewer && activeNav === 'zones' ? (
                 <ZonesView user={user} />
-              ) : isViewer && activeNav !== 'events' ? (
-                <CameraView user={user} />
               ) : (
                 <>
                   {!showInbox &&
@@ -584,7 +582,7 @@ export function DashboardView() {
                 </>
               )}
             </Fragment>
-            {!isViewer && (activeNav === 'dashboard' || user?.role === 'CAREGIVER') && (
+            {(activeNav === 'dashboard' || isViewer || user?.role === 'CAREGIVER') && (
               <DashboardOverview
                 key={user?.id}
                 userId={user?.id}

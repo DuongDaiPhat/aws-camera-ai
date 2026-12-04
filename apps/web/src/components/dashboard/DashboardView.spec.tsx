@@ -80,10 +80,14 @@ vi.mock('./DashboardOverview', () => ({
   DashboardOverview: ({
     active,
     blocked,
+    isAdmin,
+    onNavigate,
     userId,
   }: {
     active: boolean;
     blocked: boolean;
+    isAdmin: boolean;
+    onNavigate: (page: string) => void;
     userId?: string;
   }) => {
     const [page, setPage] = useState(1);
@@ -92,10 +96,11 @@ vi.mock('./DashboardOverview', () => ({
       return () => deps.overviewUnmounted(userId);
     }, [userId]);
     return (
-      <section aria-label="Camera Tổng quan" hidden={!active}>
+      <section aria-label="Camera Tổng quan" hidden={!active} data-can-manage={isAdmin}>
         <button disabled={blocked} onClick={() => setPage((value) => value + 1)}>
           Trang camera {page}
         </button>
+        <button onClick={() => onNavigate('cameras')}>Mở trang Camera</button>
       </section>
     );
   },
@@ -260,6 +265,29 @@ const desktop = () => host.querySelector<HTMLElement>('aside[data-drawer="false"
 const region = (label: string) => host.querySelector<HTMLElement>(`[aria-label="${label}"]`);
 
 describe('Dashboard navigation', () => {
+  it('opens the shared overview for a Viewer and keeps its selection when navigating back', async () => {
+    await render('VIEWER');
+    const overview = region('Camera Tổng quan')!;
+    expect(host.querySelector('[data-role="VIEWER"][data-page="dashboard"]')).not.toBeNull();
+    expect(host.querySelector('h1')?.textContent).toBe('Xin chào, An!');
+    expect(region('Lịch tuần')).not.toBeNull();
+    expect(overview.hidden).toBe(false);
+    expect(overview.dataset.canManage).toBe('false');
+    expect(region('Camera VIEWER')).toBeNull();
+    expect(desktop().textContent).not.toContain('Thành viên gia đình');
+
+    await click('Trang camera 1', overview);
+    await click('Mở trang Camera', overview);
+    expect(region('Camera VIEWER')).not.toBeNull();
+    expect(region('Lịch tuần')).toBeNull();
+    expect(overview.hidden).toBe(true);
+
+    await click('Trang của tôi', desktop());
+    expect(overview.hidden).toBe(false);
+    expect(button('Trang camera 2', overview)).toBeDefined();
+    expect(deps.overviewUnmounted).not.toHaveBeenCalled();
+  });
+
   it('keeps the Caregiver overview and its current page while switching sections', async () => {
     await render('CAREGIVER');
     await click('Trang camera 1');
@@ -332,12 +360,8 @@ describe('Dashboard navigation', () => {
 });
 
 describe('Dashboard alerts', () => {
-  it('opens the Viewer camera page and reports SOS success and failure without duplicate submits', async () => {
+  it('reports SOS success and failure from the Viewer overview without duplicate submits', async () => {
     await render('VIEWER');
-    expect(host.querySelector('[data-role="VIEWER"][data-page="cameras"]')).not.toBeNull();
-    expect(region('Camera VIEWER')).not.toBeNull();
-    expect(region('Camera Tổng quan')).toBeNull();
-    expect(desktop().textContent).not.toContain('Thành viên gia đình');
     let complete!: () => void;
     deps.sos.mockImplementationOnce(
       () =>
