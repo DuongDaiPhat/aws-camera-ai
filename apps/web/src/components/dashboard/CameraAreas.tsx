@@ -16,6 +16,7 @@ import type { Camera } from '@/types';
 import { LiveCameraViewport } from '@/components/cameras/LiveCameraViewport';
 import type { LiveStreamStatus } from '@/components/cameras/live/camera-reader';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { useCameraSnapshot } from '@/hooks/useCameraSnapshot';
 import { Icon } from '@/components/ui/Icon';
 import { reconcileCameraOrder, moveCamera } from '@/lib/camera-order';
 import styles from './camera-areas.module.css';
@@ -28,30 +29,49 @@ const labels: Record<string, string> = {
   DISABLED: 'Đã tắt',
 };
 
+function AreaSnapshot({ camera, paused }: { camera: Camera; paused: boolean }) {
+  const { preview } = useCameraSnapshot(camera.isEnabled ? camera.id : null, paused, 15_000);
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const url = camera.isEnabled && preview?.cameraId === camera.id ? preview.url : undefined;
+
+  if (url && url !== failedUrl) {
+    return <img alt="" src={url} loading="lazy" onError={() => setFailedUrl(url)} />;
+  }
+  return (
+    <span className={styles.artwork}>
+      <Icon name="camera" size={24} />
+    </span>
+  );
+}
+
 function AreaCard({
   camera,
   selected,
   editing = false,
   paused = false,
+  thumbnail = false,
   onSelect,
 }: {
   camera: Camera;
   selected: boolean;
   editing?: boolean;
   paused?: boolean;
+  thumbnail?: boolean;
   onSelect: () => void;
 }) {
   const [playback, setPlayback] = useState<LiveStreamStatus>('connecting');
   const online = camera.isEnabled && !paused && playback === 'live';
   const label = !camera.isEnabled
     ? labels.DISABLED
-    : online
-      ? 'Trực tuyến'
-      : playback === 'unavailable'
-        ? 'Chưa có tín hiệu'
-        : playback === 'unsupported'
-          ? 'Chưa hỗ trợ xem trực tiếp'
-          : (labels[camera.runtimeStatus] ?? 'Đang kết nối');
+    : thumbnail && camera.runtimeStatus === 'ONLINE'
+      ? 'Nguồn đang chạy'
+      : online
+        ? 'Trực tuyến'
+        : playback === 'unavailable'
+          ? 'Chưa có tín hiệu'
+          : playback === 'unsupported'
+            ? 'Chưa hỗ trợ xem trực tiếp'
+            : (labels[camera.runtimeStatus] ?? 'Đang kết nối');
   return (
     <button
       type="button"
@@ -62,8 +82,19 @@ function AreaCard({
       onClick={onSelect}
     >
       <span className={styles.image}>
-        <LiveCameraViewport camera={camera} compact paused={paused} onStatusChange={setPlayback} />
-        <span className={styles.dot} data-online={online} />
+        {thumbnail ? (
+          <AreaSnapshot camera={camera} paused={paused} />
+        ) : (
+          <>
+            <LiveCameraViewport
+              camera={camera}
+              compact
+              paused={paused}
+              onStatusChange={setPlayback}
+            />
+            <span className={styles.dot} data-online={online} />
+          </>
+        )}
       </span>
       <strong title={camera.name}>{camera.name}</strong>
       <small>{label}</small>
@@ -79,6 +110,7 @@ interface Props {
   isLoading: boolean;
   isAdmin: boolean;
   blocked?: boolean;
+  paused?: boolean;
   toggleLoadingMap: Record<string, boolean>;
   onToggle: (id: string, enabled: boolean) => Promise<boolean>;
   error?: string | null;
@@ -92,6 +124,7 @@ export function CameraAreas({
   isLoading,
   isAdmin,
   blocked,
+  paused,
   toggleLoadingMap,
   onToggle,
   error,
@@ -158,7 +191,8 @@ export function CameraAreas({
                 <AreaCard
                   camera={camera}
                   selected={camera.id === selectedId}
-                  paused={open}
+                  paused={open || paused}
+                  thumbnail
                   onSelect={() => onSelect(camera.id)}
                 />
               </div>
@@ -320,6 +354,7 @@ export function CameraAreas({
                         camera={camera}
                         selected={camera.id === selectedId}
                         editing={editing}
+                        paused={paused}
                         onSelect={() => {
                           onSelect(camera.id);
                           close();
