@@ -150,13 +150,14 @@ export function CameraSignalsProvider({
   return <Signals.Provider value={{ events, details, now }}>{children}</Signals.Provider>;
 }
 
-export function useCameraSignals(cameraId: string) {
+export function useCameraSignals(cameraId: string, clockOffsetMs = 0) {
   const { events, details, now } = useContext(Signals);
-  const alerts = cameraSignals(events, cameraId, now);
+  const serverNow = now - clockOffsetMs;
+  const alerts = cameraSignals(events, cameraId, serverNow);
   const boxes = alerts.flatMap((alert) => {
     const detail = details[alert.id];
     if (detail?.camera?.id !== cameraId || detail.id !== alert.id) return [];
-    return liveIncidentBoxes(detail, now).filter((box) => box.label === alert.kind);
+    return liveIncidentBoxes(detail, serverNow).filter((box) => box.label === alert.kind);
   });
   return { alerts, boxes };
 }

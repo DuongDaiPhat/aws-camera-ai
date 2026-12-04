@@ -45,7 +45,7 @@ export function LiveCameraViewport({
       session.isPublishing);
   const active = available && !paused && (eager || visible);
   const retaining = available && keepConnection;
-  const { data, error } = useCameraDebugStream(camera.id, active, retaining);
+  const { data, error, clockOffsetMs } = useCameraDebugStream(camera.id, active, retaining);
   const streamUrl = data?.streamUrl;
   const canRead =
     (active || retaining) && Boolean(streamUrl) && hasLiveSource(camera, session.isPublishing);
@@ -81,7 +81,12 @@ export function LiveCameraViewport({
           {(overlayHeight) =>
             active &&
             !compact && (
-              <CameraAnnotations cameraId={camera.id} people={people} height={overlayHeight} />
+              <CameraAnnotations
+                cameraId={camera.id}
+                clockOffsetMs={clockOffsetMs}
+                people={people}
+                height={overlayHeight}
+              />
             )
           }
         </CameraStreamViewport>

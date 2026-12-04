@@ -186,49 +186,53 @@ it.each([-5000, 5000])('accepts a recent detection with a %i ms viewer clock off
   expect(liveIncidentBoxes(detail, now + offset)).toHaveLength(1);
 });
 
-it('shows confirmed geometry as soon as that camera detail arrives, even if another camera is delayed', async () => {
-  vi.useFakeTimers();
-  const now = Date.now();
-  const fire = incident('fast-fire', 'FIRE_SMOKE_DETECTED', now);
-  const other = {
-    ...incident('slow-fall', 'FALL_DETECTED', now),
-    camera: { id: 'other', name: 'Cổng' },
-  };
-  const detail = {
-    ...fire,
-    aiResults: [
-      {
-        module: 'M3_FIRE',
-        label: fire.eventType,
-        status: 'SUCCESS',
-        confidence: 0.9,
-        metadata: { confirmedAt: new Date(now).toISOString() },
-        boundingBox: { x: 0.1, y: 0.1, width: 0.3, height: 0.3 },
-      },
-    ],
-  } as unknown as EventDetail;
-  vi.mocked(fetchEventDetail).mockImplementation(
-    (id) =>
-      new Promise((resolve) => {
-        if (id === fire.id) setTimeout(() => resolve(detail), 2000);
-      }),
-  );
-  const host = document.createElement('div');
-  const root = createRoot(host);
-  try {
-    await act(async () =>
-      root.render(
-        <CameraSignalsProvider events={[fire, other]}>
-          <CameraAnnotations cameraId="cam" people={[]} height={562.5} />
-        </CameraSignalsProvider>,
-      ),
+it.each([0, 5000])(
+  'shows confirmed geometry after a two-second delay with a %i ms client offset',
+  async (offset) => {
+    vi.useFakeTimers();
+    const now = Date.now() - offset;
+    const fire = incident('fast-fire', 'FIRE_SMOKE_DETECTED', now);
+    const other = {
+      ...incident('slow-fall', 'FALL_DETECTED', now),
+      camera: { id: 'other', name: 'Cổng' },
+    };
+    const detail = {
+      ...fire,
+      aiResults: [
+        {
+          module: 'M3_FIRE',
+          label: fire.eventType,
+          status: 'SUCCESS',
+          confidence: 0.9,
+          metadata: { confirmedAt: new Date(now).toISOString() },
+          boundingBox: { x: 0.1, y: 0.1, width: 0.3, height: 0.3 },
+        },
+      ],
+    } as unknown as EventDetail;
+    vi.mocked(fetchEventDetail).mockImplementation(
+      (id) =>
+        new Promise((resolve) => {
+          if (id === fire.id) setTimeout(() => resolve(detail), 2000);
+        }),
     );
-    expect(host.querySelector('[data-signal="fire"]')).not.toBeNull();
-    expect(host.querySelector('svg > g')).toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    expect(host.querySelector('svg > g')).not.toBeNull();
-  } finally {
-    await act(async () => root.unmount());
-    vi.useRealTimers();
-  }
-});
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const cameraClock = { clockOffsetMs: offset };
+    try {
+      await act(async () =>
+        root.render(
+          <CameraSignalsProvider events={[fire, other]}>
+            <CameraAnnotations cameraId="cam" people={[]} height={562.5} {...cameraClock} />
+          </CameraSignalsProvider>,
+        ),
+      );
+      expect(host.querySelector('[data-signal="fire"]')).not.toBeNull();
+      expect(host.querySelector('svg > g')).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(host.querySelector('svg > g')).not.toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      vi.useRealTimers();
+    }
+  },
+);

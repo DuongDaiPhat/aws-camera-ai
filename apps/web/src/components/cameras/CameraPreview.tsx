@@ -56,7 +56,11 @@ export function CameraPreview({ camera, fitHeight = false }: CameraPreviewProps)
   const [showZone, toggleZone] = useStoredToggle(`cam_debug_zone_${camera.id}`, true);
 
   const [zones, setZones] = useState<CameraZone[]>([]);
-  const { data: debugData, error: loadError } = useCameraDebugStream(camera.id, camera.isEnabled);
+  const {
+    data: debugData,
+    error: loadError,
+    clockOffsetMs,
+  } = useCameraDebugStream(camera.id, camera.isEnabled);
   const [zoneError, setZoneError] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -119,6 +123,7 @@ export function CameraPreview({ camera, fitHeight = false }: CameraPreviewProps)
               camera.isEnabled && (
                 <CameraAnnotations
                   cameraId={camera.id}
+                  clockOffsetMs={clockOffsetMs}
                   people={showPerson ? detectedPeople : []}
                   height={overlayHeight}
                   showFootpoint={showZone}

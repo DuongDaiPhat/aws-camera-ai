@@ -70,7 +70,11 @@ export function CameraGridTile({
   onToggleFocus,
 }: CameraGridTileProps) {
   const [playback, setPlayback] = useState<{ id: string; status: LiveStreamStatus } | null>(null);
-  const { data: debugData, error: hasError } = useCameraDebugStream(camera.id, camera.isEnabled);
+  const {
+    data: debugData,
+    error: hasError,
+    clockOffsetMs,
+  } = useCameraDebugStream(camera.id, camera.isEnabled);
 
   const personDetections = useLivePersonDetections(
     debugData,
@@ -138,6 +142,7 @@ export function CameraGridTile({
               showDetections && (
                 <CameraAnnotations
                   cameraId={camera.id}
+                  clockOffsetMs={clockOffsetMs}
                   people={personDetections}
                   height={overlayHeight}
                 />

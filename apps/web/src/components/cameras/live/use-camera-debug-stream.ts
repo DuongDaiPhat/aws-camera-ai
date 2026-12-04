@@ -12,6 +12,7 @@ const READ_URL_TTL_MS = 28_000;
 interface Snapshot {
   data: CameraDebugStream | null;
   error: boolean;
+  clockOffsetMs?: number;
 }
 type Listener = (snapshot: Snapshot) => void;
 interface Subscription {
@@ -69,6 +70,7 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
   current.listeners.add(listener);
   listener(current.snapshot);
   async function poll(): Promise<void> {
+    const startedAt = Date.now();
     try {
       const data = await fetchCameraDebugStream(cameraId, current.controller.signal);
       if (current.stopped) return;
@@ -77,13 +79,19 @@ export function subscribeCameraDebug(cameraId: string, listener: Listener): () =
       if (data.streamUrl) {
         readUrls.set(cameraId, { url: data.streamUrl, expiresAt: Date.now() + READ_URL_TTL_MS });
       } else forgetCameraRead(cameraId);
-      current.snapshot = { data, error: false };
+      const clockOffsetMs =
+        typeof data.serverTime === 'number' && Number.isFinite(data.serverTime)
+          ? (startedAt + Date.now()) / 2 - data.serverTime
+          : undefined;
+      current.snapshot = { data, error: false, clockOffsetMs };
     } catch (error) {
       if (current.stopped) return;
       // Keep an established player on transient API failures. The tracker expires old boxes.
       const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
       if (denied) forgetCameraRead(cameraId);
-      current.snapshot = { data: denied ? null : current.snapshot.data, error: true };
+      current.snapshot = denied
+        ? { data: null, error: true }
+        : { ...current.snapshot, error: true };
     }
     for (const notify of current.listeners) notify(current.snapshot);
     if (!current.stopped) {
