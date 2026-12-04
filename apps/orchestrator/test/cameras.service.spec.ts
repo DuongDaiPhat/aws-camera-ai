@@ -690,6 +690,37 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       expect(debug.activeZones).toEqual(['vung_1']);
     });
 
+    it('returns a read URL while the first snapshot is still loading', async () => {
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      let finishSnapshot!: (key: string) => void;
+      repository.findLatestSnapshotKey.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSnapshot = resolve;
+          }),
+      );
+      storageService.getPresignedUrl.mockResolvedValueOnce({
+        url: 'http://minio/latest.jpg',
+        expiresAt: new Date(),
+      });
+      const response = service.getCameraDebugStream(mockCamera.id);
+      try {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        const stillWaiting = Symbol('still waiting');
+        const first = await Promise.race([response, Promise.resolve(stillWaiting)]);
+        expect(first).toEqual(
+          expect.objectContaining({ streamUrl: expect.any(String), snapshotUrl: null }),
+        );
+      } finally {
+        finishSnapshot('latest.jpg');
+        await response;
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect((await service.getCameraDebugStream(mockCamera.id)).snapshotUrl).toBe(
+        'http://minio/latest.jpg',
+      );
+    });
+
     it('drops stale in-flight background debug cache refresh if camera is disabled concurrently', async () => {
       const enabledCamera: CameraAggregateRecord = { ...mockCamera, is_enabled: true };
       const disabledCamera: CameraAggregateRecord = {

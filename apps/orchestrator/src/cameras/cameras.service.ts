@@ -868,22 +868,18 @@ export class CamerasService implements CameraConfigPortV1 {
     return url;
   }
 
-  private scheduleDebugRefresh(
-    cameraId: string,
-    refreshCamera: boolean,
-    refreshSnapshot: boolean,
-  ): void {
+  private scheduleDebugRefresh(cameraId: string, kind: 'camera' | 'snapshot'): void {
+    const key = `${kind}:${cameraId}`;
     const generation = this.getDebugCacheGeneration(cameraId);
-    if (this.debugRefreshInFlight.get(cameraId) === generation) return;
-    this.debugRefreshInFlight.set(cameraId, generation);
-    void Promise.all([
-      refreshCamera ? this.refreshDebugCamera(cameraId) : Promise.resolve(),
-      refreshSnapshot ? this.refreshDebugSnapshot(cameraId) : Promise.resolve(),
-    ])
+    if (this.debugRefreshInFlight.get(key) === generation) return;
+    this.debugRefreshInFlight.set(key, generation);
+    const refresh =
+      kind === 'camera' ? this.refreshDebugCamera(cameraId) : this.refreshDebugSnapshot(cameraId);
+    void refresh
       .catch(() => undefined)
       .finally(() => {
-        if (this.debugRefreshInFlight.get(cameraId) === generation) {
-          this.debugRefreshInFlight.delete(cameraId);
+        if (this.debugRefreshInFlight.get(key) === generation) {
+          this.debugRefreshInFlight.delete(key);
         }
       });
   }
@@ -892,11 +888,10 @@ export class CamerasService implements CameraConfigPortV1 {
     const now = Date.now();
     const cachedCamera = this.debugCameraCache.get(cameraId);
     let camera: CameraAggregateRecord;
-    let shouldRefreshCamera = false;
 
     if (cachedCamera) {
       camera = cachedCamera.camera;
-      shouldRefreshCamera = cachedCamera.expiresAt <= now;
+      if (cachedCamera.expiresAt <= now) this.scheduleDebugRefresh(cameraId, 'camera');
     } else {
       const loaded = await this.refreshDebugCamera(cameraId);
       if (!loaded) {
@@ -908,18 +903,8 @@ export class CamerasService implements CameraConfigPortV1 {
     }
 
     const cachedSnapshot = this.debugSnapshotCache.get(cameraId);
-    let snapshotUrl: string | null;
-    let shouldRefreshSnapshot = false;
-
-    if (cachedSnapshot) {
-      snapshotUrl = cachedSnapshot.url;
-      shouldRefreshSnapshot = cachedSnapshot.expiresAt <= now;
-    } else {
-      snapshotUrl = await this.refreshDebugSnapshot(cameraId);
-    }
-
-    if (shouldRefreshCamera || shouldRefreshSnapshot) {
-      this.scheduleDebugRefresh(cameraId, shouldRefreshCamera, shouldRefreshSnapshot);
+    if (!cachedSnapshot || cachedSnapshot.expiresAt <= now) {
+      this.scheduleDebugRefresh(cameraId, 'snapshot');
     }
 
     const readSession = this.cameraSourcesService.createBrowserReadSession(
@@ -934,7 +919,7 @@ export class CamerasService implements CameraConfigPortV1 {
     return {
       cameraId: camera.id,
       streamUrl: readSession.streamUrl,
-      snapshotUrl,
+      snapshotUrl: cachedSnapshot?.url ?? null,
       serverTime,
       detectionFrames: isCameraActive
         ? this.detectionTracker.frames
