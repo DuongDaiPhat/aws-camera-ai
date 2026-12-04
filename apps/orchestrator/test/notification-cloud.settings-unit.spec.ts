@@ -304,6 +304,52 @@ describe('EmailNotificationSettingsService unit edge cases', () => {
     );
   });
 
+  it('keeps the verified address and skips a duplicate confirmation for the pending replacement', async () => {
+    const previous = {
+      enabled: true,
+      email: 'active@example.com',
+      registration_id: 'active-id',
+      topic_arn: prefix + 'active-id',
+      confirmation_sent: true,
+      verified_at: new Date(Date.now() - 120_000),
+      requested_at: new Date(),
+      requests_today: 1,
+      pending_email: 'pending@example.com',
+      pending_registration_id: 'pending-id',
+      pending_topic_arn: prefix + 'pending-id',
+      pending_requested_at: new Date(),
+      pending_confirmation_sent: true,
+    };
+    const transactionQuery = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ email: previous.email }] })
+      .mockResolvedValueOnce({ rows: [previous] });
+    const query = jest
+      .fn()
+      .mockResolvedValue({ rows: [{ ...previous, account_email: previous.email }] });
+    const transaction = jest.fn((callback) => callback({ query: transactionQuery }));
+    const register = jest.fn();
+    const service = new EmailNotificationSettingsService(
+      validEmailConfig,
+      { query, transaction } as any,
+      { register } as any,
+    );
+
+    await expect(
+      service.set('u1', { enabled: true, email: previous.pending_email }),
+    ).resolves.toMatchObject({
+      email: previous.email,
+      status: 'VERIFIED',
+      pendingEmail: previous.pending_email,
+      pendingConfirmationSent: true,
+    });
+    expect(register).not.toHaveBeenCalled();
+    expect(transactionQuery.mock.calls.map(([sql]) => sql.trimStart())).toEqual([
+      expect.stringMatching(/^SELECT email FROM users/),
+      expect.stringMatching(/^SELECT \* FROM user_email_alert_settings/),
+    ]);
+  });
+
   it('stages replacement email in pending columns, reverts cleanly, and promotes on confirmation', async () => {
     const query = jest.fn();
     const transaction = jest.fn();

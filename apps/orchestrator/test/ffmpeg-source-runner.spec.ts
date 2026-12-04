@@ -64,6 +64,18 @@ describe('FfmpegSourceRunnerService (Slice CAM)', () => {
   });
 
   describe('Validation an toàn', () => {
+    it('rejects non-RTSP URLs before invoking FFmpeg', async () => {
+      await expect(
+        service.start({
+          cameraId: mockCameraId,
+          slug: mockSlug,
+          rtspUrl: 'https://192.0.2.12/stream',
+        }),
+      ).resolves.toMatchObject({ success: false, errorCode: 'INVALID_RTSP_URL' });
+      expect(child_process.spawn).not.toHaveBeenCalled();
+      expect(service.isRunning(mockCameraId)).toBe(false);
+    });
+
     it('tu choi neu slug khong hop le', async () => {
       const result = await service.start({
         cameraId: mockCameraId,
@@ -367,6 +379,43 @@ describe('FfmpegSourceRunnerService (Slice CAM)', () => {
   });
 
   describe('Dung tien trinh', () => {
+    it('stops the previous relay before replacing it and stops the replacement on shutdown', async () => {
+      const previous = Object.assign(new EventEmitter(), {
+        pid: 123,
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      const replacement = Object.assign(new EventEmitter(), {
+        pid: 124,
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      previous.kill.mockImplementation(() => previous.emit('exit', 0, 'SIGTERM'));
+      replacement.kill.mockImplementation(() => replacement.emit('exit', 0, 'SIGTERM'));
+      const options = {
+        cameraId: mockCameraId,
+        slug: mockSlug,
+        rtspUrl: 'rtsp://192.0.2.12/stream',
+      };
+      mockSpawn(previous);
+      await expect(service.start(options)).resolves.toEqual({ success: true, pid: 123 });
+      const spawn = child_process.spawn as jest.Mock;
+      spawn.mockImplementationOnce(() => {
+        expect(previous.kill).toHaveBeenCalledWith('SIGTERM');
+        void Promise.resolve().then(() => replacement.emit('spawn'));
+        return replacement;
+      });
+
+      await expect(service.start(options)).resolves.toEqual({ success: true, pid: 124 });
+      expect(service.getPid(mockCameraId)).toBe(124);
+      await service.onApplicationShutdown();
+
+      expect(replacement.kill).toHaveBeenCalledWith('SIGTERM');
+      expect(service.isRunning(mockCameraId)).toBe(false);
+      expect(service.getPid(mockCameraId)).toBeUndefined();
+      expect(spawn).toHaveBeenCalledTimes(2);
+    });
+
     it('gui SIGTERM va giai phong process khoi active list', async () => {
       (fs.existsSync as jest.Mock).mockReturnValue(true);
 
