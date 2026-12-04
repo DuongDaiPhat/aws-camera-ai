@@ -417,6 +417,7 @@
 }
 
 .mediaToolbar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1443,6 +1444,15 @@
   }
   .confirmationActions > :only-child {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .confirmationActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .confirmationActions > button {
+    white-space: normal;
   }
 }
 

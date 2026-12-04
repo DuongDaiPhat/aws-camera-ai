@@ -21,9 +21,7 @@
     padding: 12px;
     gap: 12px;
   }
-  .subTabs,
-  .actionsRow {
-    flex-wrap: wrap;
+  .subTabs {
     gap: 6px;
   }
   .subTabs .subTabBtn {
@@ -116,6 +114,7 @@
 /* Radio / Checkbox Groups */
 .radioGroup {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   margin-top: 4px;
 }
@@ -278,6 +277,8 @@
 
 .fileInfoCard {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
@@ -290,6 +291,14 @@
 .fileName {
   font-weight: 600;
   color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .actionsRow {
+    gap: 6px;
+  }
 }
 
 .fileSize {

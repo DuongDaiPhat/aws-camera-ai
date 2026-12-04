@@ -377,6 +377,7 @@
     aspect-ratio: 16 / 9;
     height: auto;
     min-height: 0;
+    container-type: inline-size;
     --camera-placeholder-footer-space: 32px;
   }
   .liveFrame {
