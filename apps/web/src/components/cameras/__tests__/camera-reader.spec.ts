@@ -115,6 +115,23 @@ it('posts the offer after a direct candidate settles without waiting for ICE com
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
+it('releases a parked reader immediately once its last visual consumer leaves', async () => {
+  const stopParked = subscribeCameraRead(address, vi.fn());
+  const stopAlsoParked = subscribeCameraRead(address, vi.fn());
+  await flush();
+  const peer = Peer.instances[0]!;
+  peer.ontrack?.({ streams: [{} as MediaStream] } as unknown as RTCTrackEvent);
+
+  stopParked(true);
+  expect(peer.close).not.toHaveBeenCalled();
+  stopAlsoParked(true);
+  expect(peer.close).toHaveBeenCalledOnce();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    'http://localhost:8889/cam_test/whep/session',
+    expect.objectContaining({ method: 'DELETE' }),
+  );
+});
+
 it('bounds the wait when gathering does not finish and no candidate is available', async () => {
   dispose.push(subscribeCameraRead(address, vi.fn()));
   const peer = Peer.instances[0]!;

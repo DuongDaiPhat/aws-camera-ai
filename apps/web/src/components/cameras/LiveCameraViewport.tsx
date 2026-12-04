@@ -5,7 +5,7 @@ import type { Camera } from '@/types';
 import { Icon } from '@/components/ui/Icon';
 import { CameraStreamViewport } from './CameraStreamViewport';
 import { CameraAnnotations } from './CameraAnnotations';
-import { useCameraDebugStream } from './live/use-camera-debug-stream';
+import { COMPACT_STREAM_POLL_MS, useCameraDebugStream } from './live/use-camera-debug-stream';
 import { useLivePersonDetections } from './live/use-live-person-detections';
 import { useWebcamSession } from './source/webcam-session-manager';
 import { hasLiveSource } from './live/live-stream-state';
@@ -45,7 +45,12 @@ export function LiveCameraViewport({
       session.isPublishing);
   const active = available && !paused && (eager || visible);
   const retaining = available && keepConnection;
-  const { data, error, clockOffsetMs } = useCameraDebugStream(camera.id, active, retaining);
+  const { data, error, clockOffsetMs } = useCameraDebugStream(
+    camera.id,
+    active,
+    retaining,
+    compact ? COMPACT_STREAM_POLL_MS : undefined,
+  );
   const streamUrl = data?.streamUrl;
   const canRead =
     (active || retaining) && Boolean(streamUrl) && hasLiveSource(camera, session.isPublishing);

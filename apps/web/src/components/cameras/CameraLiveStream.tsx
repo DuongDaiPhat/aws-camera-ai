@@ -46,9 +46,14 @@ export function CameraLiveStream({
   const key = cameraReadKey(streamUrl);
   const address = useRef(streamUrl);
   address.current = streamUrl;
+  const parked = useRef(suspended);
+  parked.current = suspended;
   const [read, setRead] = useState({ key: '', snapshot: EMPTY });
   const [playingStream, setPlayingStream] = useState<MediaStream | null>(null);
+  const currentPlayingStream = useRef(playingStream);
+  currentPlayingStream.current = playingStream;
   const [blockedStream, setBlockedStream] = useState<MediaStream | null>(null);
+  const startedStream = useRef<MediaStream | null>(null);
   const stallTimer = useRef<ReturnType<typeof setTimeout>>();
   const snapshot = read.key === key ? read.snapshot : EMPTY;
   const needsManualPlay =
@@ -58,11 +63,19 @@ export function CameraLiveStream({
     snapshot.status === 'live' && (needsManualPlay || playingStream !== snapshot.stream)
       ? 'connecting'
       : snapshot.status;
+  const waitingForFirstFrame =
+    snapshot.status === 'live' &&
+    Boolean(snapshot.stream) &&
+    startedStream.current !== snapshot.stream;
 
-  useEffect(
-    () => subscribeCameraRead(address.current, (snapshot) => setRead({ key, snapshot }), cameraId),
-    [cameraId, key],
-  );
+  useEffect(() => {
+    const unsubscribe = subscribeCameraRead(
+      address.current,
+      (snapshot) => setRead({ key, snapshot }),
+      cameraId,
+    );
+    return () => unsubscribe(parked.current);
+  }, [cameraId, key]);
   useEffect(() => refreshCameraReadUrl(streamUrl), [streamUrl]);
   useEffect(() => {
     const node = video.current;
@@ -106,6 +119,12 @@ export function CameraLiveStream({
     const hasFrameCallback = Boolean(node?.requestVideoFrameCallback);
     const decoded = () => {
       lastProgressAt = Date.now();
+      clearTimeout(stallTimer.current);
+      stallTimer.current = undefined;
+      if (currentPlayingStream.current !== snapshot.stream) {
+        startedStream.current = snapshot.stream;
+        setPlayingStream(snapshot.stream);
+      }
       frame = node?.requestVideoFrameCallback(decoded);
     };
     if (hasFrameCallback) frame = node!.requestVideoFrameCallback(decoded);
@@ -159,6 +178,7 @@ export function CameraLiveStream({
           clearTimeout(stallTimer.current);
           stallTimer.current = undefined;
           setBlockedStream(null);
+          startedStream.current = snapshot.stream;
           setPlayingStream(snapshot.stream);
         }}
         onWaiting={handleStall}
@@ -173,12 +193,19 @@ export function CameraLiveStream({
       />
       {needsManualPlay ? (
         <div className={styles.state} data-poster={showPoster}>
-          <button type="button" onClick={() => void video.current?.play()?.catch(() => undefined)}>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              void video.current?.play()?.catch(() => undefined);
+            }}
+          >
             Chạm để phát
           </button>
         </div>
       ) : (
-        status !== 'live' && (
+        status !== 'live' &&
+        !waitingForFirstFrame && (
           <div className={styles.state} data-poster={showPoster} role="status">
             <CameraOff aria-hidden="true" />
             <strong>

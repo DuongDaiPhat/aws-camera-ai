@@ -132,6 +132,7 @@ export function CameraGridTile({
           <CameraStreamViewport
             cameraId={camera.id}
             streamUrl={debugData.streamUrl}
+            poster={debugData.snapshotUrl ?? undefined}
             title={camera.name}
             width={camera.detectWidth}
             height={camera.detectHeight}

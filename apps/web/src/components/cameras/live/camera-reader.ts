@@ -233,7 +233,7 @@ export function subscribeCameraRead(
   address: string,
   listener: Listener,
   cameraId?: string,
-): () => void {
+): (immediate?: boolean) => void {
   const key = cameraReadKey(address);
   let reader = readers.get(key);
   if (!reader) {
@@ -245,13 +245,15 @@ export function subscribeCameraRead(
   reader.listeners.add(listener);
   listener(reader.snapshot);
   if (reader.listeners.size === 1) reader.resume();
-  return () => {
+  return (immediate = false) => {
     if (!reader.listeners.delete(listener) || reader.listeners.size || readers.get(key) !== reader)
       return;
-    reader.closeWhenIdle(() => {
+    const close = () => {
       reader.stop();
       readers.delete(key);
-    });
+    };
+    if (immediate) close();
+    else reader.closeWhenIdle(close);
   };
 }
 

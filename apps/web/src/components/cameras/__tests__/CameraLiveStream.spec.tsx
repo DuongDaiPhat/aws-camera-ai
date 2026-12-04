@@ -84,6 +84,18 @@ it('preserves live status across short stalls and reconnects if playback stops',
 });
 
 it('offers manual playback when the browser blocks autoplay', async () => {
+  const selectTile = vi.fn();
+  await act(async () =>
+    root.render(
+      <div onClick={selectTile}>
+        <CameraLiveStream
+          streamUrl="http://localhost:8889/cam/?token=private"
+          title="Camera thử nghiệm"
+          onStatusChange={status}
+        />
+      </div>,
+    ),
+  );
   vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(
     new DOMException('User action required', 'NotAllowedError'),
   );
@@ -93,8 +105,30 @@ it('offers manual playback when the browser blocks autoplay', async () => {
   await act(async () => vi.advanceTimersByTimeAsync(11_000));
   expect(reader.retryCameraRead).not.toHaveBeenCalled();
   await act(async () => button.click());
+  expect(selectTile).not.toHaveBeenCalled();
   await act(async () => host.querySelector('video')!.dispatchEvent(new Event('playing')));
   expect(status).toHaveBeenLastCalledWith('live');
+});
+
+it('cancels a pending stall as soon as a new frame is decoded', async () => {
+  const video = host.querySelector('video')!;
+  let decoded!: VideoFrameRequestCallback;
+  video.requestVideoFrameCallback = (callback) => {
+    decoded = callback;
+    return 1;
+  };
+  video.cancelVideoFrameCallback = vi.fn();
+  await act(async () => emit({ status: 'live', stream: {} as MediaStream }));
+  expect(host.querySelector('[role=status]')).toBeNull();
+  await act(async () => decoded(0, {} as VideoFrameCallbackMetadata));
+  expect(status).toHaveBeenLastCalledWith('live');
+
+  await act(async () => video.dispatchEvent(new Event('waiting')));
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  await act(async () => decoded(0, {} as VideoFrameCallbackMetadata));
+  await act(async () => vi.advanceTimersByTimeAsync(600));
+  expect(status).toHaveBeenLastCalledWith('live');
+  expect(reader.retryCameraRead).not.toHaveBeenCalled();
 });
 
 it('resumes the same receiver with no playback watchdog while parked', async () => {
