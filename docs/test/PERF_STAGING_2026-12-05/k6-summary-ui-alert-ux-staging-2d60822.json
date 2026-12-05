@@ -1,0 +1,307 @@
+{
+  "meta": {
+    "suite": "PERF-UI-ALERT-001",
+    "target": "https://argusai-staging.duckdns.org"
+  },
+  "metrics": {
+    "browser_data_sent": {
+      "contains": "data",
+      "values": {
+        "count": 66050,
+        "rate": 5153.001388088286
+      },
+      "type": "counter"
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 1,
+        "max": 1,
+        "value": 1
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      }
+    },
+    "ui_alert_inbox_open_ms": {
+      "contains": "time",
+      "values": {
+        "max": 263,
+        "p(90)": 263,
+        "p(95)": 263,
+        "avg": 263,
+        "min": 263,
+        "med": 263
+      },
+      "type": "trend"
+    },
+    "browser_http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 61,
+        "rate": 0.031746031746031744,
+        "passes": 2
+      }
+    },
+    "browser_web_vital_fcp": {
+      "values": {
+        "p(95)": 280,
+        "avg": 280,
+        "min": 280,
+        "med": 280,
+        "max": 280,
+        "p(90)": 280
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "browser_web_vital_lcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 2380,
+        "max": 2380,
+        "p(90)": 2380,
+        "p(95)": 2380,
+        "avg": 2380,
+        "min": 2380
+      }
+    },
+    "ui_alert_bell_open_ms": {
+      "contains": "time",
+      "values": {
+        "avg": 119,
+        "min": 119,
+        "med": 119,
+        "max": 119,
+        "p(90)": 119,
+        "p(95)": 119
+      },
+      "thresholds": {
+        "p(95)<=1000": {
+          "ok": true
+        }
+      },
+      "type": "trend"
+    },
+    "browser_http_req_duration": {
+      "contains": "time",
+      "values": {
+        "avg": 94.00530173015872,
+        "min": 0.033999,
+        "med": 60.982,
+        "max": 263.298,
+        "p(90)": 197.287001,
+        "p(95)": 215.7454009
+      },
+      "type": "trend"
+    },
+    "ui_alert_detail_modal_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 133,
+        "min": 133,
+        "med": 133,
+        "max": 133,
+        "p(90)": 133,
+        "p(95)": 133
+      },
+      "thresholds": {
+        "p(95)<=2500": {
+          "ok": true
+        }
+      }
+    },
+    "browser_web_vital_cls": {
+      "type": "trend",
+      "contains": "default",
+      "values": {
+        "p(90)": 0.13791515282734268,
+        "p(95)": 0.13791515282734268,
+        "avg": 0.13791515282734268,
+        "min": 0.13791515282734268,
+        "med": 0.13791515282734268,
+        "max": 0.13791515282734268
+      }
+    },
+    "data_received": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "type": "counter",
+      "contains": "data"
+    },
+    "iterations": {
+      "contains": "default",
+      "values": {
+        "count": 1,
+        "rate": 0.07801667506568186
+      },
+      "type": "counter"
+    },
+    "browser_data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 5260476,
+        "rate": 410404.8467828178
+      }
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 2,
+        "fails": 0
+      }
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "ui_alert_console_errors_total": {
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "browser_web_vital_ttfb": {
+      "values": {
+        "avg": 41.100000001490116,
+        "min": 41.100000001490116,
+        "med": 41.100000001490116,
+        "max": 41.100000001490116,
+        "p(90)": 41.100000001490116,
+        "p(95)": 41.100000001490116
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 12183.468,
+        "avg": 12183.468,
+        "min": 12183.468,
+        "med": 12183.468,
+        "max": 12183.468,
+        "p(90)": 12183.468
+      }
+    },
+    "ui_alert_ok_rate": {
+      "thresholds": {
+        "rate>=0.95": {
+          "ok": true
+        }
+      },
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 2,
+        "fails": 0
+      }
+    },
+    "ui_alert_evidence_img_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 184,
+        "p(90)": 184,
+        "p(95)": 184,
+        "avg": 184,
+        "min": 184,
+        "med": 184
+      }
+    }
+  },
+  "root_group": {
+    "groups": [],
+    "checks": [
+      {
+        "name": "NotificationBell popover loaded",
+        "path": "::NotificationBell popover loaded",
+        "id": "25f0c192a3bf137c09cf61da4c682091",
+        "passes": 1,
+        "fails": 0
+      },
+      {
+        "passes": 1,
+        "fails": 0,
+        "name": "Notification inbox loaded",
+        "path": "::Notification inbox loaded",
+        "id": "5add7b79ff95104c979d5c165dafdb57"
+      }
+    ],
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "details": {
+    "suite": "PERF-UI-ALERT-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "executedAt": "2026-12-05T14:12:47.183Z",
+    "sseCheck": {
+      "sseConnectionsOpened": 1,
+      "p0PollRequestsIn9s": 3,
+      "totalP0PollRequests": 6
+    },
+    "bellCheck": {
+      "elapsedMs": 119,
+      "ok": true,
+      "details": {
+        "itemCount": 5,
+        "hasEmptyText": false,
+        "badgeText": "59"
+      }
+    },
+    "inboxCheck": {
+      "elapsedMs": 263,
+      "ok": true,
+      "details": {
+        "eventRowsToday": 10,
+        "emptyToday": false,
+        "hasHeading": true
+      }
+    },
+    "detailModalCheck": {
+      "opened": true,
+      "via": "NotificationInbox.row",
+      "modalElapsedMs": 133,
+      "evidenceElapsedMs": 184,
+      "imageState": {
+        "imgCount": 1,
+        "loadedImgCount": 1,
+        "brokenImgCount": 0
+      }
+    },
+    "errors": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": []
+    }
+  }
+}

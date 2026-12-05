@@ -1,0 +1,479 @@
+{
+  "meta": {
+    "suite": "PERF-UI-CAM-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "switchCycles": 5,
+    "idleAuditSeconds": 10
+  },
+  "metrics": {
+    "browser_http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 2,
+        "fails": 117,
+        "rate": 0.01680672268907563
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 1,
+        "max": 1,
+        "value": 1
+      }
+    },
+    "ui_cam_initial_camera_settle_ms": {
+      "contains": "time",
+      "values": {
+        "med": 765,
+        "max": 765,
+        "p(90)": 765,
+        "p(95)": 765,
+        "avg": 765,
+        "min": 765
+      },
+      "type": "trend"
+    },
+    "checks": {
+      "values": {
+        "fails": 0,
+        "rate": 1,
+        "passes": 6
+      },
+      "type": "rate",
+      "contains": "default"
+    },
+    "ui_cam_initial_dashboard_ready_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 705,
+        "min": 705,
+        "med": 705,
+        "max": 705,
+        "p(90)": 705,
+        "p(95)": 705
+      }
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "ui_cam_console_errors_total": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "browser_data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 167606,
+        "rate": 6859.2359319621055
+      }
+    },
+    "browser_web_vital_lcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 9394,
+        "max": 18524,
+        "p(90)": 16698,
+        "p(95)": 17611,
+        "avg": 9394,
+        "min": 264
+      }
+    },
+    "browser_web_vital_cls": {
+      "type": "trend",
+      "contains": "default",
+      "values": {
+        "avg": 0.19603735441984954,
+        "min": 0,
+        "med": 0.19603735441984954,
+        "max": 0.3920747088396991,
+        "p(90)": 0.35286723795572916,
+        "p(95)": 0.3724709733977141
+      }
+    },
+    "browser_http_req_duration": {
+      "contains": "time",
+      "values": {
+        "avg": 94.51281515966384,
+        "min": 0.039,
+        "med": 54.384999,
+        "max": 491.729,
+        "p(90)": 212.5051998,
+        "p(95)": 321.5717000999999
+      },
+      "type": "trend"
+    },
+    "ui_cam_tab_return_dom_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 115.8,
+        "p(95)": 116.4,
+        "avg": 113,
+        "min": 110,
+        "med": 114,
+        "max": 117
+      }
+    },
+    "ui_cam_tab_return_api_reqs": {
+      "type": "trend",
+      "contains": "default",
+      "values": {
+        "avg": 3,
+        "min": 3,
+        "med": 3,
+        "max": 3,
+        "p(90)": 3,
+        "p(95)": 3
+      }
+    },
+    "browser_web_vital_fcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 284,
+        "min": 264,
+        "med": 284,
+        "max": 304,
+        "p(90)": 300,
+        "p(95)": 302
+      }
+    },
+    "browser_data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 10093100,
+        "rate": 413057.7317332717
+      }
+    },
+    "iterations": {
+      "values": {
+        "count": 1,
+        "rate": 0.040924763623987837
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "vus": {
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      },
+      "type": "gauge",
+      "contains": "default"
+    },
+    "ui_cam_idle_total_api_reqs_10s": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 5,
+        "min": 5,
+        "max": 5
+      }
+    },
+    "ui_cam_idle_api_req_per_sec": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "max": 0.5,
+        "value": 0.5,
+        "min": 0.5
+      }
+    },
+    "browser_web_vital_inp": {
+      "values": {
+        "p(90)": 0,
+        "p(95)": 0,
+        "avg": 0,
+        "min": 0,
+        "med": 0,
+        "max": 0
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "ui_cam_tab_return_reload_ms": {
+      "contains": "time",
+      "values": {
+        "med": 166,
+        "max": 176,
+        "p(90)": 172,
+        "p(95)": 174,
+        "avg": 166.2,
+        "min": 161
+      },
+      "thresholds": {
+        "p(95)<=2000": {
+          "ok": true
+        }
+      },
+      "type": "trend"
+    },
+    "browser_web_vital_ttfb": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 50.5,
+        "min": 50.5,
+        "med": 50.5,
+        "max": 50.5,
+        "p(90)": 50.5,
+        "p(95)": 50.5
+      }
+    },
+    "iteration_duration": {
+      "values": {
+        "avg": 23531.5644,
+        "min": 23531.5644,
+        "med": 23531.5644,
+        "max": 23531.5644,
+        "p(90)": 23531.5644,
+        "p(95)": 23531.5644
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "rate": 0,
+        "count": 0
+      }
+    },
+    "ui_cam_idle_debug_stream_reqs_10s": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 0,
+        "max": 0,
+        "value": 0
+      }
+    },
+    "ui_cam_reload_ok_rate": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 5,
+        "fails": 0
+      },
+      "thresholds": {
+        "rate>=0.95": {
+          "ok": true
+        }
+      }
+    }
+  },
+  "root_group": {
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": [
+      {
+        "id": "6d638d6e752a09d9f356d1a75383c058",
+        "passes": 1,
+        "fails": 0,
+        "name": "Dashboard initial camera DOM mounted",
+        "path": "::Dashboard initial camera DOM mounted"
+      },
+      {
+        "name": "Return from events -> Dashboard mounted",
+        "path": "::Return from events -> Dashboard mounted",
+        "id": "fcc7820366e3c5e448b8229c39ccef8e",
+        "passes": 1,
+        "fails": 0
+      },
+      {
+        "name": "Return from cameras -> Dashboard mounted",
+        "path": "::Return from cameras -> Dashboard mounted",
+        "id": "864306e06466059966eafc5e7c7b946f",
+        "passes": 1,
+        "fails": 0
+      },
+      {
+        "id": "df5a638d92bc8d77034ccd2ef0718533",
+        "passes": 1,
+        "fails": 0,
+        "name": "Return from settings -> Dashboard mounted",
+        "path": "::Return from settings -> Dashboard mounted"
+      },
+      {
+        "path": "::Return from playback -> Dashboard mounted",
+        "id": "ff18a0f81e0166165eef3ff3835a81fa",
+        "passes": 1,
+        "fails": 0,
+        "name": "Return from playback -> Dashboard mounted"
+      },
+      {
+        "name": "Return from zones -> Dashboard mounted",
+        "path": "::Return from zones -> Dashboard mounted",
+        "id": "d3ac330a10491597b70db0a4e9b06380",
+        "passes": 1,
+        "fails": 0
+      }
+    ],
+    "name": "",
+    "path": ""
+  },
+  "details": {
+    "suite": "PERF-UI-CAM-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "executedAt": "2026-12-05T14:11:03.021Z",
+    "initialLoad": {
+      "dashboardReadyMs": 705,
+      "cameraSettleTotalMs": 765,
+      "cameraSettleAfterDomMs": 60,
+      "settledAs": "OFFLINE_PLACEHOLDER",
+      "liveContainerCount": 1,
+      "streamStatuses": [],
+      "livePlayingCount": 0,
+      "placeholders": ["Chưa kết nối được camera"],
+      "apiRequestCount": 13
+    },
+    "idleAudit": {
+      "durationSeconds": 10.01,
+      "totalRequests": 5,
+      "requestsPerSecond": 0.5,
+      "breakdownByKind": {
+        "events_list": 3,
+        "cameras_list": 2
+      }
+    },
+    "tabSwitchCycles": [
+      {
+        "cycle": 1,
+        "awayTab": "events",
+        "unmountedOnLeave": false,
+        "whepDeletesOnLeave": 0,
+        "sawLoadingFlash": false,
+        "returnDomMs": 114,
+        "returnCameraReloadMs": 166,
+        "settledAs": "OFFLINE_PLACEHOLDER",
+        "livePlayingCount": 0,
+        "returnApiRequestCount": 3,
+        "returnApiBreakdown": {
+          "other_api": 1,
+          "cameras_list": 1,
+          "s3_media": 1
+        }
+      },
+      {
+        "cycle": 2,
+        "awayTab": "cameras",
+        "unmountedOnLeave": false,
+        "whepDeletesOnLeave": 0,
+        "sawLoadingFlash": false,
+        "returnDomMs": 110,
+        "returnCameraReloadMs": 161,
+        "settledAs": "OFFLINE_PLACEHOLDER",
+        "livePlayingCount": 0,
+        "returnApiRequestCount": 3,
+        "returnApiBreakdown": {
+          "other_api": 1,
+          "cameras_list": 1,
+          "s3_media": 1
+        }
+      },
+      {
+        "cycle": 3,
+        "awayTab": "settings",
+        "unmountedOnLeave": false,
+        "whepDeletesOnLeave": 0,
+        "sawLoadingFlash": false,
+        "returnDomMs": 117,
+        "returnCameraReloadMs": 176,
+        "settledAs": "OFFLINE_PLACEHOLDER",
+        "livePlayingCount": 0,
+        "returnApiRequestCount": 3,
+        "returnApiBreakdown": {
+          "other_api": 1,
+          "cameras_list": 1,
+          "s3_media": 1
+        }
+      },
+      {
+        "cycle": 4,
+        "awayTab": "playback",
+        "unmountedOnLeave": false,
+        "whepDeletesOnLeave": 0,
+        "sawLoadingFlash": false,
+        "returnDomMs": 114,
+        "returnCameraReloadMs": 166,
+        "settledAs": "OFFLINE_PLACEHOLDER",
+        "livePlayingCount": 0,
+        "returnApiRequestCount": 3,
+        "returnApiBreakdown": {
+          "other_api": 1,
+          "cameras_list": 1,
+          "s3_media": 1
+        }
+      },
+      {
+        "cycle": 5,
+        "awayTab": "zones",
+        "unmountedOnLeave": false,
+        "whepDeletesOnLeave": 0,
+        "sawLoadingFlash": false,
+        "returnDomMs": 110,
+        "returnCameraReloadMs": 162,
+        "settledAs": "OFFLINE_PLACEHOLDER",
+        "livePlayingCount": 0,
+        "returnApiRequestCount": 3,
+        "returnApiBreakdown": {
+          "other_api": 1,
+          "cameras_list": 1,
+          "s3_media": 1
+        }
+      }
+    ],
+    "cameraViewModeSwitch": {
+      "tested": true,
+      "elapsedMs": 1560,
+      "camerasApiRefetchedOnModeToggle": 1,
+      "totalRequestsOnToggle": 11
+    },
+    "networkSummary": {
+      "totalApiAndMediaRequests": 98,
+      "breakdownByKind": {
+        "cameras_list": 13,
+        "other_api": 23,
+        "events_list": 16,
+        "events_stats": 2,
+        "events_sse": 1,
+        "s3_media": 17,
+        "debug_stream": 26
+      },
+      "whepPosts": 0,
+      "whepDeletes": 0,
+      "httpErrorCount": 0,
+      "consoleErrorCount": 0,
+      "pageErrorCount": 0
+    },
+    "errors": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": []
+    }
+  }
+}
