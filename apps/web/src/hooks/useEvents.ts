@@ -193,6 +193,7 @@ interface EventsSource {
   liveNoticeText: string | null;
   setLiveNoticeText: NoticeSetter;
   streamVersion: number;
+  isStreamConnected: boolean;
 }
 
 function useEventsSource(): EventsSource {
@@ -202,6 +203,7 @@ function useEventsSource(): EventsSource {
   const [liveNoticeText, setLiveNoticeText] = useState<string | null>(null);
   const [loadRequest, setLoadRequest] = useState({ showLoading: true });
   const [streamVersion, setStreamVersion] = useState(0);
+  const [isStreamConnected, setStreamConnected] = useState(false);
 
   const reload = useCallback(() => {
     setLoadRequest({ showLoading: true });
@@ -231,7 +233,9 @@ function useEventsSource(): EventsSource {
         });
     }
     load();
-    const timer = setInterval(load, EVENTS_REFRESH_MS);
+    const timer = setInterval(() => {
+      if (!document.hidden) load();
+    }, EVENTS_REFRESH_MS);
 
     return () => {
       isMounted = false;
@@ -250,6 +254,7 @@ function useEventsSource(): EventsSource {
         setStreamVersion((version) => version + 1);
       },
       onResume: () => setLoadRequest({ showLoading: false }),
+      onConnectionChange: setStreamConnected,
     });
   }, []);
 
@@ -262,12 +267,21 @@ function useEventsSource(): EventsSource {
     liveNoticeText,
     setLiveNoticeText,
     streamVersion,
+    isStreamConnected,
   };
 }
 
 export function useEvents() {
-  const { events, setEvents, isLoading, error, reload, liveNoticeText, streamVersion } =
-    useEventsSource();
+  const {
+    events,
+    setEvents,
+    isLoading,
+    error,
+    reload,
+    liveNoticeText,
+    streamVersion,
+    isStreamConnected,
+  } = useEventsSource();
   const filterState = useEventFilters(events);
   const paginationState = useEventPagination(
     filterState.filteredEvents,
@@ -337,6 +351,7 @@ export function useEvents() {
     reload,
     liveNoticeText,
     streamVersion,
+    isStreamConnected,
     confirmOk,
     confirmHelp,
     closeEmergency,

@@ -632,6 +632,7 @@
   background: #685873;
 }
 .timelineRows {
+  min-height: 36px;
   max-height: 136px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -730,6 +731,7 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-height: 22px;
   color: #82738e;
   font-size: 9px;
   line-height: 1.5;
@@ -930,6 +932,9 @@
     height: 40px;
     padding-inline: 8px;
   }
+  .timelineRows {
+    min-height: 48px;
+  }
   .timelineRow {
     grid-template-columns: 70px minmax(0, 1fr);
     height: 44px;
@@ -982,4 +987,8 @@
   .refresh[aria-busy='true'] svg {
     animation: none;
   }
+}
+
+.workspace[hidden] {
+  display: none;
 }

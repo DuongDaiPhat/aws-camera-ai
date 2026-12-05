@@ -8,6 +8,7 @@ import { stopAllWebcamSessions } from '@/components/cameras/source/webcam-sessio
 import { getCurrentUser, logout } from '@/lib/auth-client';
 import { useAuth } from './useAuth';
 import { clearCameraListCache } from './useCameras';
+import { clearPlaybackCache } from './usePlaybackArchive';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -20,6 +21,7 @@ vi.mock('@/components/cameras/source/webcam-session-manager', () => ({
   stopAllWebcamSessions: vi.fn(),
 }));
 vi.mock('./useCameras', () => ({ clearCameraListCache: vi.fn() }));
+vi.mock('./usePlaybackArchive', () => ({ clearPlaybackCache: vi.fn() }));
 
 it.each(['redirect', 'failure'] as const)(
   'cleans up local camera data on logout with %s',
@@ -48,6 +50,7 @@ it.each(['redirect', 'failure'] as const)(
         stopAllWebcamSessions,
         clearCameraDebugStreams,
         clearCameraListCache,
+        clearPlaybackCache,
         stopAllCameraReaders,
       ]) {
         expect(cleanup).toHaveBeenCalledOnce();

@@ -296,7 +296,7 @@ export function DashboardView() {
   const { events, liveNoticeText, confirmOk, confirmHelp, closeEmergency } = eventState;
   const preferences = useAccountPreferences(user?.id);
   useNewAlertSound(events, preferences.soundAlerts, user?.id);
-  const attention = useFireAttention(events, user?.id, !isViewer);
+  const attention = useFireAttention(events, user?.id, !isViewer, eventState.isStreamConnected);
   const notificationNow = useNotificationClock(events);
   const { read, markRead } = useNotificationReadState(user?.id);
   const notificationCount =
@@ -314,6 +314,19 @@ export function DashboardView() {
   const currentCameraCount = useLiveCameraCount(metrics.stats?.cameraTotalCount, user?.id);
 
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [playbackMounted, setPlaybackMounted] = useState(false);
+  const activeAccountRef = useRef<string | undefined>(undefined);
+  const accountEpochRef = useRef(0);
+  if (user?.id) {
+    if (activeAccountRef.current && activeAccountRef.current !== user.id) {
+      accountEpochRef.current += 1;
+    }
+    activeAccountRef.current = user.id;
+  }
+  const overviewKey = accountEpochRef.current;
+  useEffect(() => {
+    if (activeNav === 'playback') setPlaybackMounted(true);
+  }, [activeNav]);
   const [eventActionVersion, setEventActionVersion] = useState(0);
   const showInbox = user?.role === 'CAREGIVER' && activeNav === 'events';
   const [calendarDate, setCalendarDate] = useState<Date | null>(null);
@@ -529,9 +542,7 @@ export function DashboardView() {
                   {sosNotice.text}
                 </p>
               )}
-              {activeNav === 'playback' ? (
-                <PlaybackView selectedDate={calendarDate} userId={user?.id} />
-              ) : activeNav === 'cameras' ? (
+              {activeNav === 'playback' ? null : activeNav === 'cameras' ? (
                 <CameraView user={user} />
               ) : activeNav === 'settings' ? (
                 <SettingsView user={user} />
@@ -582,13 +593,20 @@ export function DashboardView() {
             </Fragment>
             {(activeNav === 'dashboard' || isViewer || user?.role === 'CAREGIVER') && (
               <DashboardOverview
-                key={user?.id}
+                key={overviewKey}
                 userId={user?.id}
                 active={activeNav === 'dashboard'}
                 isAdmin={canManageHousehold}
                 blocked={Boolean(attention.event)}
                 onNavigate={navigate}
                 onReady={entrance.onReady}
+              />
+            )}
+            {(activeNav === 'playback' || playbackMounted) && (
+              <PlaybackView
+                active={activeNav === 'playback'}
+                selectedDate={calendarDate}
+                userId={user?.id}
               />
             )}
           </main>

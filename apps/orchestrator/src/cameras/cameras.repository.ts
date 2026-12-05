@@ -59,6 +59,7 @@ export class CamerasRepository {
         s.video_loop AS source_video_loop,
         s.transport AS source_transport,
         s.status AS source_status,
+        s.started_at AS source_started_at,
         s.last_error_code AS source_error_code,
         s.last_error_message AS source_error_msg,
         f.detect_width AS frigate_detect_width,
@@ -105,6 +106,7 @@ export class CamerasRepository {
         s.video_loop AS source_video_loop,
         s.transport AS source_transport,
         s.status AS source_status,
+        s.started_at AS source_started_at,
         s.last_error_code AS source_error_code,
         s.last_error_message AS source_error_msg,
         f.detect_width AS frigate_detect_width,
@@ -150,6 +152,7 @@ export class CamerasRepository {
         s.video_loop AS source_video_loop,
         s.transport AS source_transport,
         s.status AS source_status,
+        s.started_at AS source_started_at,
         s.last_error_code AS source_error_code,
         s.last_error_message AS source_error_msg,
         f.detect_width AS frigate_detect_width,
@@ -463,6 +466,21 @@ export class CamerasRepository {
        WHERE camera_id = $1 AND target_version = $2`,
       [cameraId, targetVersion],
     );
+  }
+
+  async checkCameraAccess(
+    userId: string,
+    cameraId: string,
+  ): Promise<'ALLOWED' | 'FORBIDDEN' | 'NOT_FOUND'> {
+    const result = await this.pool.query<{ allowed: boolean | null }>(
+      `SELECT can_access_camera($2, c.id) AS allowed
+       FROM cameras c
+       JOIN devices d ON d.id = c.device_id
+       WHERE c.id = $1`,
+      [cameraId, userId],
+    );
+    if (!result.rows[0]) return 'NOT_FOUND';
+    return result.rows[0].allowed ? 'ALLOWED' : 'FORBIDDEN';
   }
 
   async findLatestSnapshotKey(cameraId: string): Promise<string | null> {

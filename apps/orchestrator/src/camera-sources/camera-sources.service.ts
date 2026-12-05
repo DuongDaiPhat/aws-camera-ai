@@ -76,6 +76,18 @@ export class CameraSourcesService implements OnModuleInit {
     await this.repository.updateRuntimeStatus(cameraId, 'ONLINE');
   }
 
+  async markCameraOffline(cameraId: string): Promise<void> {
+    await this.repository.updateRuntimeStatus(cameraId, 'OFFLINE');
+  }
+
+  isSourceRunning(cameraId: string): boolean {
+    return this.sourceRunner.isRunning(cameraId);
+  }
+
+  hasActiveBrowserSession(cameraId: string): boolean {
+    return this.mediaMtxService.hasActiveSession(cameraId);
+  }
+
   async markCameraFailed(cameraId: string, code: string, message: string): Promise<void> {
     await this.repository.updateRuntimeStatus(cameraId, 'FAILED', null, { code, message });
   }

@@ -108,6 +108,7 @@ describe('CamerasController (Slice CAM)', () => {
       startCameraSource: jest.fn(),
       stopCameraSource: jest.fn(),
       getCameraDebugStream: jest.fn(),
+      streamCameraDebug: jest.fn(),
       retryFrigateSync: jest.fn(),
       getCameraZones: jest.fn(),
     };
@@ -262,6 +263,17 @@ describe('CamerasController (Slice CAM)', () => {
     const result = await controller.getCameraDebugStream(mockCameraDto.id, adminReq);
     expect(service.getCameraDebugStream).toHaveBeenCalledWith(mockCameraDto.id, adminReq.auth!.sub);
     expect(result.streamUrl).toContain('/camera_cong_chinh');
+  });
+
+  it('streamCameraDebug delegates cameraId, token and intervalMs to service', async () => {
+    const stream = { subscribe: jest.fn() } as unknown as Awaited<
+      ReturnType<CamerasService['streamCameraDebug']>
+    >;
+    service.streamCameraDebug.mockResolvedValueOnce(stream);
+
+    const result = await controller.streamCameraDebug(mockCameraDto.id, 'access-token', '250');
+    expect(service.streamCameraDebug).toHaveBeenCalledWith(mockCameraDto.id, 'access-token', 250);
+    expect(result).toBe(stream);
   });
 
   it('retryFrigateSync goi service retry sync', async () => {

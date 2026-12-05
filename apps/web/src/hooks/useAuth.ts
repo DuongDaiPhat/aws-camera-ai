@@ -8,6 +8,7 @@ import { stopAllWebcamSessions } from '@/components/cameras/source/webcam-sessio
 import { stopAllCameraReaders } from '@/components/cameras/live/camera-reader';
 import { clearCameraDebugStreams } from '@/components/cameras/live/use-camera-debug-stream';
 import { clearCameraListCache } from './useCameras';
+import { clearPlaybackCache } from './usePlaybackArchive';
 
 export function useAuth() {
   const router = useRouter();
@@ -46,6 +47,7 @@ export function useAuth() {
     stopAllWebcamSessions();
     clearCameraDebugStreams();
     clearCameraListCache();
+    clearPlaybackCache();
     stopAllCameraReaders();
     try {
       if ((await logout()) === 'redirect') return;

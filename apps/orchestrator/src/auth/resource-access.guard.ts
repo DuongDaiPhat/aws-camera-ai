@@ -18,6 +18,7 @@ const RESOURCE_ID = Symbol('resource-id');
 type ResourceId = 'cameraId' | 'eventId' | 'zoneId';
 
 export const CheckResourceAccess = (parameter: ResourceId) => SetMetadata(RESOURCE_ID, parameter);
+export const SkipResourceAccess = () => SetMetadata(RESOURCE_ID, null);
 
 export function eventVisibilityPredicate(actor: string): string {
   return `(CASE WHEN e.event_type = 'WELLNESS_TIMEOUT'
@@ -42,7 +43,7 @@ export class ResourceAccessGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const parameter = this.reflector.getAllAndOverride<ResourceId>(RESOURCE_ID, [
+    const parameter = this.reflector.getAllAndOverride<ResourceId | null>(RESOURCE_ID, [
       context.getHandler(),
       context.getClass(),
     ]);

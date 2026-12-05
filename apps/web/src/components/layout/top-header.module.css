@@ -7,6 +7,7 @@
 }
 .greetingCard {
   min-width: 0;
+  min-height: 152px;
   position: relative;
   display: flex;
   align-items: center;
@@ -118,7 +119,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 9px;
-  min-height: 132px;
+  min-height: 152px;
   border: 1px solid #eae4f1;
   border-radius: 23px;
   background: #fff;
@@ -169,6 +170,7 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 5px;
+  min-height: 48px;
 }
 .day {
   display: flex;
@@ -212,7 +214,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 5px;
-  min-height: 17px;
+  min-height: 26px;
 }
 .calendarFooter time {
   font-size: 9px;
@@ -268,9 +270,12 @@
 }
 .calendarLoading {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
   font-size: 11px;
   color: #9a82ab;
-  padding-block: 8px;
+  padding-block: 0;
 }
 @media (max-width: 1250px) {
   .greetingContent {
@@ -296,7 +301,7 @@
     grid-template-columns: 1fr;
   }
   .calendarCard {
-    min-height: 128px;
+    min-height: 152px;
   }
   .week {
     max-width: 490px;
@@ -425,6 +430,7 @@
   margin-bottom: 14px;
 }
 .header[data-compact='true'] .greetingCard {
+  min-height: 122px;
   padding: 14px 18px;
   border-radius: 18px;
 }
@@ -439,10 +445,14 @@
   display: none;
 }
 .header[data-compact='true'] .calendarCard {
-  min-height: 112px;
+  min-height: 122px;
   padding: 10px 14px;
   gap: 5px;
   border-radius: 18px;
+}
+.header[data-compact='true'] .week,
+.header[data-compact='true'] .calendarLoading {
+  min-height: 36px;
 }
 .header[data-compact='true'] .day {
   min-height: 34px;
@@ -503,6 +513,7 @@
     margin-bottom: 12px;
   }
   .header[data-mobile-bar='true'] .greetingCard {
+    min-height: 58px;
     padding: 7px 9px;
     border-radius: 14px;
   }
@@ -513,7 +524,12 @@
     gap: 8px;
   }
   .header[data-mobile-bar='true'] .copy h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
     font-size: clamp(15px, 4vw, 19px);
+    line-height: 1.2;
     letter-spacing: -0.025em;
   }
   .header[data-mobile-bar='true'] .copy p,

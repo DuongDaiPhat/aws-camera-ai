@@ -33,12 +33,14 @@ function Harness({
   events,
   userId = 'operator',
   canCloseEmergency = true,
+  streamConnected = false,
 }: {
   events: UIEventItem[];
   userId?: string;
   canCloseEmergency?: boolean;
+  streamConnected?: boolean;
 }) {
-  const value = useFireAttention(events, userId, canCloseEmergency);
+  const value = useFireAttention(events, userId, canCloseEmergency, streamConnected);
   return (
     <>
       <output data-mandatory={String(value.isMandatory)}>{value.event?.id ?? 'none'}</output>
@@ -234,5 +236,41 @@ describe('persistent mandatory fire attention', () => {
     await act(async () => container.querySelector('button')?.click());
     await show([fall], 'account-b');
     expect(current()).toBe('fall-scoped');
+  });
+
+  it('reconciles at 30s when SSE is connected and falls back to 3s polling if SSE drops', async () => {
+    vi.mocked(fetchPendingCriticalEvents).mockResolvedValue([]);
+    await act(async () => root.render(<Harness events={[]} streamConnected />));
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(1);
+
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(1);
+
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(2);
+
+    // Dropping SSE restores the 3-second fallback cadence immediately.
+    await act(async () => root.render(<Harness events={[]} streamConnected={false} />));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(3);
+  });
+
+  it('pauses P0 polling while the document is hidden and syncs immediately when visible', async () => {
+    vi.mocked(fetchPendingCriticalEvents).mockResolvedValue([]);
+    await act(async () => root.render(<Harness events={[]} streamConnected={false} />));
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fetchPendingCriticalEvents).toHaveBeenCalledTimes(2);
   });
 });
