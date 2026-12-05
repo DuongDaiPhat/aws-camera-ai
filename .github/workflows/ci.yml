@@ -451,6 +451,50 @@ jobs:
           --threshold 90
 
   # -------------------------------------------------------------------
+  # 9. Playwright UI E2E (mocked API — nhanh, khong phu thuoc DB/AWS)
+  # -------------------------------------------------------------------
+  e2e-ui:
+    name: Playwright UI E2E (mocked)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Cai dependency
+        run: pnpm install --frozen-lockfile
+
+      - name: Cai Chromium cho Playwright
+        run: pnpm --filter @cam/web exec playwright install --with-deps chromium
+
+      - name: Build @cam/contracts va @cam/web
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:3100/api/v1
+        run: |
+          pnpm --filter @cam/contracts build
+          pnpm --filter @cam/web build
+
+      - name: Chay Playwright UI E2E (mocked)
+        run: pnpm --filter @cam/web test:e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # -------------------------------------------------------------------
   # Cong tong: bat branch protection vao job NAY, khong phai tung job le
   # -------------------------------------------------------------------
   ci-ok:
@@ -468,6 +512,7 @@ jobs:
         commitlint,
         face-worker,
         diff-coverage,
+        e2e-ui,
       ]
     if: always()
     env:
