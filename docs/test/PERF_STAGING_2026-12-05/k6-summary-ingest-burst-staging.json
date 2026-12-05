@@ -1,0 +1,77 @@
+{
+  "suite": "PERF-INGEST-001",
+  "runId": "perf-ingest-mxabpnp9",
+  "executedAt": "2026-12-05T11:22:48.608Z",
+  "cameraSlug": "cam_1_nhan",
+  "burstCountPhaseA": 40,
+  "burstCountPhaseB": 100,
+  "burstGapMs": 10,
+  "phaseA_baseline40": {
+    "phase": "baseline_40_no_media",
+    "hasSnapshot": false,
+    "sentCount": 40,
+    "persistedCount": 40,
+    "publishWindowMs": 446,
+    "totalDrainMs": 1239,
+    "effectiveIngestRps": 32.28,
+    "publishToDbMs": {
+      "count": 40,
+      "min": 6.31,
+      "p50": 465.59,
+      "avg": 394.54,
+      "p95": 682.26,
+      "max": 712.41
+    },
+    "firstHalfMs": {
+      "count": 20,
+      "min": 6.31,
+      "p50": 107.41,
+      "avg": 186.32,
+      "p95": 447.43,
+      "max": 465.59
+    },
+    "secondHalfMs": {
+      "count": 20,
+      "min": 480.1,
+      "p50": 606.42,
+      "avg": 602.77,
+      "p95": 694.42,
+      "max": 712.41
+    }
+  },
+  "phaseB_burst100WithMediaFetch": {
+    "phase": "burst_100_with_media_fetch",
+    "hasSnapshot": true,
+    "sentCount": 100,
+    "persistedCount": 100,
+    "publishWindowMs": 1072,
+    "totalDrainMs": 3131,
+    "effectiveIngestRps": 31.94,
+    "publishToDbMs": {
+      "count": 100,
+      "min": 3.72,
+      "p50": 982.99,
+      "avg": 999.08,
+      "p95": 1921.42,
+      "max": 2016.71
+    },
+    "firstHalfMs": {
+      "count": 50,
+      "min": 3.72,
+      "p50": 512.31,
+      "avg": 495.92,
+      "p95": 941.66,
+      "max": 982.99
+    },
+    "secondHalfMs": {
+      "count": 50,
+      "min": 995.28,
+      "p50": 1469.31,
+      "avg": 1502.24,
+      "p95": 1996.95,
+      "max": 2016.71
+    }
+  },
+  "headOfLineAmplificationP95": 2.82,
+  "cleanedSyntheticEvents": 141
+}

@@ -1,0 +1,266 @@
+{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "M3 Fire HTTP 200": {
+        "name": "M3 Fire HTTP 200",
+        "path": "::M3 Fire HTTP 200",
+        "id": "ad1f22bc2a00527e702242c662dd3934",
+        "passes": 191,
+        "fails": 0
+      },
+      "M3 Fire not rejected by capacity": {
+        "id": "dc1bd9c826562b43b8f2a540e0f6c6c1",
+        "passes": 157,
+        "fails": 34,
+        "name": "M3 Fire not rejected by capacity",
+        "path": "::M3 Fire not rejected by capacity"
+      },
+      "M2a Pose HTTP 200": {
+        "passes": 230,
+        "fails": 0,
+        "name": "M2a Pose HTTP 200",
+        "path": "::M2a Pose HTTP 200",
+        "id": "bbcb17565fd8a220c0ab0d1b5c8a4d1b"
+      },
+      "M2a Pose not rejected by capacity": {
+        "name": "M2a Pose not rejected by capacity",
+        "path": "::M2a Pose not rejected by capacity",
+        "id": "617aee439931a3de733ee7e93ae06edb",
+        "passes": 230,
+        "fails": 0
+      },
+      "M1 Face HTTP 200": {
+        "name": "M1 Face HTTP 200",
+        "path": "::M1 Face HTTP 200",
+        "id": "31ab49986dd1c2b91df2779ab617a2c0",
+        "passes": 96,
+        "fails": 5
+      },
+      "M1 Face not 503 capacity": {
+        "name": "M1 Face not 503 capacity",
+        "path": "::M1 Face not 503 capacity",
+        "id": "86b77d47e4c49b0a0cb8df629b52bbc2",
+        "passes": 96,
+        "fails": 5
+      }
+    }
+  },
+  "metrics": {
+    "edge_ai_face_reqs_total": {
+      "count": 101,
+      "rate": 1.5540833998593415
+    },
+    "edge_ai_fire_contended_ms": {
+      "p(90)": 307.5741554,
+      "p(95)": 332.95722605,
+      "avg": 175.52786613125005,
+      "min": 4.28002,
+      "med": 206.45131500000002,
+      "max": 430.091309,
+      "thresholds": {
+        "p(95)<=2000": false
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "p(95)": 1596.330715,
+      "avg": 299.6147837236085,
+      "min": 2.325804,
+      "med": 115.38394,
+      "max": 2373.995775,
+      "p(90)": 695.066926
+    },
+    "iteration_duration": {
+      "min": 4.939377,
+      "med": 117.55669449999999,
+      "max": 2374.96901,
+      "p(90)": 786.1047949,
+      "p(95)": 1595.4468356999998,
+      "avg": 313.27210450000007
+    },
+    "http_req_blocked": {
+      "avg": 0.030018420152091288,
+      "min": 0.002578,
+      "med": 0.007984000000000002,
+      "max": 2.436446,
+      "p(90)": 0.0107995,
+      "p(95)": 0.0242345
+    },
+    "data_sent": {
+      "count": 9779420,
+      "rate": 150475.5869529945
+    },
+    "checks": {
+      "passes": 1000,
+      "fails": 44,
+      "value": 0.9578544061302682
+    },
+    "http_req_failed": {
+      "passes": 5,
+      "fails": 521,
+      "value": 0.009505703422053232
+    },
+    "dropped_iterations": {
+      "count": 4,
+      "rate": 0.06154785742017194
+    },
+    "edge_ai_fire_capacity_drop_rate": {
+      "passes": 34,
+      "fails": 126,
+      "thresholds": {
+        "rate<=0.01": true
+      },
+      "value": 0.2125
+    },
+    "http_req_sending": {
+      "avg": 0.37740696007604546,
+      "min": 0.031472,
+      "med": 0.1317995,
+      "max": 13.27925,
+      "p(90)": 0.9392849999999999,
+      "p(95)": 1.4566599999999998
+    },
+    "http_reqs": {
+      "count": 526,
+      "rate": 8.09354325075261
+    },
+    "http_req_connecting": {
+      "med": 0,
+      "max": 2.35166,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.016423705323193916,
+      "min": 0
+    },
+    "edge_ai_fire_capacity_drops": {
+      "count": 34,
+      "rate": 0.5231567880714615
+    },
+    "edge_ai_pose_reqs_total": {
+      "count": 230,
+      "rate": 3.5390018016598868
+    },
+    "edge_ai_face_capacity_drop_rate": {
+      "passes": 5,
+      "fails": 96,
+      "value": 0.04950495049504951
+    },
+    "data_received": {
+      "count": 675864,
+      "rate": 10399.495276856773
+    },
+    "edge_ai_face_contended_ms": {
+      "med": 837.48472,
+      "max": 2373.995775,
+      "p(90)": 2136.499328,
+      "p(95)": 2204.813504,
+      "avg": 1108.577275861386,
+      "min": 377.068844
+    },
+    "http_req_waiting": {
+      "avg": 310.4867307376425,
+      "min": 2.106811,
+      "med": 116.61224,
+      "max": 2373.712034,
+      "p(90)": 785.4083355,
+      "p(95)": 1590.2113355000001
+    },
+    "edge_ai_pose_contended_ms": {
+      "avg": 89.83432090869564,
+      "min": 25.149372,
+      "med": 89.41021549999999,
+      "max": 206.437643,
+      "p(90)": 131.3640906,
+      "p(95)": 146.83474679999995
+    },
+    "edge_ai_contention_all_ms": {
+      "p(95)": 1595.1612264499997,
+      "avg": 312.74506042720316,
+      "min": 4.28002,
+      "med": 117.141677,
+      "max": 2373.995775,
+      "p(90)": 785.8638597
+    },
+    "vus_max": {
+      "value": 18,
+      "min": 14,
+      "max": 18
+    },
+    "iterations": {
+      "count": 522,
+      "rate": 8.031995393332439
+    },
+    "http_req_tls_handshaking": {
+      "avg": 0,
+      "min": 0,
+      "med": 0,
+      "max": 0,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "edge_ai_all_capacity_drop_rate": {
+      "passes": 39,
+      "fails": 452,
+      "thresholds": {
+        "rate<=0.05": true
+      },
+      "value": 0.07942973523421588
+    },
+    "edge_ai_transport_error_rate": {
+      "fails": 522,
+      "passes": 0,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_receiving": {
+      "min": 0.055434,
+      "med": 0.1922845,
+      "max": 3.344188,
+      "p(90)": 0.36732,
+      "p(95)": 0.82622825,
+      "avg": 0.2831468136882135
+    },
+    "edge_ai_pose_capacity_drop_rate": {
+      "passes": 0,
+      "fails": 230,
+      "value": 0
+    },
+    "edge_ai_face_capacity_drops": {
+      "count": 5,
+      "rate": 0.07693482177521493
+    },
+    "http_req_duration": {
+      "p(95)": 1590.48327225,
+      "avg": 311.14728451140695,
+      "min": 2.325804,
+      "med": 116.8044785,
+      "max": 2373.995775,
+      "p(90)": 785.7791705
+    },
+    "edge_ai_fire_baseline_ms": {
+      "max": 116.297338,
+      "p(90)": 103.922364,
+      "p(95)": 107.553259,
+      "avg": 81.94400938709677,
+      "min": 72.187801,
+      "med": 74.925055
+    },
+    "edge_ai_fire_reqs_total": {
+      "rate": 2.9389101918132106,
+      "count": 191
+    },
+    "vus": {
+      "max": 10,
+      "value": 6,
+      "min": 0
+    }
+  },
+  "setup_data": {
+    "warmedUpAt": "2026-12-05T11:19:21.486Z"
+  }
+}

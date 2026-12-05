@@ -1,0 +1,202 @@
+{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "swagger_docs_json HTTP 200": {
+        "path": "::swagger_docs_json HTTP 200",
+        "id": "9453b703e7f99f8a4faf8f4ccef3a157",
+        "passes": 1,
+        "fails": 0,
+        "name": "swagger_docs_json HTTP 200"
+      },
+      "swagger_docs_json has Content-Encoding gzip/br": {
+        "name": "swagger_docs_json has Content-Encoding gzip/br",
+        "path": "::swagger_docs_json has Content-Encoding gzip/br",
+        "id": "ba3242e7c6c9ce259eb9669fd28ec5f4",
+        "passes": 0,
+        "fails": 1
+      },
+      "events_list_20 HTTP 200": {
+        "name": "events_list_20 HTTP 200",
+        "path": "::events_list_20 HTTP 200",
+        "id": "62224cf602c6860ca1241e683b1a15a2",
+        "passes": 1,
+        "fails": 0
+      },
+      "events_list_20 has Content-Encoding gzip/br": {
+        "name": "events_list_20 has Content-Encoding gzip/br",
+        "path": "::events_list_20 has Content-Encoding gzip/br",
+        "id": "39756a2ded4a56a7c5a14fdac8b7ffda",
+        "passes": 0,
+        "fails": 1
+      },
+      "mediamtx/authorize rejects invalid token with 401": {
+        "fails": 0,
+        "name": "mediamtx/authorize rejects invalid token with 401",
+        "path": "::mediamtx/authorize rejects invalid token with 401",
+        "id": "c3a9cf704f5cfebacd3d2278c890af22",
+        "passes": 11772
+      },
+      "mediamtx/authorize no 5xx": {
+        "passes": 11772,
+        "fails": 0,
+        "name": "mediamtx/authorize no 5xx",
+        "path": "::mediamtx/authorize no 5xx",
+        "id": "1d31a0f3bc932f0ef58d9b08a0285ef7"
+      }
+    }
+  },
+  "metrics": {
+    "vus_max": {
+      "max": 26,
+      "value": 26,
+      "min": 26
+    },
+    "vus": {
+      "value": 25,
+      "min": 0,
+      "max": 25
+    },
+    "http_req_duration": {
+      "avg": 42.08427456475557,
+      "min": 20.5086,
+      "med": 40.0945,
+      "max": 156.1909,
+      "p(90)": 50.97464,
+      "p(95)": 55.083129999999976
+    },
+    "checks": {
+      "fails": 2,
+      "passes": 23546,
+      "value": 0.9999150670969934
+    },
+    "http_req_blocked": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.2496663269639066,
+      "min": 0,
+      "med": 0,
+      "max": 365.3083
+    },
+    "http_req_sending": {
+      "avg": 0.0956858004246286,
+      "min": 0,
+      "med": 0,
+      "max": 16.3425,
+      "p(90)": 0.5094,
+      "p(95)": 0.5645
+    },
+    "data_received": {
+      "count": 1983670,
+      "rate": 90005.48457805952
+    },
+    "net_mediamtx_401_rate": {
+      "passes": 11772,
+      "fails": 0,
+      "value": 1
+    },
+    "http_req_receiving": {
+      "min": 0,
+      "med": 0.4399,
+      "max": 71.0873,
+      "p(90)": 1.9444,
+      "p(95)": 2.8761099999999997,
+      "avg": 0.7460865307855642
+    },
+    "data_sent": {
+      "count": 2017982,
+      "rate": 91562.33031693866
+    },
+    "iterations": {
+      "count": 11773,
+      "rate": 534.1788553224552
+    },
+    "http_req_tls_handshaking": {
+      "med": 0,
+      "max": 75.7241,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.1373983184713376,
+      "min": 0
+    },
+    "net_mediamtx_5xx_total": {
+      "count": 0,
+      "rate": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "iteration_duration": {
+      "avg": 42.54946154760892,
+      "min": 20.5099,
+      "med": 40.2727,
+      "max": 590.3609,
+      "p(90)": 51.31062,
+      "p(95)": 55.52176
+    },
+    "net_api_compressed_rate": {
+      "passes": 0,
+      "fails": 2,
+      "thresholds": {
+        "rate>=1": true
+      },
+      "value": 0
+    },
+    "http_req_waiting": {
+      "avg": 41.242502233545544,
+      "min": 20.5086,
+      "med": 39.2903,
+      "max": 156.1909,
+      "p(90)": 50.26834,
+      "p(95)": 53.9933
+    },
+    "http_req_failed": {
+      "passes": 11772,
+      "fails": 3,
+      "value": 0.9997452229299363
+    },
+    "net_mediamtx_auth_duration_ms": {
+      "avg": 42.07639357798137,
+      "min": 20.5086,
+      "med": 40.09345,
+      "max": 156.1909,
+      "p(90)": 50.959179999999996,
+      "p(95)": 55.0728,
+      "thresholds": {
+        "p(95)<=500": false
+      }
+    },
+    "net_api_largest_uncompressed_bytes": {
+      "min": 58732,
+      "max": 58732,
+      "value": 58732
+    },
+    "net_mediamtx_auth_reqs": {
+      "count": 11772,
+      "rate": 534.1334821078691
+    },
+    "http_reqs": {
+      "count": 11775,
+      "rate": 534.2696017516275
+    },
+    "http_req_duration{expected_response:true}": {
+      "p(95)": 106.00626,
+      "avg": 73.00926666666668,
+      "min": 37.9204,
+      "med": 71.238,
+      "max": 109.8694,
+      "p(90)": 102.14312
+    },
+    "http_req_connecting": {
+      "max": 50.4022,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.08899531210191083,
+      "min": 0,
+      "med": 0
+    }
+  }
+}

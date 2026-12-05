@@ -1,0 +1,73 @@
+{
+  "suite": "PERF-SSE-002",
+  "runId": "perf-sse2-mxabuzsu",
+  "executedAt": "2026-12-05T11:27:01.603Z",
+  "config": {
+    "sseClientsRequested": 60,
+    "sseClientsConnected": 60,
+    "sseClientsFailed": 0,
+    "sseDroppedEarly": 0,
+    "burstEvents": 40,
+    "burstRps": 8,
+    "expectedDeliveries": 2400,
+    "theoreticalCanViewEventQueries": 2400
+  },
+  "handshakeMs": {
+    "count": 60,
+    "min": 62.89,
+    "p50": 155.76,
+    "avg": 179.74,
+    "p95": 303.61,
+    "max": 307.12
+  },
+  "dbWriteMs": {
+    "count": 40,
+    "min": 8.2,
+    "p50": 2505.44,
+    "avg": 2551.57,
+    "p95": 4658.37,
+    "max": 4845.45
+  },
+  "allDeliveriesMs": {
+    "count": 2400,
+    "min": 64,
+    "p50": 2724,
+    "avg": 2731.45,
+    "p95": 4857,
+    "max": 5100
+  },
+  "firstClientMs": {
+    "count": 40,
+    "min": 64,
+    "p50": 2587,
+    "avg": 2626.88,
+    "p95": 4704,
+    "max": 4911
+  },
+  "lastClientMs": {
+    "count": 40,
+    "min": 430,
+    "p50": 2776,
+    "avg": 2833.2,
+    "p95": 4898,
+    "max": 5100
+  },
+  "fanoutSpreadMs": {
+    "count": 40,
+    "min": 152,
+    "p50": 195,
+    "avg": 206.33,
+    "p95": 267,
+    "max": 366
+  },
+  "totalDelivered": 2400,
+  "deliveryCompleteness": 1,
+  "pgPoolObserved": {
+    "samples": 40,
+    "peakActiveConnections": 21,
+    "peakWaitingConnections": 9,
+    "peakTotalConnections": 21
+  },
+  "totalElapsedMs": 10420,
+  "cleanedSyntheticEvents": 40
+}
