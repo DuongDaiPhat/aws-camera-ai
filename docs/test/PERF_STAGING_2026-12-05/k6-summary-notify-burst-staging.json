@@ -1,0 +1,270 @@
+{
+  "caseId": "PERF-NOTIFY-001",
+  "runTag": "perf-notify-001-1796474354159",
+  "environment": "AWS Staging VPC (argusai-staging t3.small)",
+  "startedAt": "2026-12-05T12:39:14.201Z",
+  "finishedAt": "2026-12-05T12:39:47.472Z",
+  "baselineNotifications": [
+    {
+      "channel": "TELEGRAM",
+      "status": "SENT",
+      "cnt": 100
+    },
+    {
+      "channel": "TELEGRAM",
+      "status": "FAILED",
+      "cnt": 84
+    },
+    {
+      "channel": "TELEGRAM",
+      "status": "CONFIRMED",
+      "cnt": 7
+    },
+    {
+      "channel": "TELEGRAM",
+      "status": "SKIPPED",
+      "cnt": 18
+    },
+    {
+      "channel": "SNS_EMAIL",
+      "status": "SENT",
+      "cnt": 2
+    },
+    {
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "cnt": 13
+    },
+    {
+      "channel": "SNS_SMS",
+      "status": "PENDING",
+      "cnt": 135
+    },
+    {
+      "channel": "CONNECT_CALL",
+      "status": "PENDING",
+      "cnt": 166
+    },
+    {
+      "channel": "CONNECT_CALL",
+      "status": "SKIPPED",
+      "cnt": 17
+    }
+  ],
+  "partA_escalationBurst": {
+    "injectedCount": 25,
+    "escalatedCount": 25,
+    "workerConfig": {
+      "pollIntervalMs": 5000,
+      "batchSize": 10
+    },
+    "totalDrainAfterDeadlineMs": 14755,
+    "latenessAllMs": {
+      "count": 25,
+      "min": 4754,
+      "p50": 9754,
+      "avg": 8754.2,
+      "p95": 14755,
+      "max": 14755
+    },
+    "latenessBatch1_1to10Ms": {
+      "count": 10,
+      "min": 4754,
+      "p50": 4754,
+      "avg": 4754,
+      "p95": 4754,
+      "max": 4754
+    },
+    "latenessBatch2_11to20Ms": {
+      "count": 10,
+      "min": 9754,
+      "p50": 9754,
+      "avg": 9754,
+      "p95": 9754,
+      "max": 9754
+    },
+    "latenessBatch3_21to25Ms": {
+      "count": 5,
+      "min": 14755,
+      "p50": 14755,
+      "avg": 14755,
+      "p95": 14755,
+      "max": 14755
+    },
+    "cloudJobsCreated": 25,
+    "cloudJobsSentToSqs": 4,
+    "cloudJobsByStatus": {
+      "PENDING": 21,
+      "SENT": 4
+    },
+    "thresholdLatenessMs": 1000,
+    "passedLatenessThreshold": false
+  },
+  "partB_telegramLiveBurst": {
+    "injectedCount": 12,
+    "fireMediaWaitCount": 6,
+    "textOnlyCount": 6,
+    "workerConfig": {
+      "pollMs": 3000,
+      "batchSize": 20,
+      "mediaWaitMs": 1000,
+      "timeoutMs": 5000,
+      "serialLoop": true
+    },
+    "sentCount": 6,
+    "failedCount": 0,
+    "stillPendingCount": 0,
+    "drainDurationSec": 12.15,
+    "throughputMsgPerSec": 0.49,
+    "queueToSentAllMs": {
+      "count": 6,
+      "min": 9985.42,
+      "p50": 10839.9,
+      "avg": 11042.67,
+      "p95": 12088.45,
+      "max": 12088.45
+    },
+    "queueToSentFireMediaWaitMs": {
+      "count": 0,
+      "min": null,
+      "p50": null,
+      "avg": null,
+      "p95": null,
+      "max": null
+    },
+    "queueToSentTextAfterFireMs": {
+      "count": 6,
+      "min": 9985.42,
+      "p50": 10839.9,
+      "avg": 11042.67,
+      "p95": 12088.45,
+      "max": 12088.45
+    },
+    "errorCodeCounts": {},
+    "perMessageTimeline": [
+      {
+        "seq": 1,
+        "eventType": "FIRE_SMOKE_DETECTED",
+        "status": "SKIPPED",
+        "attempts": 1,
+        "kind": null,
+        "errorCode": null,
+        "queueToFinalMs": null
+      },
+      {
+        "seq": 2,
+        "eventType": "FIRE_SMOKE_DETECTED",
+        "status": "SKIPPED",
+        "attempts": 1,
+        "kind": null,
+        "errorCode": null,
+        "queueToFinalMs": null
+      },
+      {
+        "seq": 3,
+        "eventType": "FIRE_SMOKE_DETECTED",
+        "status": "SKIPPED",
+        "attempts": 1,
+        "kind": null,
+        "errorCode": null,
+        "queueToFinalMs": null
+      },
+      {
+        "seq": 4,
+        "eventType": "FIRE_SMOKE_DETECTED",
+        "status": "SKIPPED",
+        "attempts": 1,
+        "kind": null,
+        "errorCode": null,
+        "queueToFinalMs": null
+      },
+      {
+        "seq": 5,
+        "eventType": "FIRE_SMOKE_DETECTED",
+        "status": "SKIPPED",
+        "attempts": 1,
+        "kind": null,
+        "errorCode": null,
+        "queueToFinalMs": null
+      },
+      {
+        "seq": 6,
+        "eventType": "FIRE_SMOKE_DETECTED",
+        "status": "SKIPPED",
+        "attempts": 1,
+        "kind": null,
+        "errorCode": null,
+        "queueToFinalMs": null
+      },
+      {
+        "seq": 7,
+        "eventType": "WELLNESS_TIMEOUT",
+        "status": "SENT",
+        "attempts": 2,
+        "kind": "TEXT",
+        "errorCode": null,
+        "queueToFinalMs": 11685.5
+      },
+      {
+        "seq": 8,
+        "eventType": "WELLNESS_TIMEOUT",
+        "status": "SENT",
+        "attempts": 1,
+        "kind": "TEXT",
+        "errorCode": null,
+        "queueToFinalMs": 9985.4
+      },
+      {
+        "seq": 9,
+        "eventType": "WELLNESS_TIMEOUT",
+        "status": "SENT",
+        "attempts": 1,
+        "kind": "TEXT",
+        "errorCode": null,
+        "queueToFinalMs": 10408.1
+      },
+      {
+        "seq": 10,
+        "eventType": "WELLNESS_TIMEOUT",
+        "status": "SENT",
+        "attempts": 1,
+        "kind": "TEXT",
+        "errorCode": null,
+        "queueToFinalMs": 10839.9
+      },
+      {
+        "seq": 11,
+        "eventType": "WELLNESS_TIMEOUT",
+        "status": "SENT",
+        "attempts": 1,
+        "kind": "TEXT",
+        "errorCode": null,
+        "queueToFinalMs": 11248.7
+      },
+      {
+        "seq": 12,
+        "eventType": "WELLNESS_TIMEOUT",
+        "status": "SENT",
+        "attempts": 1,
+        "kind": "TEXT",
+        "errorCode": null,
+        "queueToFinalMs": 12088.5
+      }
+    ]
+  },
+  "partC_sqsLambdaAudit": {
+    "sqsQueueName": "argusai-staging-notification-jobs",
+    "sqsBacklogBefore": 296,
+    "sqsBacklogAfter": 296,
+    "lambdaFunctionName": "argusai-staging-sender",
+    "lambdaEventSourceMappingsCount": 0,
+    "lambdaSenderDryRun": false,
+    "dbPendingSmsCount": 135,
+    "dbPendingConnectCallCount": 166,
+    "snsEmailAccountMismatch": {
+      "stagingAccountId": "399363133443",
+      "storedTopicArnAccountId": "926883321040"
+    },
+    "syntheticEventsCleaned": 37
+  }
+}

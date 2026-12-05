@@ -1,0 +1,365 @@
+{
+  "caseId": "PERF-REAL-E2E-002",
+  "environment": "AWS Staging (argusai-staging t3.small + argusai-staging-edge m7i-flex.large)",
+  "cameraId": "3bc72a37-6cd2-4be3-b68c-abbd466cab32",
+  "cameraSlug": "cam_1_nhan",
+  "startedAt": "2026-12-05T12:29:53.817Z",
+  "finishedAt": "2026-12-05T12:34:14.250Z",
+  "thresholds": {
+    "fireDetectToTelegramMs": 10000,
+    "fallDetectToTelegramMs": 15000,
+    "detectToSseMs": 3000,
+    "escalationLatenessMs": 1000
+  },
+  "phases": {
+    "fire_bucket11": {
+      "phaseKey": "fire",
+      "targetEventType": "FIRE_SMOKE_DETECTED",
+      "phaseStartIso": "2026-12-05T12:29:56.550Z",
+      "phaseEndIso": "2026-12-05T12:31:33.772Z",
+      "observeSeconds": 95,
+      "upload": {
+        "fileName": "bucket11.mp4",
+        "fileSizeBytes": 28987569,
+        "fileSizeMb": 27.64,
+        "httpStatus": 201,
+        "uploadMs": 1910,
+        "throughputMbps": 121.41,
+        "sourceStatusAfterUpload": "STARTING"
+      },
+      "streamMilestones": {
+        "firstNonZeroFpsMs": 3238,
+        "firstTargetDebugMs": null,
+        "firstTargetSseFromUploadEndMs": 33998
+      },
+      "sse": {
+        "totalCameraEvents": 7,
+        "targetDeliveries": 4,
+        "detectToSseMs": {
+          "count": 4,
+          "min": 654,
+          "p50": 721,
+          "avg": 11336.5,
+          "p95": 34752,
+          "max": 34752
+        },
+        "byEventType": {
+          "PERSON_DETECTED:DETECTED": 3,
+          "FIRE_SMOKE_DETECTED:DETECTED": 1,
+          "FIRE_SMOKE_DETECTED:NOTIFIED": 2,
+          "FIRE_SMOKE_DETECTED:ESCALATED": 1
+        },
+        "sampleTargetEvents": [
+          {
+            "sseEventName": "event.updated",
+            "eventId": "bc429f28-7b66-4aac-89fb-4f1f096b7117",
+            "cameraId": null,
+            "eventType": "FIRE_SMOKE_DETECTED",
+            "priority": "P0",
+            "status": "DETECTED",
+            "confidence": 0.577,
+            "detectedAt": "2026-12-05T12:30:31.863Z",
+            "detectedAtMs": 1796473831863,
+            "receivedAtMs": 1796473832517,
+            "receivedAtIso": "2026-12-05T12:30:32.517Z"
+          },
+          {
+            "sseEventName": "event.updated",
+            "eventId": "bc429f28-7b66-4aac-89fb-4f1f096b7117",
+            "cameraId": null,
+            "eventType": "FIRE_SMOKE_DETECTED",
+            "priority": "P0",
+            "status": "NOTIFIED",
+            "confidence": 0.577,
+            "detectedAt": "2026-12-05T12:30:31.863Z",
+            "detectedAtMs": 1796473831863,
+            "receivedAtMs": 1796473832584,
+            "receivedAtIso": "2026-12-05T12:30:32.584Z"
+          },
+          {
+            "sseEventName": "event.updated",
+            "eventId": "bc429f28-7b66-4aac-89fb-4f1f096b7117",
+            "cameraId": null,
+            "eventType": "FIRE_SMOKE_DETECTED",
+            "priority": "P0",
+            "status": "NOTIFIED",
+            "confidence": 0.577,
+            "detectedAt": "2026-12-05T12:30:31.863Z",
+            "detectedAtMs": 1796473831863,
+            "receivedAtMs": 1796473841082,
+            "receivedAtIso": "2026-12-05T12:30:41.082Z"
+          },
+          {
+            "sseEventName": "event.updated",
+            "eventId": "bc429f28-7b66-4aac-89fb-4f1f096b7117",
+            "cameraId": null,
+            "eventType": "FIRE_SMOKE_DETECTED",
+            "priority": "P0",
+            "status": "ESCALATED",
+            "confidence": 0.577,
+            "detectedAt": "2026-12-05T12:30:31.863Z",
+            "detectedAtMs": 1796473831863,
+            "receivedAtMs": 1796473866615,
+            "receivedAtIso": "2026-12-05T12:31:06.615Z"
+          }
+        ]
+      },
+      "apiEventsInWindow": [
+        {
+          "id": "c0dfd48a-5d09-4152-94f4-76c71676125e",
+          "eventType": "PERSON_DETECTED",
+          "priority": "P3",
+          "status": "DETECTED",
+          "confidence": null,
+          "detectedAt": "2026-12-05T12:31:14.469Z",
+          "hasSnapshot": true
+        },
+        {
+          "id": "bc429f28-7b66-4aac-89fb-4f1f096b7117",
+          "eventType": "FIRE_SMOKE_DETECTED",
+          "priority": "P0",
+          "status": "ESCALATED",
+          "confidence": 0.577,
+          "detectedAt": "2026-12-05T12:30:31.863Z",
+          "hasSnapshot": true
+        },
+        {
+          "id": "9d7f218a-efdb-45b0-99b9-9b413fcc57f1",
+          "eventType": "PERSON_DETECTED",
+          "priority": "P3",
+          "status": "DETECTED",
+          "confidence": null,
+          "detectedAt": "2026-12-05T12:30:00.396Z",
+          "hasSnapshot": true
+        }
+      ],
+      "debugSamplesCount": 31,
+      "nonEmptyDebugSamples": 12,
+      "orchestratorResourceSpike": {
+        "ramBeforeMib": 165.5,
+        "ramPeakMib": 245.7,
+        "ramDeltaMib": 80.2,
+        "cpuPeakPct": 388.43,
+        "ffmpegActive": true
+      },
+      "dbVerifiedEvents": [
+        {
+          "eventId": "bc429f28-7b66-4aac-89fb-4f1f096b7117",
+          "eventType": "FIRE_SMOKE_DETECTED",
+          "priority": "P0",
+          "confidence": 0.577,
+          "finalStatus": "ESCALATED",
+          "detectToAiMs": 323,
+          "detectToDbMs": 335,
+          "detectToSnapshotMs": 435,
+          "snapshotBytes": 128520,
+          "detectToNotifiedMs": 499,
+          "detectToSseNotifiedMs": 721,
+          "detectToClipMs": 8994,
+          "clipBytes": 2005412,
+          "telegramStatus": "SENT",
+          "telegramKind": "PHOTO",
+          "telegramAttempts": 4,
+          "telegramQueueToSentMs": 21710,
+          "detectToTelegramSentMs": 22208,
+          "escalationWaitSeconds": 30,
+          "escalationLatenessMs": 4529,
+          "detectToEscalatedMs": 34529,
+          "snsSmsStatus": "PENDING",
+          "connectCallStatus": "PENDING",
+          "snsEmailStatus": "NOT_ENQUEUED_ACCOUNT_MISMATCH"
+        }
+      ]
+    },
+    "fall_te_ngang": {
+      "phaseKey": "fall",
+      "targetEventType": "FALL_DETECTED",
+      "phaseStartIso": "2026-12-05T12:31:55.081Z",
+      "phaseEndIso": "2026-12-05T12:34:13.083Z",
+      "observeSeconds": 135,
+      "upload": {
+        "fileName": "te_ngang.mp4",
+        "fileSizeBytes": 54041341,
+        "fileSizeMb": 51.54,
+        "httpStatus": 201,
+        "uploadMs": 2225,
+        "throughputMbps": 194.31,
+        "sourceStatusAfterUpload": "STARTING"
+      },
+      "streamMilestones": {
+        "firstNonZeroFpsMs": 12281,
+        "firstTargetDebugMs": 12281,
+        "firstTargetSseFromUploadEndMs": 21885
+      },
+      "sse": {
+        "totalCameraEvents": 4,
+        "targetDeliveries": 3,
+        "detectToSseMs": {
+          "count": 3,
+          "min": 753,
+          "p50": 1228,
+          "avg": 11832.33,
+          "p95": 33516,
+          "max": 33516
+        },
+        "byEventType": {
+          "PERSON_DETECTED:DETECTED": 1,
+          "FALL_DETECTED:NOTIFIED": 2,
+          "FALL_DETECTED:ESCALATED": 1
+        },
+        "sampleTargetEvents": [
+          {
+            "sseEventName": "event.updated",
+            "eventId": "5116ab71-15a3-4fe1-bc41-4cbc180984e4",
+            "cameraId": null,
+            "eventType": "FALL_DETECTED",
+            "priority": "P1",
+            "status": "NOTIFIED",
+            "confidence": 1,
+            "detectedAt": "2026-12-05T12:32:18.491Z",
+            "detectedAtMs": 1796473938491,
+            "receivedAtMs": 1796473939244,
+            "receivedAtIso": "2026-12-05T12:32:19.244Z"
+          },
+          {
+            "sseEventName": "event.updated",
+            "eventId": "5116ab71-15a3-4fe1-bc41-4cbc180984e4",
+            "cameraId": null,
+            "eventType": "FALL_DETECTED",
+            "priority": "P1",
+            "status": "ESCALATED",
+            "confidence": 1,
+            "detectedAt": "2026-12-05T12:32:18.491Z",
+            "detectedAtMs": 1796473938491,
+            "receivedAtMs": 1796473972007,
+            "receivedAtIso": "2026-12-05T12:32:52.007Z"
+          },
+          {
+            "sseEventName": "event.updated",
+            "eventId": "3e0a96a5-780c-4df7-be16-ddface7e26af",
+            "cameraId": null,
+            "eventType": "FALL_DETECTED",
+            "priority": "P1",
+            "status": "NOTIFIED",
+            "confidence": 1,
+            "detectedAt": "2026-12-05T12:34:02.450Z",
+            "detectedAtMs": 1796474042450,
+            "receivedAtMs": 1796474043678,
+            "receivedAtIso": "2026-12-05T12:34:03.678Z"
+          }
+        ]
+      },
+      "apiEventsInWindow": [
+        {
+          "id": "3e0a96a5-780c-4df7-be16-ddface7e26af",
+          "eventType": "FALL_DETECTED",
+          "priority": "P1",
+          "status": "NOTIFIED",
+          "confidence": 1,
+          "detectedAt": "2026-12-05T12:34:02.450Z",
+          "hasSnapshot": true
+        },
+        {
+          "id": "5116ab71-15a3-4fe1-bc41-4cbc180984e4",
+          "eventType": "FALL_DETECTED",
+          "priority": "P1",
+          "status": "ESCALATED",
+          "confidence": 1,
+          "detectedAt": "2026-12-05T12:32:18.491Z",
+          "hasSnapshot": true
+        },
+        {
+          "id": "cd565287-591c-46ff-90b7-677645be025c",
+          "eventType": "PERSON_DETECTED",
+          "priority": "P3",
+          "status": "DETECTED",
+          "confidence": null,
+          "detectedAt": "2026-12-05T12:32:08.440Z",
+          "hasSnapshot": true
+        }
+      ],
+      "debugSamplesCount": 44,
+      "nonEmptyDebugSamples": 39,
+      "orchestratorResourceSpike": {
+        "ramBeforeMib": 196.5,
+        "ramPeakMib": 326.3,
+        "ramDeltaMib": 129.8,
+        "ramSustainedMib": "258-310",
+        "cpuSustainedPct": "110-204",
+        "ffmpegActive": true
+      },
+      "dbVerifiedEvents": [
+        {
+          "eventId": "5116ab71-15a3-4fe1-bc41-4cbc180984e4",
+          "eventType": "FALL_DETECTED",
+          "priority": "P1",
+          "confidence": 1.0,
+          "finalStatus": "ESCALATED",
+          "detectToAiMs": 400,
+          "detectToDbMs": 406,
+          "detectToSnapshotMs": 500,
+          "snapshotBytes": 264923,
+          "detectToNotifiedMs": 557,
+          "detectToSseNotifiedMs": 753,
+          "telegramStatus": "SENT",
+          "telegramKind": "PHOTO",
+          "telegramAttempts": 3,
+          "telegramQueueToSentMs": 11591,
+          "detectToTelegramSentMs": 12138,
+          "escalationWaitSeconds": 30,
+          "escalationLatenessMs": 3038,
+          "detectToEscalatedMs": 33038,
+          "connectCallStatus": "PENDING",
+          "snsEmailStatus": "NOT_ENQUEUED_ACCOUNT_MISMATCH"
+        },
+        {
+          "eventId": "3e0a96a5-780c-4df7-be16-ddface7e26af",
+          "eventType": "FALL_DETECTED",
+          "priority": "P1",
+          "confidence": 1.0,
+          "finalStatus": "ESCALATED",
+          "detectToAiMs": 584,
+          "detectToDbMs": 626,
+          "detectToSnapshotMs": 857,
+          "snapshotBytes": 243397,
+          "detectToNotifiedMs": 939,
+          "detectToSseNotifiedMs": 1228,
+          "telegramStatus": "SENT",
+          "telegramKind": "PHOTO",
+          "telegramAttempts": 4,
+          "telegramQueueToSentMs": 22285,
+          "detectToTelegramSentMs": 23205,
+          "escalationWaitSeconds": 30,
+          "escalationLatenessMs": 3983,
+          "detectToEscalatedMs": 33983,
+          "connectCallStatus": "PENDING",
+          "snsEmailStatus": "NOT_ENQUEUED_ACCOUNT_MISMATCH"
+        }
+      ]
+    }
+  },
+  "telegramDeliveryUncertainDiagnostic": {
+    "nodeVersion": "v22.23.5",
+    "resolvedAddresses": [
+      {
+        "address": "149.154.166.110",
+        "family": 4
+      },
+      {
+        "address": "2001:67c:4e8:f004::9",
+        "family": 6
+      }
+    ],
+    "probeTries": 5,
+    "probeFailures": 3,
+    "probeFailureRatePct": 60.0,
+    "failureDurationMs": [370, 255, 259],
+    "successDurationMs": [503, 162],
+    "rootCause": "Node.js 22 Undici autoSelectFamily default attemptTimeout=250ms aborts IPv4 handshake to api.telegram.org (~260ms RTT from ap-southeast-1) with ETIMEDOUT and falls back to IPv6 ENETUNREACH on IPv4-only EC2 Docker container; TelegramAdapter catches silently as DELIVERY_UNCERTAIN."
+  },
+  "snsEmailAudit": {
+    "configuredPrefixAccount": "399363133443",
+    "storedUserTopicArnAccount": "926883321040",
+    "impact": "user_email_alert_settings.topic_arn references old AWS account 926883321040 so enqueuePersonalIntents silently creates 0 SNS_EMAIL notifications."
+  }
+}
