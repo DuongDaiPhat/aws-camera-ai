@@ -64,14 +64,21 @@ export function WellnessView({ user }: { user: CurrentUser | null }) {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const commands = useRef(new Map<string, ConfirmationInput>());
+  const refreshId = useRef(0);
   const refresh = useCallback(async () => {
-    const [scheduleResult, checkResult] = await Promise.all([
-      listWellnessSchedules(),
-      listWellnessChecks(page),
-    ]);
-    setSchedules(scheduleResult.data);
-    setChecks(checkResult.data);
-    setTotal(checkResult.total);
+    const requestId = ++refreshId.current;
+    try {
+      const [scheduleResult, checkResult] = await Promise.all([
+        listWellnessSchedules(),
+        listWellnessChecks(page),
+      ]);
+      if (requestId !== refreshId.current) return;
+      setSchedules(scheduleResult.data);
+      setChecks(checkResult.data);
+      setTotal(checkResult.total);
+    } catch (error) {
+      if (requestId === refreshId.current) throw error;
+    }
   }, [page]);
   useEffect(() => {
     let mounted = true;
@@ -96,6 +103,7 @@ export function WellnessView({ user }: { user: CurrentUser | null }) {
     });
     return () => {
       mounted = false;
+      refreshId.current += 1;
       clearInterval(interval);
       unsubscribe();
     };

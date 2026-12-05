@@ -160,4 +160,48 @@ describe('US20 caregiver and resident UI', () => {
     await click('Thử lại');
     expect(container.textContent).toContain('Tôi ổn');
   });
+  it('keeps page one when an older page two request finishes after navigating back', async () => {
+    let finishPageTwo!: (value: { data: api.WellnessCheck[]; total: number }) => void;
+    const pageTwo = new Promise<{ data: api.WellnessCheck[]; total: number }>((resolve) => {
+      finishPageTwo = resolve;
+    });
+    vi.mocked(api.listWellnessChecks).mockImplementation((page) =>
+      page === 2
+        ? pageTwo
+        : Promise.resolve({
+            data: [{ ...check, decisionReason: 'Current page one' }],
+            total: 21,
+          }),
+    );
+    await render('owner', 'CAREGIVER');
+    await click('Trang sau');
+    expect(api.listWellnessChecks).toHaveBeenLastCalledWith(2);
+    await click('Trang trước');
+    expect(container.textContent).toContain('Current page one');
+    await act(async () => {
+      finishPageTwo({
+        data: [{ ...check, id: 'check-two', decisionReason: 'Stale page two' }],
+        total: 21,
+      });
+    });
+    expect(container.textContent).toContain('Current page one');
+    expect(container.textContent).not.toContain('Stale page two');
+  });
+  it('ignores an older background refresh failure after a newer refresh succeeds', async () => {
+    await render('owner', 'CAREGIVER');
+    let rejectOld!: (error: Error) => void;
+    const older = new Promise<{ data: api.WellnessCheck[]; total: number }>((_resolve, reject) => {
+      rejectOld = reject;
+    });
+    vi.mocked(api.listWellnessChecks)
+      .mockReturnValueOnce(older)
+      .mockResolvedValueOnce({ data: [{ ...check, decisionReason: 'Latest refresh' }], total: 1 });
+    const handlers = vi.mocked(subscribeEventsStream).mock.calls.at(-1)![0];
+    await act(async () => handlers.onResume!());
+    await act(async () => handlers.onResume!());
+    expect(container.textContent).toContain('Latest refresh');
+    await act(async () => rejectOld(new Error('Old refresh failed')));
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(container.textContent).toContain('Latest refresh');
+  });
 });
