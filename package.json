@@ -18,6 +18,7 @@
     "format:check": "node tools/scripts/format.mjs --check",
     "test": "pnpm -r test",
     "test:cov": "pnpm -r test:cov",
+    "test:e2e": "pnpm --filter @cam/web test:e2e",
     "test:diff-cov": "node tools/scripts/check-diff-coverage.mjs",
     "setup:ai": "node tools/scripts/py.mjs --setup",
     "lint:ai": "node tools/scripts/py.mjs ruff check .",

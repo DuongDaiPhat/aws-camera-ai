@@ -11,6 +11,10 @@
     "lint:fix": "eslint \"src/**/*.{ts,tsx}\" --fix",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test --project=ui-mocked",
+    "test:e2e:live": "playwright test --project=e2e-live",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report",
     "test:notification": "vitest run src/components/events/EventNotifications.spec.tsx --coverage --coverage.reportsDirectory=coverage/notification --coverage.include=src/components/events/EventNotifications.tsx --coverage.thresholds.lines=91 --coverage.thresholds.branches=91 --coverage.thresholds.statements=91 --coverage.thresholds.functions=91",
     "test:cov": "vitest run --coverage"
   },
@@ -27,6 +31,7 @@
   },
   "devDependencies": {
     "@cam/eslint-config": "workspace:*",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.7.4",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",
