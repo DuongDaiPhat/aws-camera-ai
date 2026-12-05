@@ -4,7 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { EventDetail, UIEventItem } from '@/types';
 import { CameraAnnotations } from '../CameraAnnotations';
-import { CameraSignalsProvider, cameraSignals, liveIncidentBoxes } from '../live/CameraSignals';
+import {
+  CameraSignalsProvider,
+  cameraSignals,
+  liveIncidentBoxes,
+  useCameraSignals,
+} from '../live/CameraSignals';
 import { fetchEventDetail } from '@/lib/events-client';
 vi.mock('@/lib/events-client', () => ({ fetchEventDetail: vi.fn() }));
 
@@ -31,6 +36,46 @@ const person = {
   confidence: 0.92,
   label: 'person',
 };
+
+it.each([
+  ['PDA-BOX-009', 30_000, 1_000, true],
+  ['PDA-BOX-009-02', -30_000, 1_000, true],
+  ['PDA-BOX-009-03', 30_000, 12_000, false],
+])(
+  '%s uses the camera clock to decide whether to fetch incident details',
+  async (_id, offset, age, visible) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const serverNow = Date.parse('2026-01-01T00:00:00.000Z');
+    vi.setSystemTime(serverNow + offset);
+    const event = incident('clock-fixture', 'FIRE_SMOKE_DETECTED', serverNow - age);
+    const load = vi.mocked(fetchEventDetail);
+    load.mockReset().mockResolvedValue({ ...event, aiResults: [] } as unknown as EventDetail);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    function Signals() {
+      const { alerts } = useCameraSignals('cam', offset);
+      return <output>{alerts.map(({ id }) => id).join(',')}</output>;
+    }
+    try {
+      await act(async () => {
+        root.render(
+          <CameraSignalsProvider events={[event]}>
+            <Signals />
+          </CameraSignalsProvider>,
+        );
+      });
+      expect(host.textContent).toBe(visible ? event.id : '');
+      if (visible) expect(load).toHaveBeenCalledWith(event.id);
+      else expect(load).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      load.mockReset();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it('retries a failed detail request and cancels retries after its alert closes', async () => {
   vi.useFakeTimers();
