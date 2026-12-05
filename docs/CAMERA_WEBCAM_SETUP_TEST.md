@@ -156,6 +156,15 @@ Các địa chỉ sử dụng:
 8. Khi thấy hình xem trước, bấm **Bắt đầu truyền phát WHIP**.
 9. Giữ tab Dashboard mở.
 
+Trên điện thoại, mở Dashboard qua HTTPS, chọn **Camera trước** hoặc **Camera sau** và giữ trình duyệt mở trong khi phát. Nếu môi trường có máy chủ ICE riêng, cấu hình `NEXT_PUBLIC_WEBRTC_ICE_SERVERS` bằng mảng JSON, ví dụ `[{"urls":"stun:stun.example.com:3478"}]`. Biến này xuất hiện trong mã trình duyệt. Với Docker production, truyền biến lúc build image Web.
+
+### Nghiệm thu trên điện thoại thật
+
+1. Kiểm tra Staging đang chạy đúng release. `MEDIAMTX_WEBRTC_URL` phải là địa chỉ HTTPS mà điện thoại mở được. `MEDIAMTX_WEBRTC_ADDITIONAL_HOSTS` phải quảng bá địa chỉ MediaMTX mà điện thoại kết nối ICE được. Dùng địa chỉ LAN khi cả hai thiết bị cùng mạng, hoặc địa chỉ media của Staging khi thử từ mạng khác.
+2. Nếu CD cần cấu hình ICE cho bản build dùng chung, đặt GitHub Actions repository variable `NEXT_PUBLIC_WEBRTC_ICE_SERVERS` trước khi build. Chỉ đưa endpoint ICE công khai vào giá trị này. Kiểm tra kết nối trực tiếp qua UDP/TCP hoặc TURN theo cấu hình của môi trường.
+3. Trên iOS Safari và Android Chrome, thử lần lượt camera trước và sau, xoay dọc/ngang trong lúc phát rồi chuyển ứng dụng và quay lại. Ghi thời điểm camera có frame trên Frigate (`camera_fps > 0`).
+4. Dùng camera và dữ liệu kiểm thử để xác nhận `person`, M1, M2A và M3. Đối chiếu sự kiện và bounding box trên điện thoại với cùng camera ở máy tính. Ghi release, thiết bị, loại mạng, thời điểm và mã sự kiện của từng ca. Dùng video thử nghiệm cho cảnh té ngã và lửa.
+
 Khi kết nối thành công, giao diện hiển thị:
 
 ```text
@@ -172,6 +181,8 @@ Dashboard thực hiện tuần tự:
 6. Frigate đọc lại luồng RTSP nội bộ từ MediaMTX.
 
 ### 6.1. Thử nguồn RTSP
+
+Frigate và Web đọc chung luồng MediaMTX. Với camera RTSP đã cấu hình trước bản cập nhật này, vào **Cài đặt Frigate & Đồng bộ** và đồng bộ lại một lần để Frigate chuyển sang đọc luồng MediaMTX. Kiểm tra `camera_fps > 0` và mở hình trực tiếp trong cùng ca thử.
 
 1. Chọn camera rồi mở tab **Cấu hình nguồn phát**.
 2. Chọn **Nguồn RTSP Trực tiếp**.
@@ -256,6 +267,13 @@ Chỉ xem lỗi gần nhất:
 docker compose logs --since=5m mediamtx orchestrator frigate 2>&1 |
   Select-String -Pattern 'ERROR|WARN|401|422|cam_living_room'
 ```
+
+### Nghiệm thu WHIP trên điện thoại
+
+1. Trên Staging, dùng camera kiểm thử của hộ. Xác nhận `publishUrl` trả về từ API cấp phiên dùng HTTPS và trỏ đến MediaMTX của Staging. Kiểm tra cấu hình ICE của MediaMTX có địa chỉ mà điện thoại truy cập được.
+2. Mở Safari trên iPhone hoặc Chrome trên Android. Chọn camera trước hoặc sau, bật xem trước rồi truyền phát. Trong **cùng phiên phát**, xoay ngang → dọc → ngang. Trên máy tính, kiểm tra hình giữ đúng tỷ lệ, có viền đen hai bên ở chế độ dọc và Frigate vẫn nhận frame.
+3. Kiểm tra từng luồng `person`, M1, M2A và M3 bằng cảnh kiểm thử của nhóm. Ghi lại camera, thời điểm, mã sự kiện và kết quả từng model. Đối chiếu khung, nhãn cảnh báo và hình thực tế trên điện thoại.
+4. Chuyển ứng dụng rồi quay lại. Kiểm tra luồng phát hoặc xem tự phục hồi, danh sách sự kiện cập nhật, sau đó bấm **Dừng phát webcam** và xác nhận phiên phát đã đóng.
 
 ## 9. Test tự động trước khi commit
 

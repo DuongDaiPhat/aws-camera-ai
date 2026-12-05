@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchCameraDebugStream, type CameraDebugStream } from '@/lib/cameras-client';
-import { DEBUG_STREAM_POLL_MS, subscribeCameraDebug } from '../live/use-camera-debug-stream';
+import {
+  clearCameraDebugStreams,
+  COMPACT_STREAM_POLL_MS,
+  DEBUG_STREAM_POLL_MS,
+  subscribeCameraDebug,
+} from '../live/use-camera-debug-stream';
 
 vi.mock('@/lib/cameras-client', () => ({ fetchCameraDebugStream: vi.fn() }));
 const disposers: (() => void)[] = [];
 const data = (cameraId: string) =>
   ({ cameraId, streamUrl: '/stream?token=a', detectionFrames: [] }) as unknown as CameraDebugStream;
-const subscribe = (id: string, callback = vi.fn()) => {
-  const dispose = subscribeCameraDebug(id, callback);
+const subscribe = (id: string, callback = vi.fn(), interval?: number) => {
+  const dispose = subscribeCameraDebug(id, callback, interval);
   disposers.push(dispose);
   return dispose;
 };
@@ -17,6 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   disposers.splice(0).forEach((dispose) => dispose());
+  clearCameraDebugStreams();
   vi.useRealTimers();
 });
 
@@ -61,6 +67,28 @@ it('never overlaps requests and ignores late responses after switching cameras',
   expect(next.mock.lastCall?.[0].data.cameraId).toBe('b');
 });
 
+it('uses the compact cadence until a full overlay subscribes to the same camera', async () => {
+  vi.mocked(fetchCameraDebugStream).mockResolvedValue(data('a'));
+  const compact = vi.fn();
+  subscribe('a', compact, COMPACT_STREAM_POLL_MS);
+  await vi.advanceTimersByTimeAsync(COMPACT_STREAM_POLL_MS - 1);
+  expect(fetchCameraDebugStream).toHaveBeenCalledOnce();
+
+  const full = vi.fn();
+  const stopFull = subscribe('a', full);
+  await vi.advanceTimersByTimeAsync(DEBUG_STREAM_POLL_MS * 2);
+  expect(fetchCameraDebugStream).toHaveBeenCalledTimes(4);
+  expect(compact.mock.lastCall?.[0].data).toBe(full.mock.lastCall?.[0].data);
+
+  stopFull();
+  await vi.advanceTimersByTimeAsync(DEBUG_STREAM_POLL_MS);
+  expect(fetchCameraDebugStream).toHaveBeenCalledTimes(5);
+  await vi.advanceTimersByTimeAsync(COMPACT_STREAM_POLL_MS - 1);
+  expect(fetchCameraDebugStream).toHaveBeenCalledTimes(5);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetchCameraDebugStream).toHaveBeenCalledTimes(6);
+});
+
 it('backs off API failures without discarding established video, then recovers', async () => {
   vi.mocked(fetchCameraDebugStream)
     .mockResolvedValueOnce(data('a'))
@@ -87,4 +115,25 @@ it('drops a response whose camera identity does not match the subscription', asy
   subscribe('a', notify);
   await vi.advanceTimersByTimeAsync(0);
   expect(notify.mock.lastCall?.[0]).toEqual({ error: true, data: null });
+});
+
+it('warms a remount with only the recent read URL and expires it after 28 seconds', async () => {
+  vi.mocked(fetchCameraDebugStream)
+    .mockResolvedValueOnce(data('warm'))
+    .mockImplementation(() => new Promise(() => {}));
+  const stop = subscribe('warm');
+  await vi.advanceTimersByTimeAsync(0);
+  stop();
+  const resumed = vi.fn();
+  subscribe('warm', resumed)();
+  expect(resumed).toHaveBeenCalledWith(
+    expect.objectContaining({
+      error: false,
+      data: { cameraId: 'warm', streamUrl: '/stream?token=a', detections: [], activeZones: [] },
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(28_000);
+  const expired = vi.fn();
+  subscribe('warm', expired);
+  expect(expired).toHaveBeenCalledWith({ error: false, data: null });
 });

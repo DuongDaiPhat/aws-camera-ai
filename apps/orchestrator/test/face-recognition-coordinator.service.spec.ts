@@ -1693,26 +1693,32 @@ describe('FaceRecognitionCoordinatorService (Layers 1-4 E2E Orchestration)', () 
 
     now = 10_500;
     const resolvers: Array<(res: FaceQualityGateResult) => void> = [];
-    const assessedOrder: string[] = [];
+    const assessedCrops: string[] = [];
     let notifyAssessed: (() => void) | null = null;
     const waitForAssessCount = (count: number): Promise<void> =>
-      assessedOrder.length >= count
+      assessedCrops.length >= count
         ? Promise.resolve()
         : new Promise((resolve) => {
             notifyAssessed = () => {
-              if (assessedOrder.length >= count) {
+              if (assessedCrops.length >= count) {
                 notifyAssessed = null;
                 resolve();
               }
             };
           });
-    h.getTimestampedPersonCrop.mockImplementation(async (_cam, trackId) =>
-      Buffer.from(`crop-${trackId}`),
-    );
+    // Let t3 reach the quality gate while the earlier-selected t2 crop is still pending.
+    let releaseOlderCrop!: () => void;
+    const olderCropReady = new Promise<void>((resolve) => {
+      releaseOlderCrop = resolve;
+    });
+    h.getTimestampedPersonCrop.mockClear().mockImplementation(async (_cam, trackId) => {
+      if (trackId === 't2') await olderCropReady;
+      return Buffer.from(`crop-${trackId}`);
+    });
     h.assess.mockImplementation(
       (buf) =>
         new Promise((resolve): void => {
-          assessedOrder.push(buf.toString('utf8'));
+          assessedCrops.push(buf.toString('utf8'));
           resolvers.push(resolve);
           notifyAssessed?.();
         }),
@@ -1721,12 +1727,19 @@ describe('FaceRecognitionCoordinatorService (Layers 1-4 E2E Orchestration)', () 
     // t1 is listed first and has the oldest attempt, but t2 & t3 have samplesCollected === 0.
     // Cap=2 runs only [t2, t3] and leaves t4/t1 waiting.
     const batch1 = h.coordinator.sampleAvailableFrame('cam_front', ['t1', 't2', 't3', 't4']);
+    await waitForAssessCount(1);
+    releaseOlderCrop();
     await waitForAssessCount(2);
-    expect(assessedOrder).toEqual(['crop-t2', 'crop-t3']);
+    expect(h.getTimestampedPersonCrop.mock.calls.map(([, trackId]) => trackId)).toEqual([
+      't2',
+      't3',
+    ]);
+    expect([...assessedCrops].sort()).toEqual(['crop-t2', 'crop-t3']);
 
     // Concurrent frame arrival while 2 slots are occupied must not exceed cap=2.
     await h.coordinator.sampleAvailableFrame('cam_front', ['t1', 't2', 't3', 't4']);
-    expect(assessedOrder).toEqual(['crop-t2', 'crop-t3']);
+    expect(h.getTimestampedPersonCrop).toHaveBeenCalledTimes(2);
+    expect(assessedCrops).toHaveLength(2);
 
     resolvers[0]!(makeGateResult({ qualityScore: 0.7 }));
     resolvers[1]!(makeGateResult({ qualityScore: 0.75 }));
@@ -1736,7 +1749,13 @@ describe('FaceRecognitionCoordinatorService (Layers 1-4 E2E Orchestration)', () 
     now = 10_700;
     const batch2 = h.coordinator.sampleAvailableFrame('cam_front', ['t2', 't3', 't1', 't4']);
     await waitForAssessCount(4);
-    expect(assessedOrder).toEqual(['crop-t2', 'crop-t3', 'crop-t4', 'crop-t1']);
+    expect(h.getTimestampedPersonCrop.mock.calls.map(([, trackId]) => trackId)).toEqual([
+      't2',
+      't3',
+      't4',
+      't1',
+    ]);
+    expect(assessedCrops.slice(2).sort()).toEqual(['crop-t1', 'crop-t4']);
     resolvers[2]!(makeGateResult({ qualityScore: 0.8 }));
     resolvers[3]!(makeGateResult({ qualityScore: 0.8 }));
     await batch2;

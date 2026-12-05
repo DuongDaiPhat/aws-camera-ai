@@ -16,13 +16,22 @@ import { cameraGrid } from '@/lib/camera-grid';
 import { CameraAreas } from './CameraAreas';
 import styles from './dashboard-overview.module.css';
 
-const LiveCamera = memo(function LiveCamera({ camera }: { camera: Camera }) {
+const KEEP_LIVE_SESSION_MS = 25_000;
+const LiveCamera = memo(function LiveCamera({
+  camera,
+  paused,
+  keepConnection,
+}: {
+  camera: Camera;
+  paused: boolean;
+  keepConnection: boolean;
+}) {
   return (
     <div className={styles.liveFrame}>
-      <LiveCameraViewport camera={camera} />
+      <LiveCameraViewport camera={camera} paused={paused} keepConnection={keepConnection} eager />
       <span className={styles.frameLabel}>
         <Icon name="camera" size={15} />
-        {camera.name}
+        <span className={styles.frameName}>{camera.name}</span>
       </span>
     </div>
   );
@@ -30,17 +39,36 @@ const LiveCamera = memo(function LiveCamera({ camera }: { camera: Camera }) {
 
 export function DashboardOverview({
   userId,
+  active = true,
   isAdmin,
   blocked,
   onNavigate,
   onReady,
 }: {
   userId?: string;
+  active?: boolean;
   onReady?: () => void;
   isAdmin: boolean;
   blocked?: boolean;
   onNavigate: (page: string) => void;
 }) {
+  const [pageVisible, setPageVisible] = useState(true);
+  useEffect(() => {
+    const update = () => setPageVisible(!document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  const live = active && pageVisible;
+  const [keepConnection, setKeepConnection] = useState(live);
+  useEffect(() => {
+    if (live) {
+      setKeepConnection(true);
+      return;
+    }
+    const timer = setTimeout(() => setKeepConnection(false), KEEP_LIVE_SESSION_MS);
+    return () => clearTimeout(timer);
+  }, [live]);
   const {
     cameras,
     selectedCamera,
@@ -50,7 +78,7 @@ export function DashboardOverview({
     loadCameras,
     toggleCamera,
     toggleLoadingMap,
-  } = useCameras();
+  } = useCameras(undefined, { active: live, userId });
   const { ordered, save } = useCameraOrder(cameras, userId);
   const {
     layout,
@@ -61,8 +89,8 @@ export function DashboardOverview({
     saveError,
   } = useCameraLayout(userId);
   useEffect(() => {
-    if (!isLoading && layoutReady) onReady?.();
-  }, [isLoading, layoutReady, onReady]);
+    if (active && !isLoading && layoutReady) onReady?.();
+  }, [active, isLoading, layoutReady, onReady]);
   const [page, setPage] = useState(0);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [fullscreenId, setFullscreenId] = useState<string | null>(null);
@@ -72,7 +100,7 @@ export function DashboardOverview({
     returnToPanelRef.current = false;
     setExpandedId(null);
   };
-  const expandedRef = useDialogFocus(Boolean(expandedId) && !blocked, closeExpanded);
+  const expandedRef = useDialogFocus(Boolean(expandedId) && !blocked && active, closeExpanded);
   const screenId = fullscreenId ?? expandedId;
   const panelRef = useRef<HTMLElement>(null);
   const available = ordered.filter((camera) => camera.isEnabled);
@@ -94,7 +122,7 @@ export function DashboardOverview({
     };
   }, []);
   useEffect(() => {
-    if (!blocked) return;
+    if (!blocked && active) return;
     returnToPanelRef.current = false;
     setExpandedId(null);
     const unwindFullscreen = async () => {
@@ -109,7 +137,7 @@ export function DashboardOverview({
       }
     };
     void unwindFullscreen().catch(() => {});
-  }, [blocked]);
+  }, [active, blocked]);
   function choose(id: string) {
     selectCamera(id);
     setPinnedId(id);
@@ -228,7 +256,7 @@ export function DashboardOverview({
           {saveError}
         </p>
       )}
-      {isLoading || !layoutReady ? (
+      {!layoutReady || (isLoading && !available.length) ? (
         <div className={styles.placeholder} role="status">
           Đang tải camera…
         </div>
@@ -260,7 +288,7 @@ export function DashboardOverview({
                 className={styles.tile}
                 data-selected={camera.id === (visible[0]?.id ?? selectedCamera?.id)}
               >
-                <LiveCamera camera={camera} />
+                <LiveCamera camera={camera} paused={!live} keepConnection={keepConnection} />
                 <button
                   type="button"
                   className={styles.tileExpand}
@@ -308,8 +336,8 @@ export function DashboardOverview({
     </section>
   );
   return (
-    <div className={styles.grid}>
-      {expandedId && !blocked
+    <div className={styles.grid} hidden={!active}>
+      {expandedId && !blocked && active
         ? createPortal(
             <div
               className={styles.expandedOverlay}
@@ -339,7 +367,8 @@ export function DashboardOverview({
         onSelect={choose}
         isLoading={isLoading}
         isAdmin={isAdmin}
-        blocked={blocked}
+        blocked={blocked || !active}
+        paused={!live}
         toggleLoadingMap={toggleLoadingMap}
         onToggle={toggleCamera}
         error={error}

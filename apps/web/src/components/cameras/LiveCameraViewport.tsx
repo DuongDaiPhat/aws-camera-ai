@@ -5,7 +5,7 @@ import type { Camera } from '@/types';
 import { Icon } from '@/components/ui/Icon';
 import { CameraStreamViewport } from './CameraStreamViewport';
 import { CameraAnnotations } from './CameraAnnotations';
-import { useCameraDebugStream } from './live/use-camera-debug-stream';
+import { COMPACT_STREAM_POLL_MS, useCameraDebugStream } from './live/use-camera-debug-stream';
 import { useLivePersonDetections } from './live/use-live-person-detections';
 import { useWebcamSession } from './source/webcam-session-manager';
 import { hasLiveSource } from './live/live-stream-state';
@@ -16,33 +16,44 @@ export function LiveCameraViewport({
   camera,
   compact = false,
   paused = false,
+  keepConnection = false,
+  eager = false,
   onStatusChange,
 }: {
   camera: Camera;
   compact?: boolean;
   paused?: boolean;
+  keepConnection?: boolean;
+  eager?: boolean;
   onStatusChange?: (status: LiveStreamStatus) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   useEffect(() => {
-    if (!surface.current || typeof IntersectionObserver === 'undefined') return;
+    if (eager || !surface.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) =>
       setVisible(Boolean(entries[0]?.isIntersecting)),
     );
     observer.observe(surface.current);
     return () => observer.disconnect();
-  }, []);
+  }, [eager]);
   const session = useWebcamSession(camera.id);
-  const active =
-    !paused &&
-    visible &&
+  const available =
     camera.isEnabled &&
     (camera.runtimeStatus === 'ONLINE' ||
       camera.runtimeStatus === 'STARTING' ||
       session.isPublishing);
-  const { data, error } = useCameraDebugStream(camera.id, active);
-  const canRead = active && Boolean(data?.streamUrl) && hasLiveSource(camera, session.isPublishing);
+  const active = available && !paused && (eager || visible);
+  const retaining = available && keepConnection;
+  const { data, error, clockOffsetMs } = useCameraDebugStream(
+    camera.id,
+    active,
+    retaining,
+    compact ? COMPACT_STREAM_POLL_MS : undefined,
+  );
+  const streamUrl = data?.streamUrl;
+  const canRead =
+    (active || retaining) && Boolean(streamUrl) && hasLiveSource(camera, session.isPublishing);
   const notify = useRef(onStatusChange);
   notify.current = onStatusChange;
   useEffect(() => {
@@ -51,10 +62,9 @@ export function LiveCameraViewport({
   const people = useLivePersonDetections(
     data,
     camera.id,
-    active && camera.detectionEnabled !== false,
+    active && !compact && camera.detectionEnabled !== false,
     camera.sourceType,
   );
-  const height = (1000 * (camera.detectHeight || 720)) / (camera.detectWidth || 1280);
   return (
     <div
       ref={surface}
@@ -62,15 +72,28 @@ export function LiveCameraViewport({
       data-compact={compact}
       data-live-camera={camera.id}
     >
-      {canRead && data?.streamUrl ? (
+      {canRead && streamUrl ? (
         <CameraStreamViewport
-          streamUrl={data.streamUrl}
+          cameraId={camera.id}
+          streamUrl={streamUrl}
           title={camera.name}
           width={camera.detectWidth || 1280}
           height={camera.detectHeight || 720}
+          suspended={!active}
+          poster={data?.snapshotUrl ?? undefined}
           onStatusChange={onStatusChange}
         >
-          <CameraAnnotations cameraId={camera.id} people={people} height={height} />
+          {(overlayHeight) =>
+            active &&
+            !compact && (
+              <CameraAnnotations
+                cameraId={camera.id}
+                clockOffsetMs={clockOffsetMs}
+                people={people}
+                height={overlayHeight}
+              />
+            )
+          }
         </CameraStreamViewport>
       ) : (
         <div className={styles.placeholder} role="status">

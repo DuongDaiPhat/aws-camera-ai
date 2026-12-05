@@ -7,18 +7,20 @@ import styles from './styles/camera-annotations.module.css';
 
 export function CameraAnnotations({
   cameraId,
+  clockOffsetMs,
   people,
   height,
   children,
   showFootpoint = false,
 }: {
   cameraId: string;
+  clockOffsetMs?: number;
   people: DetectedPerson[];
   height: number;
   children?: ReactNode;
   showFootpoint?: boolean;
 }) {
-  const { alerts, boxes } = useCameraSignals(cameraId);
+  const { alerts, boxes } = useCameraSignals(cameraId, clockOffsetMs);
   const urgent = alerts.some((alert) => alert.kind !== 'stranger');
   return (
     <>

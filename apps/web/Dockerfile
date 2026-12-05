@@ -21,6 +21,7 @@ CMD ["pnpm", "dev"]
 FROM deps AS build
 COPY . .
 ARG NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_WEBRTC_ICE_SERVERS
 RUN pnpm --filter @cam/web build
 
 FROM base AS production

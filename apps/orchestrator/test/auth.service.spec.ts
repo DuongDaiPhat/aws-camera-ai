@@ -193,6 +193,33 @@ describe('AuthService.login', () => {
     expect(repository.user?.lockedUntil?.toISOString()).toBe('2026-09-17T01:15:00.000Z');
     expect(repository.auditActions).toContain('LOGIN_LOCKED:127.0.0.1');
   });
+
+  it('PDA-JWT-010 keeps the account locked one millisecond before expiry', async () => {
+    const repository = new InMemoryAuthRepository();
+    const lockedUntil = new Date(NOW.getTime() + 1);
+    repository.user = createUser({ failedLoginCount: 5, lockedUntil });
+    await expectHttpStatus(
+      createService(repository).login(
+        { email: 'admin@camerai.local', password: 'Admin@12345' },
+        CLIENT_CONTEXT,
+      ),
+      423,
+    );
+    expect(repository.user?.lockedUntil).toEqual(lockedUntil);
+    expect(repository.refreshTokens).toEqual([]);
+  });
+
+  it('PDA-JWT-010-02 clears the failure count when the lock expires exactly now', async () => {
+    const repository = new InMemoryAuthRepository();
+    repository.user = createUser({ failedLoginCount: 5, lockedUntil: NOW });
+    const session = await createService(repository).login(
+      { email: 'admin@camerai.local', password: 'Admin@12345' },
+      CLIENT_CONTEXT,
+    );
+    expect(session.accessToken).toBe('access-token');
+    expect(repository.user).toMatchObject({ failedLoginCount: 0, lockedUntil: null });
+    expect(repository.refreshTokens).toHaveLength(1);
+  });
 });
 
 describe('AuthService refresh và logout', () => {

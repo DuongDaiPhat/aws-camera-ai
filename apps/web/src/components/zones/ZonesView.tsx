@@ -50,7 +50,7 @@ const SYNC_LABEL = {
 } as const;
 
 export function ZonesView({ user }: { user: CurrentUser | null }) {
-  const camerasState = useCameras();
+  const camerasState = useCameras(undefined, { userId: user?.id });
   const camera = camerasState.selectedCamera;
   const cameraId = camera?.id ?? null;
   const zonesState = useZones(cameraId);

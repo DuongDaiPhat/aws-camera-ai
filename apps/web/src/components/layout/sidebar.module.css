@@ -190,27 +190,39 @@
     padding-top: 10px;
   }
 }
-@media (max-width: 700px) {
-  .sidebar {
-    position: fixed;
-    top: 10px;
-    left: 10px;
-    bottom: 10px;
-    width: 64px;
+@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  .sidebar[data-drawer='false'] {
+    display: none;
+  }
+  .sidebar[data-drawer='true'] {
+    position: relative;
+    top: 0;
+    width: 100%;
     min-height: 0;
-    height: auto;
-    padding: 20px 4px 16px;
-    transition: width 0.32s cubic-bezier(0.22, 0.75, 0.25, 1);
+    height: 100%;
+    padding: calc(14px + var(--safe-top)) 12px calc(14px + var(--safe-bottom))
+      max(12px, var(--safe-left));
+    border-radius: 0 20px 20px 0;
+    border-left: 0;
   }
-  .sidebar[data-expanded='true'] {
-    width: 208px;
-    border-radius: 32px;
+  .sidebar[data-drawer='true'] .brand {
+    padding-right: 50px;
   }
-  .navigation {
-    margin-top: 30px;
+  .sidebar[data-drawer='true'] .brand .reveal {
+    right: 52px;
   }
-  .toggle {
-    top: 52px;
+  .sidebar[data-drawer='true'] .toggle {
+    top: calc(14px + var(--safe-top));
+    right: 12px;
+    width: 42px;
+    height: 42px;
+  }
+  .sidebar[data-drawer='true'] .navigation {
+    margin-top: 15px;
+    flex: 1;
+  }
+  .sidebar[data-drawer='true'] .account {
+    flex-shrink: 0;
   }
 }
 
@@ -228,6 +240,16 @@
 }
 
 /* Keep all nine household pages visible on laptop-height screens. */
-.sidebar[data-role='CAREGIVER'] .navigation { margin-top:24px; scrollbar-width:thin; scrollbar-color:#51465e transparent; }
-.sidebar[data-role='CAREGIVER'] .navigation > div {gap:4px;}
-.sidebar[data-role='CAREGIVER'] .navigation button {min-height:40px;height:40px;padding-block:8px;}
+.sidebar[data-role='CAREGIVER'] .navigation {
+  margin-top: 24px;
+  scrollbar-width: thin;
+  scrollbar-color: #51465e transparent;
+}
+.sidebar[data-role='CAREGIVER'] .navigation > div {
+  gap: 4px;
+}
+.sidebar[data-role='CAREGIVER'] .navigation button {
+  min-height: 40px;
+  height: 40px;
+  padding-block: 8px;
+}

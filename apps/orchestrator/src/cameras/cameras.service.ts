@@ -273,7 +273,8 @@ export class CamerasService implements CameraConfigPortV1 {
           {
             videoKey: existing.source_video_key,
             loop: existing.source_video_loop ?? true,
-            rtspUrl: existing.rtsp_url,
+            rtspUrl: existing.source_rtsp_url ?? existing.rtsp_url,
+            transport: existing.source_transport,
           },
         );
       }
@@ -419,6 +420,7 @@ export class CamerasService implements CameraConfigPortV1 {
     }
 
     await this.camerasRepository.delete(id);
+    if (existing.source_type_val === 'RTSP') await this.cameraSourcesService.stopCameraSource(id);
     this.invalidateDebugCache(id);
     this.logger.log(`Đã xóa camera ${existing.slug} (${id})`);
   }
@@ -462,7 +464,10 @@ export class CamerasService implements CameraConfigPortV1 {
       return this.mapToSourceDetail(currentSource, role);
     }
 
-    if (currentSource && currentSource.source_type !== dto.sourceType) {
+    if (
+      currentSource &&
+      (currentSource.source_type !== dto.sourceType || dto.sourceType === 'RTSP')
+    ) {
       await this.cameraSourcesService.stopCameraSource(cameraId);
       this.detectionTracker.clearCamera(camera.slug);
     }
@@ -476,6 +481,12 @@ export class CamerasService implements CameraConfigPortV1 {
       webcam_device_label: dto.webcamDeviceLabel,
       status: 'NOT_CONFIGURED',
     });
+    if (camera.is_enabled && updatedSource.source_type === 'RTSP') {
+      await this.cameraSourcesService.startCameraSource(cameraId, camera.slug, 'RTSP', {
+        rtspUrl: updatedSource.rtsp_url ?? camera.rtsp_url,
+        transport: updatedSource.transport,
+      });
+    }
     await this.camerasRepository.bumpFrigateConfigVersion(cameraId);
     await this.frigateSyncService.syncCamera(cameraId).catch((error) => {
       this.logger.warn(
@@ -772,6 +783,7 @@ export class CamerasService implements CameraConfigPortV1 {
       videoKey: source.video_object_key,
       loop: source.video_loop,
       rtspUrl: source.rtsp_url,
+      transport: source.transport,
     });
     await this.frigateSyncService.syncCamera(cameraId).catch((error) => {
       this.logger.warn(`Đồng bộ Frigate khi khởi động nguồn camera ${cameraId} thất bại:`, error);
@@ -868,22 +880,18 @@ export class CamerasService implements CameraConfigPortV1 {
     return url;
   }
 
-  private scheduleDebugRefresh(
-    cameraId: string,
-    refreshCamera: boolean,
-    refreshSnapshot: boolean,
-  ): void {
+  private scheduleDebugRefresh(cameraId: string, kind: 'camera' | 'snapshot'): void {
+    const key = `${kind}:${cameraId}`;
     const generation = this.getDebugCacheGeneration(cameraId);
-    if (this.debugRefreshInFlight.get(cameraId) === generation) return;
-    this.debugRefreshInFlight.set(cameraId, generation);
-    void Promise.all([
-      refreshCamera ? this.refreshDebugCamera(cameraId) : Promise.resolve(),
-      refreshSnapshot ? this.refreshDebugSnapshot(cameraId) : Promise.resolve(),
-    ])
+    if (this.debugRefreshInFlight.get(key) === generation) return;
+    this.debugRefreshInFlight.set(key, generation);
+    const refresh =
+      kind === 'camera' ? this.refreshDebugCamera(cameraId) : this.refreshDebugSnapshot(cameraId);
+    void refresh
       .catch(() => undefined)
       .finally(() => {
-        if (this.debugRefreshInFlight.get(cameraId) === generation) {
-          this.debugRefreshInFlight.delete(cameraId);
+        if (this.debugRefreshInFlight.get(key) === generation) {
+          this.debugRefreshInFlight.delete(key);
         }
       });
   }
@@ -892,11 +900,10 @@ export class CamerasService implements CameraConfigPortV1 {
     const now = Date.now();
     const cachedCamera = this.debugCameraCache.get(cameraId);
     let camera: CameraAggregateRecord;
-    let shouldRefreshCamera = false;
 
     if (cachedCamera) {
       camera = cachedCamera.camera;
-      shouldRefreshCamera = cachedCamera.expiresAt <= now;
+      if (cachedCamera.expiresAt <= now) this.scheduleDebugRefresh(cameraId, 'camera');
     } else {
       const loaded = await this.refreshDebugCamera(cameraId);
       if (!loaded) {
@@ -908,18 +915,8 @@ export class CamerasService implements CameraConfigPortV1 {
     }
 
     const cachedSnapshot = this.debugSnapshotCache.get(cameraId);
-    let snapshotUrl: string | null;
-    let shouldRefreshSnapshot = false;
-
-    if (cachedSnapshot) {
-      snapshotUrl = cachedSnapshot.url;
-      shouldRefreshSnapshot = cachedSnapshot.expiresAt <= now;
-    } else {
-      snapshotUrl = await this.refreshDebugSnapshot(cameraId);
-    }
-
-    if (shouldRefreshCamera || shouldRefreshSnapshot) {
-      this.scheduleDebugRefresh(cameraId, shouldRefreshCamera, shouldRefreshSnapshot);
+    if (!cachedSnapshot || cachedSnapshot.expiresAt <= now) {
+      this.scheduleDebugRefresh(cameraId, 'snapshot');
     }
 
     const readSession = this.cameraSourcesService.createBrowserReadSession(
@@ -934,7 +931,7 @@ export class CamerasService implements CameraConfigPortV1 {
     return {
       cameraId: camera.id,
       streamUrl: readSession.streamUrl,
-      snapshotUrl,
+      snapshotUrl: cachedSnapshot?.url ?? null,
       serverTime,
       detectionFrames: isCameraActive
         ? this.detectionTracker.frames

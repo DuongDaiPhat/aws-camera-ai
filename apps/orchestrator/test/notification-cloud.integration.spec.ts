@@ -282,15 +282,167 @@ describe('cloud notifications in PostgreSQL', () => {
       [owner],
     );
     await settings.set(owner, { enabled: true, email: 'new@example.test' });
+    // Before the new email is confirmed, alerts continue going to alt@example.test
+    expect(await settings.get(owner)).toMatchObject({
+      status: 'VERIFIED',
+      email: 'alt@example.test',
+      pendingEmail: 'new@example.test',
+      pendingConfirmationSent: true,
+    });
+    await pool.query(
+      "UPDATE cloud_notification_attempts SET claimed_at=now()-interval '2 hours', lease_until=now()-interval '1 hour'",
+    );
+    const [duringPending] = await createPersonalIntents(cloud, 'SNS_EMAIL');
+    expect((await claimAttempt(cloud, duringPending)).delivery).toMatchObject({
+      destination: 'alt@example.test',
+      topicArn: register.mock.calls[0][0],
+    });
+
     await settings.verifyPending();
     expect(await settings.get(owner)).toMatchObject({
       status: 'VERIFIED',
       email: 'new@example.test',
+      pendingEmail: null,
+      pendingConfirmationSent: false,
     });
     expect(register.mock.calls[1][0]).not.toEqual(register.mock.calls[0][0]);
     const blocked = await claimAttempt(cloud, old);
     expect(blocked).toMatchObject({ mode: 'DRY_RUN', reason: 'BLOCKED_PROVIDER' });
     expect(blocked.delivery).not.toHaveProperty('destination');
+  });
+
+  it.each(['revert', 'disable'] as const)(
+    'PDA-PREF-07: ignores confirmation in flight after %s',
+    async (action) => {
+      const register = jest.fn().mockResolvedValue(undefined);
+      const confirmed = jest.fn().mockResolvedValueOnce(true);
+      const settings = new EmailNotificationSettingsService(
+        accountConfig(personalEmailConfig),
+        db,
+        {
+          register,
+          confirmed,
+        },
+      );
+      const activeEmail = 'active@example.test';
+      const pendingEmail = 'pending@example.test';
+
+      await settings.set(owner, { enabled: true, email: activeEmail });
+      await settings.verifyPending();
+      await pool.query(
+        "UPDATE user_email_alert_settings SET requested_at=now()-interval '61 seconds' WHERE user_id=$1",
+        [owner],
+      );
+      await settings.set(owner, { enabled: true, email: pendingEmail });
+      expect(await settings.get(owner)).toMatchObject({ email: activeEmail, pendingEmail });
+
+      confirmed.mockImplementationOnce(async () => {
+        await settings.set(owner, { enabled: action === 'revert', email: activeEmail });
+        return true;
+      });
+      await settings.verifyPending();
+
+      expect(confirmed).toHaveBeenLastCalledWith(register.mock.calls[1][0], pendingEmail);
+      expect(await settings.get(owner)).toMatchObject({
+        enabled: action === 'revert',
+        email: activeEmail,
+        pendingEmail: null,
+        pendingConfirmationSent: false,
+        status: action === 'revert' ? 'VERIFIED' : 'OFF',
+      });
+      expect(register).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('PDA-PREF-10: does not promote an expired pending email even if SNS would confirm it', async () => {
+    const confirmed = jest.fn().mockResolvedValue(true);
+    const register = jest.fn().mockResolvedValue(undefined);
+    const settings = new EmailNotificationSettingsService(accountConfig(personalEmailConfig), db, {
+      register,
+      confirmed,
+    });
+    await settings.set(owner, { enabled: true, email: 'active@example.test' });
+    await settings.verifyPending();
+    await pool.query(
+      "UPDATE user_email_alert_settings SET requested_at=now()-interval '61 seconds' WHERE user_id=$1",
+      [owner],
+    );
+    await settings.set(owner, { enabled: true, email: 'pending@example.test' });
+    await pool.query(
+      `UPDATE user_email_alert_settings
+       SET pending_requested_at=clock_timestamp()-interval '3 days',
+           requested_at=now()-interval '61 seconds' WHERE user_id=$1`,
+      [owner],
+    );
+
+    confirmed.mockClear();
+    await settings.verifyPending();
+
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(await settings.get(owner)).toMatchObject({
+      email: 'active@example.test',
+      status: 'VERIFIED',
+    });
+
+    await settings.set(owner, { enabled: true, email: 'pending@example.test' });
+    expect(register).toHaveBeenCalledTimes(3);
+    expect(register.mock.calls[2][0]).not.toBe(register.mock.calls[1][0]);
+  });
+
+  it('PDA-PREF-11: repeats a live registration without sending a duplicate confirmation', async () => {
+    const register = jest.fn().mockResolvedValue(undefined);
+    const settings = new EmailNotificationSettingsService(accountConfig(personalEmailConfig), db, {
+      register,
+      confirmed: jest.fn().mockResolvedValue(true),
+    });
+    expect(await settings.get(owner)).toMatchObject({
+      email: 'owner@example.test',
+      status: 'OFF',
+    });
+    const first = await settings.set(owner, { enabled: true });
+    expect(first.status).toBe('PENDING');
+    expect(await settings.set(owner, { enabled: true })).toEqual(first);
+    expect(register).toHaveBeenCalledTimes(1);
+
+    await settings.verifyPending();
+    await pool.query(
+      "UPDATE user_email_alert_settings SET requested_at=now()-interval '61 seconds' WHERE user_id=$1",
+      [owner],
+    );
+    const replacement = { enabled: true, email: 'pending@example.test' };
+    const pending = await settings.set(owner, replacement);
+    expect(pending).toMatchObject({ email: 'owner@example.test', pendingEmail: replacement.email });
+    expect(await settings.set(owner, replacement)).toEqual(pending);
+    expect(register).toHaveBeenCalledTimes(2);
+  });
+
+  it('PDA-PREF-12: retries rejected SNS registration with the same pending topic', async () => {
+    const register = jest.fn().mockResolvedValue(undefined);
+    const settings = new EmailNotificationSettingsService(accountConfig(personalEmailConfig), db, {
+      register,
+      confirmed: jest.fn().mockResolvedValue(true),
+    });
+    await settings.set(owner, { enabled: true, email: 'active@example.test' });
+    await settings.verifyPending();
+    const allowRetry = () =>
+      pool.query(
+        "UPDATE user_email_alert_settings SET requested_at=now()-interval '61 seconds' WHERE user_id=$1",
+        [owner],
+      );
+    await allowRetry();
+    const replacement = { enabled: true, email: 'pending@example.test' };
+    register.mockRejectedValueOnce(new Error('Temporary SNS failure'));
+    await expect(settings.set(owner, replacement)).rejects.toMatchObject({ status: 503 });
+    expect(await settings.get(owner)).toMatchObject({
+      email: 'active@example.test',
+      pendingEmail: replacement.email,
+      pendingConfirmationSent: false,
+    });
+
+    await allowRetry();
+    expect(await settings.set(owner, replacement)).toMatchObject({ pendingConfirmationSent: true });
+    expect(register).toHaveBeenCalledTimes(3);
+    expect(register.mock.calls[2]).toEqual(register.mock.calls[1]);
   });
 
   afterAll(async () => {

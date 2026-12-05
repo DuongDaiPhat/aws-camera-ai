@@ -24,6 +24,23 @@ afterEach(async () => {
 });
 
 describe('header calendar and filters', () => {
+  it('opens and collapses the mobile calendar with the same accessible toggle', async () => {
+    await act(async () => root.render(<TopHeader />));
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Mở lịch"]')!;
+    const calendar = container.querySelector('[data-open]');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(calendar?.getAttribute('data-open')).toBe('false');
+
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-label')).toBe('Thu gọn lịch');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(calendar?.getAttribute('data-open')).toBe('true');
+
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(calendar?.getAttribute('data-open')).toBe('false');
+  });
+
   it('moves across the year boundary and returns to the actual current week', async () => {
     await act(async () => root.render(<TopHeader userName="Minh" />));
     expect(container.querySelector('[aria-current="date"] time')?.getAttribute('dateTime')).toBe(
@@ -47,18 +64,14 @@ describe('header calendar and filters', () => {
     );
   });
 
-  it('places the bell before a static dark/light control and removes the area filter', async () => {
+  it('opens alerts from the bell and omits the area filter and theme preview', async () => {
     const view = vi.fn();
     await act(async () => root.render(<TopHeader onViewEvents={view} />));
     expect(container.querySelector('[aria-label="Lọc theo khu vực"]')).toBeNull();
     const bell = container.querySelector<HTMLButtonElement>('[aria-label="Xem cảnh báo"]')!;
-    const theme = container.querySelector<HTMLButtonElement>(
-      '[aria-label="Giao diện sáng / tối (sắp có)"]',
-    )!;
-    expect(theme.getAttribute('aria-disabled')).toBe('true');
-    expect(bell.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await act(async () => theme.click());
-    expect(view).not.toHaveBeenCalled();
+    expect(container.querySelector('[aria-label^="Giao diện sáng / tối"]')).toBeNull();
+    await act(async () => bell.click());
+    expect(view).toHaveBeenCalledOnce();
   });
 });
 

@@ -60,7 +60,9 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ env.ECR_REGISTRY }}/camerai/web:${{ env.RELEASE_ID }}
-          build-args: NEXT_PUBLIC_API_BASE_URL=/api/v1
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=/api/v1
+            NEXT_PUBLIC_WEBRTC_ICE_SERVERS=${{ vars.NEXT_PUBLIC_WEBRTC_ICE_SERVERS }}
       - name: Build and publish orchestrator
         id: orchestrator
         uses: docker/build-push-action@v6

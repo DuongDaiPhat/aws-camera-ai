@@ -230,7 +230,14 @@ describe('subscribeEventsStream', () => {
     }
 
     vi.stubGlobal('EventSource', MockEventSource);
-    vi.stubGlobal('window', { EventSource: MockEventSource });
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { EventSource: MockEventSource }));
+    vi.stubGlobal(
+      'document',
+      Object.defineProperty(new EventTarget(), 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      }),
+    );
 
     return { listeners, mockClose };
   }
@@ -242,6 +249,25 @@ describe('subscribeEventsStream', () => {
     status: 'DETECTED',
     detectedAt: new Date().toISOString(),
   };
+
+  it('reopens the stream and asks callers to refresh only when the page can resume', () => {
+    setAccessToken('valid-token-123');
+    const { mockClose } = stubEventSource();
+    const onResume = vi.fn();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    visibility.mockReturnValue('hidden');
+    const stop = subscribeEventsStream({ onCreated: vi.fn(), onUpdated: vi.fn(), onResume });
+    window.dispatchEvent(new Event('online'));
+    expect(onResume).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(mockClose).toHaveBeenCalledOnce();
+    expect(onResume).toHaveBeenCalledOnce();
+    stop();
+    window.dispatchEvent(new Event('online'));
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(mockClose).toHaveBeenCalledTimes(2);
+  });
 
   it('gọi onCreated khi nhận message event.created', () => {
     setAccessToken('valid-token-123');
@@ -266,7 +292,7 @@ describe('subscribeEventsStream', () => {
 
     const onCreated = vi.fn();
     const onUpdated = vi.fn();
-    subscribeEventsStream({ onCreated, onUpdated });
+    const unsubscribe = subscribeEventsStream({ onCreated, onUpdated });
 
     listeners.get('event.updated')!({
       data: JSON.stringify({ ...incoming, thumbnailUrl: 'https://minio.local/snapshot.jpg' }),
@@ -276,6 +302,7 @@ describe('subscribeEventsStream', () => {
       expect.objectContaining({ thumbnailUrl: 'https://minio.local/snapshot.jpg' }),
     );
     expect(onCreated).not.toHaveBeenCalled();
+    unsubscribe();
   });
 });
 

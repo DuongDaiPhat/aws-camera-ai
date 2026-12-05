@@ -7,6 +7,7 @@ import { DashboardOverview } from './DashboardOverview';
 import { fetchCameraDebugStream } from '@/lib/cameras-client';
 vi.mock('@/lib/cameras-client', () => ({
   fetchCameraDebugStream: vi.fn(async () => ({ streamUrl: '/ready-stream' })),
+  fetchCameraSnapshot: vi.fn(async (cameraId) => ({ cameraId, url: '/snapshot.jpg' })),
 }));
 const cameras = Array.from(
   { length: 9 },
@@ -18,12 +19,13 @@ const cameras = Array.from(
       runtimeStatus: 'OFFLINE',
     }) as Camera,
 );
+let loadingCameras = false;
 vi.mock('@/hooks/useCameras', () => ({
   useCameras: () => ({
     cameras,
     selectedCamera: cameras[0],
     selectCamera: vi.fn(),
-    isLoading: false,
+    isLoading: loadingCameras,
     error: null,
     loadCameras: vi.fn(),
     toggleCamera: vi.fn(),
@@ -33,6 +35,7 @@ vi.mock('@/hooks/useCameras', () => ({
 
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
+  loadingCameras = false;
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
@@ -47,6 +50,88 @@ afterEach(async () => {
   host.remove();
 });
 const tiles = () => host.querySelectorAll('article[id^="live-"]');
+it('retains the camera grid while refreshing a list with enabled cameras', async () => {
+  const render = () =>
+    act(async () => root.render(<DashboardOverview isAdmin onNavigate={() => {}} />));
+  await render();
+  const firstTile = tiles()[0];
+  expect(firstTile?.id).toBe('live-c1');
+
+  loadingCameras = true;
+  await render();
+  expect(tiles()[0]).toBe(firstTile);
+  expect(host.textContent).not.toContain('Đang tải camera…');
+});
+
+it.each([1, 4])(
+  'keeps %i live cameras warm without polling while away and releases them after 25 seconds',
+  async (count) => {
+    vi.useFakeTimers();
+    vi.mocked(fetchCameraDebugStream).mockClear();
+    const original = cameras.slice(0, count);
+    cameras.splice(
+      0,
+      count,
+      ...original.map((camera) => ({ ...camera, runtimeStatus: 'ONLINE' as const })),
+    );
+    localStorage.setItem(
+      'cameraai.dashboard.camera-layout.warm',
+      JSON.stringify({ version: 1, layout: String(count), custom: 3 }),
+    );
+    const render = async (active: boolean) =>
+      act(async () =>
+        root.render(
+          <DashboardOverview userId="warm" isAdmin active={active} onNavigate={() => {}} />,
+        ),
+      );
+    const videos = () => host.querySelectorAll('article[id^="live-"] video');
+
+    try {
+      await render(true);
+      await act(async () => vi.advanceTimersByTimeAsync(999));
+      expect(fetchCameraDebugStream).toHaveBeenCalledTimes(count * 8);
+      const initialVideos = Array.from(videos());
+      expect(initialVideos).toHaveLength(count);
+      await render(false);
+      expect(tiles()[0]!.closest('[hidden]')).not.toBeNull();
+      const requestsWhileLeaving = vi.mocked(fetchCameraDebugStream).mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(fetchCameraDebugStream).toHaveBeenCalledTimes(requestsWhileLeaving);
+      expect(Array.from(videos())).toEqual(initialVideos);
+
+      await render(true);
+      Array.from(videos()).forEach((video, index) => expect(video).toBe(initialVideos[index]));
+      expect(vi.mocked(fetchCameraDebugStream).mock.calls.length).toBeGreaterThan(
+        requestsWhileLeaving,
+      );
+
+      await render(false);
+      await act(async () => vi.advanceTimersByTimeAsync(25_000));
+      expect(videos()).toHaveLength(0);
+
+      // The old receivers closed, but the recent read URLs can start new ones
+      // while the fresh debug requests are still in flight.
+      const fetchDebug = vi.mocked(fetchCameraDebugStream);
+      const fetchImplementation = fetchDebug.getMockImplementation()!;
+      fetchDebug.mockImplementation(() => new Promise(() => {}));
+      try {
+        await render(true);
+        expect(videos()).toHaveLength(count);
+        expect(videos()[0]).not.toBe(initialVideos[0]);
+        await render(false);
+        await act(async () => vi.advanceTimersByTimeAsync(30_000));
+        await render(true);
+        expect(videos()).toHaveLength(0);
+      } finally {
+        fetchDebug.mockImplementation(fetchImplementation);
+      }
+    } finally {
+      cameras.splice(0, count, ...original);
+      vi.useRealTimers();
+    }
+  },
+);
+
 it('uses saved area order for all layouts, paging and custom counts', async () => {
   localStorage.setItem('cameraai.dashboard.camera-order.a', JSON.stringify(['c9', 'c3']));
   await act(async () =>

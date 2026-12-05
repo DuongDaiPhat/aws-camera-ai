@@ -1796,6 +1796,9 @@ export interface components {
       /** @enum {string} */
       status: 'OFF' | 'PENDING' | 'VERIFIED';
       confirmationSent: boolean;
+      /** Format: email */
+      pendingEmail?: string | null;
+      pendingConfirmationSent?: boolean;
     };
     PhoneAlertSettingsInput: {
       smsEnabled: boolean;

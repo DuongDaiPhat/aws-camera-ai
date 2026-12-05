@@ -15,7 +15,7 @@ export function getSnapshotTransition(
   };
 }
 
-export function useCameraSnapshot(cameraId: string | null, isFrozen: boolean) {
+export function useCameraSnapshot(cameraId: string | null, isFrozen: boolean, refreshMs?: number) {
   const [preview, setPreview] = useState<CameraPreview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,14 +48,22 @@ export function useCameraSnapshot(cameraId: string | null, isFrozen: boolean) {
     // Khi bắt đầu vẽ, giữ nguyên snapshot hiện tại để polygon không mất ảnh nền.
     // Khi kết thúc chỉnh sửa, tải lại để nhận snapshot mới nhất.
     if (transition.shouldReload) void reload();
+    else setIsLoading(false);
+    return () => {
+      requestId.current++;
+    };
   }, [cameraId, isFrozen, reload]);
 
   useEffect(() => {
-    if (!preview?.expiresAt || isFrozen) return;
-    const delay = Math.max(1_000, new Date(preview.expiresAt).getTime() - Date.now() - 30_000);
+    if (!cameraId || isFrozen || isLoading) return;
+    const expiryDelay = preview?.expiresAt
+      ? Math.max(1000, new Date(preview.expiresAt).getTime() - Date.now() - 30_000)
+      : Infinity;
+    const delay = Math.min(expiryDelay, refreshMs ?? Infinity);
+    if (!Number.isFinite(delay)) return;
     const timer = setTimeout(() => void reload(), delay);
     return () => clearTimeout(timer);
-  }, [isFrozen, preview?.expiresAt, reload]);
+  }, [cameraId, isFrozen, isLoading, preview?.expiresAt, refreshMs, reload]);
 
   return { preview, isLoading, error, reload };
 }

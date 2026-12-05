@@ -1,19 +1,29 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { EventDetail, UIEventItem, components } from '@/types';
 import { fetchEventDetail } from '@/lib/events-client';
 
 type Box = components['schemas']['PlaybackBox'];
 const RECENT_EVENT_MS = 10000;
-const LIVE_GEOMETRY_MS = 1500;
+const LIVE_GEOMETRY_MS = 6000;
+const CLIENT_CLOCK_TOLERANCE_MS = 5000;
 interface Signal {
   id: string;
   kind: 'fire' | 'fall' | 'stranger';
   title: string;
 }
-const empty = { events: [] as UIEventItem[], details: {} as Record<string, EventDetail>, now: 0 };
-const Signals = createContext(empty);
+const Signals = createContext<{
+  events: UIEventItem[];
+  details: Record<string, EventDetail>;
+  now: number;
+  updateCameraClock: (cameraId: string, offsetMs: number) => void;
+}>({
+  events: [],
+  details: {},
+  now: 0,
+  updateCameraClock: () => {},
+});
 
 export function cameraSignals(events: UIEventItem[], cameraId: string, now: number): Signal[] {
   return events.flatMap((event) => {
@@ -35,7 +45,8 @@ export function cameraSignals(events: UIEventItem[], cameraId: string, now: numb
             : null;
     if (!kind) return [];
     const age = now - Date.parse(event.detectedAt);
-    if (!Number.isFinite(age) || age < -1000 || age > RECENT_EVENT_MS) return [];
+    if (!Number.isFinite(age) || age < -CLIENT_CLOCK_TOLERANCE_MS || age > RECENT_EVENT_MS)
+      return [];
     return [
       {
         id: event.id,
@@ -47,7 +58,7 @@ export function cameraSignals(events: UIEventItem[], cameraId: string, now: numb
   });
 }
 
-/** Live geometry and its label expire together; pending history belongs in notifications. */
+/** Only confirmed, recent AI positions belong on live video. */
 export function liveIncidentBoxes(detail: EventDetail | undefined, now: number): Box[] {
   if (!detail || detail.isFalseAlarm || detail.status === 'CLOSED' || detail.status === 'RESOLVED')
     return [];
@@ -72,7 +83,7 @@ export function liveIncidentBoxes(detail: EventDetail | undefined, now: number):
       confidence = item.confidence;
     if (
       !Number.isFinite(age) ||
-      age < -1000 ||
+      age < -CLIENT_CLOCK_TOLERANCE_MS ||
       age > LIVE_GEOMETRY_MS ||
       !box ||
       typeof confidence !== 'number' ||
@@ -105,55 +116,76 @@ export function CameraSignalsProvider({
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [details, setDetails] = useState<Record<string, EventDetail>>({});
-  const [retry, setRetry] = useState(0);
+  const [cameraClocks, setCameraClocks] = useState<Record<string, number>>({});
+  const updateCameraClock = useCallback((cameraId: string, offsetMs: number) => {
+    setCameraClocks((previous) => {
+      const offset = previous[cameraId];
+      // Small RTT changes should not re-render every viewport on each debug poll.
+      if (offset !== undefined && Math.abs(offset - offsetMs) < 250) return previous;
+      return { ...previous, [cameraId]: offsetMs };
+    });
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, []);
-  const relevant = events.filter(
-    (event) => cameraSignals([event], event.camera?.id ?? '', now).length > 0,
-  );
+  const relevant = events.filter((event) => {
+    const cameraId = event.camera?.id ?? '';
+    return cameraSignals([event], cameraId, now - (cameraClocks[cameraId] ?? 0)).length > 0;
+  });
   const key = relevant.map((event) => event.id + ':' + event.status).join('|');
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const retryTimers = new Set<ReturnType<typeof setTimeout>>();
     const missing = relevant
       .filter((event) => !details[event.id] || details[event.id].status !== event.status)
       .slice(0, 12);
     if (!missing.length) return;
-    Promise.allSettled(missing.map((event) => fetchEventDetail(event.id))).then((results) => {
-      if (!active) return;
-      setDetails((old) => {
-        const next = Object.fromEntries(
-          Object.entries(old).filter(([id]) => events.some((event) => event.id === id)),
-        );
-        results.forEach((result) => {
-          if (result.status === 'fulfilled') next[result.value.id] = result.value;
-        });
-        return next;
-      });
-      if (results.some((result) => result.status === 'rejected'))
-        timer = setTimeout(() => setRetry((value) => value + 1), 3000);
-    });
+    async function loadDetail(id: string) {
+      try {
+        const detail = await fetchEventDetail(id);
+        if (!active) return;
+        setDetails((old) => ({
+          ...Object.fromEntries(
+            Object.entries(old).filter(([id]) => events.some((event) => event.id === id)),
+          ),
+          [detail.id]: detail,
+        }));
+      } catch {
+        if (!active) return;
+        const timer = setTimeout(() => {
+          retryTimers.delete(timer);
+          void loadDetail(id);
+        }, 3000);
+        retryTimers.add(timer);
+      }
+    }
+    missing.forEach((event) => void loadDetail(event.id));
     return () => {
       active = false;
-      clearTimeout(timer);
+      retryTimers.forEach((timer) => clearTimeout(timer));
     };
-  }, [key, retry]);
-  return <Signals.Provider value={{ events, details, now }}>{children}</Signals.Provider>;
+  }, [key]);
+  return (
+    <Signals.Provider value={{ events, details, now, updateCameraClock }}>
+      {children}
+    </Signals.Provider>
+  );
 }
 
-export function useCameraSignals(cameraId: string) {
-  const { events, details, now } = useContext(Signals);
-  const candidates = cameraSignals(events, cameraId, now);
-  const matches = candidates.map((alert) => {
+export function useCameraSignals(cameraId: string, clockOffsetMs?: number) {
+  const { events, details, now, updateCameraClock } = useContext(Signals);
+  useEffect(() => {
+    if (clockOffsetMs !== undefined && Number.isFinite(clockOffsetMs)) {
+      updateCameraClock(cameraId, clockOffsetMs);
+    }
+  }, [cameraId, clockOffsetMs, updateCameraClock]);
+  const serverNow = now - (clockOffsetMs ?? 0);
+  const alerts = cameraSignals(events, cameraId, serverNow);
+  const boxes = alerts.flatMap((alert) => {
     const detail = details[alert.id];
-    const boxes =
-      detail?.camera?.id === cameraId && detail.id === alert.id
-        ? liveIncidentBoxes(detail, now)
-        : [];
-    return { alert, boxes: boxes.filter((box) => box.label === alert.kind) };
+    if (detail?.camera?.id !== cameraId || detail.id !== alert.id) return [];
+    return liveIncidentBoxes(detail, serverNow).filter((box) => box.label === alert.kind);
   });
-  const live = matches.filter(({ alert, boxes }) => alert.kind === 'stranger' || boxes.length > 0);
-  return { alerts: live.map((item) => item.alert), boxes: live.flatMap((item) => item.boxes) };
+  return { alerts, boxes };
 }

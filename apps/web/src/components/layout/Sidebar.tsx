@@ -1,5 +1,7 @@
 'use client';
 
+import { useId } from 'react';
+import { X } from 'lucide-react';
 import type { CurrentUser } from '@/types';
 import { Icon } from '@/components/ui/Icon';
 import { SlidingTabs, type SlidingTabItem } from '@/components/ui/SlidingTabs';
@@ -14,6 +16,7 @@ interface SidebarProps {
   onlineCameraCount?: number;
   expanded: boolean;
   onToggle: () => void;
+  drawer?: boolean;
 }
 
 const navigation: SlidingTabItem[] = [
@@ -57,7 +60,9 @@ export function Sidebar({
   onlineCameraCount,
   expanded,
   onToggle,
+  drawer = false,
 }: SidebarProps) {
+  const navigationId = useId();
   const isViewer = user?.role === 'VIEWER';
   const caregiverNavigation = navigation
     .filter((item) => item.id !== 'users')
@@ -104,6 +109,7 @@ export function Sidebar({
     <aside
       className={styles.sidebar}
       data-expanded={expanded}
+      data-drawer={drawer}
       data-role={user?.role}
       aria-label="Thanh điều hướng"
     >
@@ -126,15 +132,15 @@ export function Sidebar({
         type="button"
         className={styles.toggle}
         onClick={onToggle}
-        aria-expanded={expanded}
-        aria-controls="main-navigation"
-        aria-label={expanded ? 'Thu gọn menu' : 'Mở rộng menu'}
-        title={expanded ? 'Thu gọn menu' : 'Mở rộng menu'}
+        aria-expanded={drawer ? undefined : expanded}
+        aria-controls={drawer ? undefined : navigationId}
+        aria-label={drawer ? 'Đóng menu' : expanded ? 'Thu gọn menu' : 'Mở rộng menu'}
+        title={drawer ? 'Đóng menu' : expanded ? 'Thu gọn menu' : 'Mở rộng menu'}
       >
-        <Icon name="chevron" size={17} />
+        {drawer ? <X size={20} aria-hidden="true" /> : <Icon name="chevron" size={17} />}
       </button>
       <nav
-        id="main-navigation"
+        id={navigationId}
         className={styles.navigation}
         data-entry-navigation
         aria-label="Các trang quản lý"

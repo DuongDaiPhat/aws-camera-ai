@@ -170,7 +170,7 @@
 /* Main Grid Layout */
 .contentGrid {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -192,6 +192,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .listTitle {
@@ -418,6 +420,7 @@
 
 .tabControls {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   border-bottom: 1px solid var(--border);
   padding-bottom: 8px;
@@ -618,4 +621,109 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 13px;
+}
+
+.titles,
+.listColumn,
+.detailColumn,
+.previewPane {
+  min-width: 0;
+}
+.cardName,
+.detailTitle {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1001px) {
+  .container[data-viewer='true'] {
+    flex: 1;
+    min-height: 0;
+    gap: 8px;
+  }
+  .container[data-viewer='true'] .header {
+    flex: none;
+  }
+  .container[data-viewer='true'] .contentGrid {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: clamp(210px, 26%, 310px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 12px;
+  }
+  .container[data-viewer='true'] .listColumn {
+    min-height: 0;
+  }
+  .container[data-viewer='true'] .cameraCardsList {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px;
+  }
+  .container[data-viewer='true'] .detailColumn {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px;
+  }
+  .container[data-viewer='true'] .detailHeader {
+    flex: none;
+  }
+  .container[data-viewer='true'] .previewPane:not([hidden]) {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .container {
+    gap: 12px;
+  }
+  .header,
+  .headerActions,
+  .tabControls {
+    gap: 6px;
+  }
+  .headerActions,
+  .viewModeGroup,
+  .filterTabs {
+    max-width: 100%;
+  }
+  .viewModeGroup,
+  .filterTabs {
+    flex-wrap: wrap;
+  }
+  .viewModeBtn,
+  .refreshBtn,
+  .tabBtn {
+    padding: 6px 9px;
+  }
+  .summaryBanner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .summaryCard {
+    padding: 9px 11px;
+  }
+  .summaryLabel {
+    overflow-wrap: anywhere;
+  }
+  .detailColumn {
+    padding: 10px;
+  }
+  .detailHeader {
+    flex-wrap: wrap;
+  }
+  .cardMetaRow,
+  .errorBanner {
+    flex-wrap: wrap;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  .contentGrid {
+    grid-template-columns: minmax(210px, 31%) minmax(0, 1fr);
+    gap: 12px;
+  }
 }

@@ -9,6 +9,10 @@ import type { LiveStreamStatus } from '@/components/cameras/live/camera-reader';
 
 let playbackStatus: LiveStreamStatus = 'connecting';
 
+vi.mock('@/lib/cameras-client', () => ({
+  fetchCameraSnapshot: vi.fn(async (cameraId) => ({ cameraId, url: '/snapshot.jpg' })),
+}));
+
 vi.mock('@/components/cameras/LiveCameraViewport', () => ({
   LiveCameraViewport: ({
     camera,
@@ -72,17 +76,24 @@ beforeEach(() => {
   root = createRoot(host);
 });
 
-it('uses actual video playback for online labels instead of stale camera metadata', async () => {
+it('shows lightweight snapshots in the panel and verifies playback in the dialog', async () => {
   await act(async () => root.render(<Harness />));
   expect(host.querySelectorAll('[data-online=true]')).toHaveLength(0);
-  expect(host.textContent).not.toContain('Trực tuyến');
+  expect(host.querySelectorAll('img[src="/snapshot.jpg"]')).toHaveLength(4);
+  expect(host.querySelectorAll('[data-live-camera]')).toHaveLength(0);
+  await click('Xem tất cả');
+  expect(dialog().textContent).not.toContain('Trực tuyến');
   playbackStatus = 'live';
   await act(async () => root.render(<Harness />));
-  expect(host.querySelectorAll('[data-online=true]')).toHaveLength(4);
+  expect(dialog().querySelectorAll('[data-online=true]')).toHaveLength(6);
   playbackStatus = 'unavailable';
   await act(async () => root.render(<Harness />));
-  expect(host.querySelectorAll('[data-online=true]')).toHaveLength(0);
-  expect(host.textContent).toContain('Chưa có tín hiệu');
+  expect(dialog().querySelectorAll('[data-online=true]')).toHaveLength(0);
+  expect(dialog().textContent).toContain('Chưa có tín hiệu');
+  playbackStatus = 'unsupported';
+  await act(async () => root.render(<Harness />));
+  expect(dialog().textContent).toContain('Chưa hỗ trợ xem trực tiếp');
+  expect(dialog().querySelectorAll('[data-online=true]')).toHaveLength(0);
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -139,10 +150,13 @@ describe('camera area manager', () => {
     await click('Hủy', dialog());
     expect(names(dialog())[0]).toBe('Xem Camera 6');
   });
-  it('supports drag ordering, denies viewer toggles and closes during a critical alert', async () => {
+  it('allows personal drag ordering but hides Viewer power controls and closes during a critical alert', async () => {
     await act(async () => root.render(<Harness admin={false} />));
     await click('Xem tất cả');
-    expect(button('Bật tắt Camera 1', dialog()).disabled).toBe(true);
+    expect(dialog().querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(dialog().textContent).toContain('Đang bật');
+    expect(dialog().textContent).not.toContain('Bật / tắt nguồn phát');
+    expect(toggle).not.toHaveBeenCalled();
     await click('Chỉnh sửa thứ tự', dialog());
     const cards = dialog().querySelectorAll('[draggable="true"]');
     const data = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => 'cam-6' };

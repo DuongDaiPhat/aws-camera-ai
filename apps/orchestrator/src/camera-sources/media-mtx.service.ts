@@ -200,6 +200,26 @@ export class MediaMtxService {
     return url.toString();
   }
 
+  isOwnRtspPath(slug: string, address: string): boolean {
+    if (!URL.canParse(address)) return false;
+    const input = new URL(address);
+    const local = new URL(this.getPublishRtspUrl(slug));
+    const internalHosts = [
+      local.hostname,
+      'mediamtx',
+      'localhost',
+      '127.0.0.1',
+      '[::1]',
+      'host.docker.internal',
+    ];
+    return (
+      input.protocol === local.protocol &&
+      (input.port || '554') === (local.port || '554') &&
+      internalHosts.includes(input.hostname) &&
+      input.pathname.replace(/\/$/, '') === local.pathname
+    );
+  }
+
   verifyInternalStreamCredentials(username: string, password: string): boolean {
     return (
       username === this.publishUsername &&

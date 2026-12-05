@@ -28,6 +28,7 @@ const metadata = {
 } as PlaybackMetadata;
 vi.mock('@/lib/cameras-client', () => ({
   fetchCameraZones: vi.fn(async () => []),
+  fetchCameraSnapshot: vi.fn(async (cameraId) => ({ cameraId, url: '/area.jpg' })),
   fetchCameraDebugStream: vi.fn(async (id: string) => ({
     cameraId: id,
     streamUrl: '/live-camera?token=stable',
@@ -127,14 +128,14 @@ const show = (position = 1) =>
     ),
   );
 
-it('renders the same cyan person layer in source, dashboard, area live video and recorded playback', async () => {
+it('renders the same person layer in source, dashboard and playback while the area uses a snapshot', async () => {
   await show();
   await advance(120);
-  expect(host.querySelectorAll('video[data-stream-url]')).toHaveLength(3);
-  expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(4);
+  expect(host.querySelectorAll('video[data-stream-url]')).toHaveLength(2);
+  expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(3);
   const area = host.querySelector('[aria-labelledby="area-cameras-title"]')!;
-  expect(area.querySelector<HTMLVideoElement>('video[data-stream-url]')).not.toBeNull();
-  expect(area.querySelector('img')).toBeNull();
+  expect(area.querySelector('video')).toBeNull();
+  expect(area.querySelector('img[src="/area.jpg"]')).not.toBeNull();
   expect(fetchCameraDebugStream).toHaveBeenCalledTimes(1 + Math.floor(120 / DEBUG_STREAM_POLL_MS));
   const playback = host.querySelector('[aria-label="Nhận diện trong bản ghi"]')!;
   expect(playback.textContent).toContain('person 92%');
@@ -143,7 +144,7 @@ it('renders the same cyan person layer in source, dashboard, area live video and
   expect(playback.textContent).toContain('person 92%');
   await show(12);
   expect(playback.querySelector('svg')).toBeNull();
-  expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(3);
+  expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(2);
 });
 
 it('stops all live media and shared polling when a camera is disabled', async () => {
@@ -172,11 +173,11 @@ it('expires live boxes during API failure without freezing a ghost box or interr
   await advance(120);
   vi.mocked(fetchCameraDebugStream).mockRejectedValueOnce(new Error('temporary outage'));
   await advance(700);
-  expect(host.querySelectorAll('video[data-stream-url]')).toHaveLength(3);
+  expect(host.querySelectorAll('video[data-stream-url]')).toHaveLength(2);
   // Only the paused historical annotation remains; live boxes have expired.
   expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(1);
   await advance(2000);
-  expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(4);
+  expect(host.querySelectorAll('[stroke="#38bdf8"]')).toHaveLength(3);
 });
 
 it('opens a live area stream only while its card is visible and releases it when scrolled away', async () => {

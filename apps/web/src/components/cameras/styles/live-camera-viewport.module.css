@@ -14,6 +14,7 @@
   gap: 12px;
   text-align: center;
   color: #d9c9ed;
+  overflow-wrap: anywhere;
 }
 .placeholder > svg {
   color: #ab93c0;
@@ -28,6 +29,16 @@
   line-height: 1.5;
   max-width: 260px;
   color: #a998ba;
+}
+@media (max-width: 600px) {
+  .surface[data-compact='false'] .placeholder {
+    gap: 5px;
+    padding: 8px 12px calc(8px + var(--camera-placeholder-footer-space, 0px));
+  }
+  .surface[data-compact='false'] .placeholder > svg {
+    width: 24px;
+    height: 24px;
+  }
 }
 .surface[data-compact='true'] .placeholder {
   padding: 8px;

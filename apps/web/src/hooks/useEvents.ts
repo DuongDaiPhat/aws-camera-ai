@@ -200,16 +200,16 @@ function useEventsSource(): EventsSource {
   const [isLoading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [liveNoticeText, setLiveNoticeText] = useState<string | null>(null);
-  const [reloadToken, setReloadToken] = useState(0);
+  const [loadRequest, setLoadRequest] = useState({ showLoading: true });
   const [streamVersion, setStreamVersion] = useState(0);
 
   const reload = useCallback(() => {
-    setReloadToken((token) => token + 1);
+    setLoadRequest({ showLoading: true });
   }, []);
 
   useEffect(() => {
     let isMounted = true;
-    setLoading(true);
+    if (loadRequest.showLoading) setLoading(true);
 
     function load(): void {
       void fetchEvents(DEFAULT_EVENTS_PAGE_SIZE, true)
@@ -237,10 +237,10 @@ function useEventsSource(): EventsSource {
       isMounted = false;
       clearInterval(timer);
     };
-  }, [reloadToken]);
+  }, [loadRequest]);
 
   useEffect(() => {
-    const unsubscribe = subscribeEventsStream({
+    return subscribeEventsStream({
       onCreated: (event) => {
         prependEvent(event, setEvents, setLiveNoticeText);
         setStreamVersion((version) => version + 1);
@@ -249,8 +249,8 @@ function useEventsSource(): EventsSource {
         replaceEvent(event, setEvents);
         setStreamVersion((version) => version + 1);
       },
+      onResume: () => setLoadRequest({ showLoading: false }),
     });
-    return unsubscribe;
   }, []);
 
   return {

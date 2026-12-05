@@ -383,7 +383,7 @@
 }
 @media (max-width: 900px) {
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .previewFrame {
     max-height: none;

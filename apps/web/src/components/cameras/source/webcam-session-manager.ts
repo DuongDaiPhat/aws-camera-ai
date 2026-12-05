@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { revokeBrowserPublishSession } from '@/lib/cameras-client';
+import { prepareWebcamCapture } from './webcam-capture';
 import { publishWebcam } from './webcam-publish';
+
+export type WebcamFacingMode = 'user' | 'environment';
+const MAX_RECOVERY_ATTEMPTS = 3;
+const RECOVERY_BACKOFF_MS = 1000;
 
 export interface WebcamSessionState {
   cameraId: string;
   stream: MediaStream | null;
   pc: RTCPeerConnection | null;
   deviceId: string;
+  facingMode?: WebcamFacingMode;
   isPreviewing: boolean;
   isPublishing: boolean;
   isStarting: boolean;
   error: string | null;
+  captureKey: symbol;
+  publishAbort?: AbortController;
+  releasePublisher?: () => void;
 }
 
 // The publisher belongs to the browser session, never to a page or video reader.
@@ -39,6 +48,7 @@ function getOrCreateSession(cameraId: string): WebcamSessionState {
       isPublishing: false,
       isStarting: false,
       error: null,
+      captureKey: Symbol(),
     };
     sessions.set(cameraId, session);
   }
@@ -76,14 +86,28 @@ export function subscribeWebcamSession(
 }
 
 export function setWebcamDeviceId(cameraId: string, deviceId: string): void {
-  updateSession(cameraId, { deviceId });
+  updateSession(cameraId, { deviceId, facingMode: undefined });
 }
 
-export function openWebcamStream(deviceId: string): Promise<MediaStream> {
+export function webcamCaptureIssue(): string | null {
+  if (typeof window === 'undefined') return null;
+  if (window.isSecureContext === false) {
+    return 'Hãy mở Argus AI qua HTTPS để dùng camera trên thiết bị này.';
+  }
+  if (!navigator.mediaDevices?.getUserMedia) return 'Trình duyệt này chưa hỗ trợ truy cập webcam.';
+  return null;
+}
+
+export async function openWebcamStream(
+  deviceId: string,
+  facingMode?: WebcamFacingMode,
+): Promise<MediaStream> {
+  const issue = webcamCaptureIssue();
+  if (issue) throw new Error(issue);
   const videoConstraints: MediaTrackConstraints = {
     width: { ideal: 1280 },
     height: { ideal: 720 },
-    aspectRatio: { ideal: 16 / 9 },
+    ...(facingMode ? { facingMode: { ideal: facingMode } } : { aspectRatio: { ideal: 16 / 9 } }),
     ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
   };
   return navigator.mediaDevices.getUserMedia({ video: videoConstraints });
@@ -100,20 +124,119 @@ export async function startWebcamPreview(
   try {
     let stream = current.stream;
     if (!stream || !stream.active) {
-      stream = await openWebcamStream(targetDeviceId);
+      stream = await openWebcamStream(
+        targetDeviceId,
+        targetDeviceId ? undefined : current.facingMode,
+      );
+    }
+    if (sessions.get(cameraId)?.captureKey !== current.captureKey) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new DOMException('Yêu cầu mở camera đã dừng', 'AbortError');
     }
     updateSession(cameraId, { stream, isPreviewing: true, error: null });
     return stream;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không thể truy cập webcam';
-    updateSession(cameraId, { error: msg });
+    if (sessions.get(cameraId)?.captureKey === current.captureKey) {
+      updateSession(cameraId, { error: msg });
+    }
     throw err;
   }
+}
+
+function canRecoverWebcam() {
+  return document.visibilityState === 'visible' && navigator.onLine !== false;
+}
+
+function waitForWebcamRetry(attempt: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let backoffElapsed = false;
+    function finish(retry: boolean) {
+      clearTimeout(timer);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+      signal.removeEventListener('abort', cancel);
+      resolve(retry);
+    }
+    const check = () => {
+      if (backoffElapsed && canRecoverWebcam()) finish(true);
+    };
+    const cancel = () => finish(false);
+    const timer = setTimeout(
+      () => {
+        backoffElapsed = true;
+        check();
+      },
+      RECOVERY_BACKOFF_MS * 2 ** (attempt - 1),
+    );
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+function monitorWebcamPublication(pc: RTCPeerConnection, stream: MediaStream, recover: () => void) {
+  const track = stream.getVideoTracks?.()[0];
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let wakeLock: WakeLockSentinel | undefined;
+  let wakeLockPending = false;
+  let disposed = false;
+
+  async function keepScreenOn() {
+    if (
+      disposed ||
+      wakeLockPending ||
+      (wakeLock && !wakeLock.released) ||
+      !window.matchMedia?.('(pointer: coarse)').matches ||
+      !navigator.wakeLock
+    )
+      return;
+    wakeLockPending = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (disposed) await lock.release();
+      else wakeLock = lock;
+    } catch {
+      // A browser may refuse the wake lock without disrupting the webcam.
+    } finally {
+      wakeLockPending = false;
+    }
+  }
+
+  function checkPublication() {
+    clearTimeout(retry);
+    if (disposed || !canRecoverWebcam()) return;
+    if (track?.readyState === 'ended' || !stream.active || pc.connectionState === 'failed') {
+      recover();
+    } else if (pc.connectionState === 'disconnected') {
+      retry = setTimeout(() => {
+        if (canRecoverWebcam() && pc.connectionState === 'disconnected') recover();
+      }, 3000);
+    }
+    void keepScreenOn();
+  }
+
+  pc.addEventListener('connectionstatechange', checkPublication);
+  track?.addEventListener?.('ended', checkPublication);
+  document.addEventListener('visibilitychange', checkPublication);
+  window.addEventListener('online', checkPublication);
+  if (document.visibilityState === 'visible') void keepScreenOn();
+  return () => {
+    disposed = true;
+    clearTimeout(retry);
+    pc.removeEventListener?.('connectionstatechange', checkPublication);
+    track?.removeEventListener?.('ended', checkPublication);
+    document.removeEventListener('visibilitychange', checkPublication);
+    window.removeEventListener('online', checkPublication);
+    if (wakeLock && !wakeLock.released) void wakeLock.release().catch(() => undefined);
+  };
 }
 
 export async function startWebcamPublish(
   cameraId: string,
   onSourceUpdated?: () => void,
+  recoveryAttempt = 0,
 ): Promise<void> {
   const current = getOrCreateSession(cameraId);
   if (
@@ -124,30 +247,89 @@ export async function startWebcamPublish(
       current.pc.connectionState !== 'failed')
   )
     return;
-  updateSession(cameraId, { isStarting: true, error: null });
+  const controller = new AbortController();
+  updateSession(cameraId, { isStarting: true, error: null, publishAbort: controller });
+  const isCurrent = () => sessions.get(cameraId)?.captureKey === current.captureKey;
+  let releaseCapture: (() => void) | undefined;
+  let retrying = false;
 
   try {
     let stream = current.stream;
     if (!stream || !stream.active) {
       stream = await startWebcamPreview(cameraId, current.deviceId);
     }
-    const pc = await publishWebcam(cameraId, stream);
-    updateSession(cameraId, { pc, isPublishing: true });
-
-    pc.addEventListener('connectionstatechange', () => {
-      if (pc.connectionState === 'failed') {
-        updateSession(cameraId, { error: 'Kết nối webcam tới MediaMTX đã thất bại' });
-        void stopWebcamSession(cameraId);
-      }
+    const capture = await prepareWebcamCapture(
+      stream,
+      Boolean(current.facingMode) || Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+    );
+    releaseCapture = capture.release;
+    if (!isCurrent()) {
+      capture.release();
+      return;
+    }
+    const pc = await publishWebcam(cameraId, capture.stream, {
+      reconnect: recoveryAttempt > 0,
+      signal: controller.signal,
     });
+    if (!isCurrent()) {
+      pc.close();
+      capture.release();
+      return;
+    }
+    const rawStream = stream;
+    const startedAt = Date.now();
+    function recover() {
+      const session = sessions.get(cameraId);
+      if (session?.pc !== pc) return;
+      const attempt = Date.now() - startedAt < 30_000 ? recoveryAttempt + 1 : 1;
+      if (attempt > MAX_RECOVERY_ATTEMPTS) {
+        updateSession(cameraId, { error: 'Không thể nối lại webcam. Hãy thử truyền phát lại.' });
+        void stopWebcamSession(cameraId);
+        return;
+      }
+      session.releasePublisher?.();
+      pc.close();
+      const needsCapture =
+        !rawStream.active || rawStream.getVideoTracks?.()[0]?.readyState === 'ended';
+      if (needsCapture) rawStream.getTracks().forEach((track) => track.stop());
+      updateSession(cameraId, {
+        pc: null,
+        releasePublisher: undefined,
+        isPublishing: false,
+        isStarting: false,
+        stream: needsCapture ? null : rawStream,
+        isPreviewing: !needsCapture,
+      });
+      void startWebcamPublish(cameraId, onSourceUpdated, attempt).catch(() => undefined);
+    }
+    const stopMonitoring = monitorWebcamPublication(pc, rawStream, recover);
+    updateSession(cameraId, {
+      pc,
+      isPublishing: true,
+      releasePublisher: () => {
+        stopMonitoring();
+        capture.release();
+      },
+    });
+    capture.watchOrientation?.(pc, recover);
   } catch (err) {
+    releaseCapture?.();
+    if (!isCurrent()) return;
+    if (recoveryAttempt > 0 && recoveryAttempt < MAX_RECOVERY_ATTEMPTS) {
+      if (!(await waitForWebcamRetry(recoveryAttempt, controller.signal)) || !isCurrent()) return;
+      retrying = true;
+      updateSession(cameraId, { isStarting: false });
+      return startWebcamPublish(cameraId, onSourceUpdated, recoveryAttempt + 1);
+    }
     const msg = err instanceof Error ? err.message : 'Lỗi truyền phát WHIP';
     updateSession(cameraId, { error: msg });
     void stopWebcamSession(cameraId);
     throw err;
   } finally {
-    updateSession(cameraId, { isStarting: false });
-    onSourceUpdated?.();
+    if (isCurrent() && sessions.get(cameraId)?.publishAbort === controller) {
+      updateSession(cameraId, { isStarting: false, publishAbort: undefined });
+    }
+    if (!retrying && sessions.has(cameraId)) onSourceUpdated?.();
   }
 }
 
@@ -156,6 +338,8 @@ export async function stopWebcamSession(cameraId: string): Promise<void> {
   if (!session) return;
 
   const hadPublisher = session.pc !== null;
+  session.publishAbort?.abort();
+  session.releasePublisher?.();
   if (session.pc) {
     session.pc.close();
   }
@@ -168,6 +352,9 @@ export async function stopWebcamSession(cameraId: string): Promise<void> {
     isPreviewing: false,
     isPublishing: false,
     isStarting: false,
+    captureKey: Symbol(),
+    publishAbort: undefined,
+    releasePublisher: undefined,
   });
 
   if (hadPublisher) {
@@ -181,6 +368,8 @@ export async function stopWebcamSession(cameraId: string): Promise<void> {
 
 export function stopAllWebcamSessions(): void {
   for (const [cameraId, session] of sessions.entries()) {
+    session.publishAbort?.abort();
+    session.releasePublisher?.();
     if (session.pc) {
       session.pc.close();
     }
@@ -226,6 +415,10 @@ export function useWebcamSession(cameraId: string) {
     (deviceId: string) => setWebcamDeviceId(cameraId, deviceId),
     [cameraId],
   );
+  const setFacingMode = useCallback(
+    (facingMode: WebcamFacingMode) => updateSession(cameraId, { deviceId: '', facingMode }),
+    [cameraId],
+  );
 
   return {
     ...session,
@@ -233,5 +426,6 @@ export function useWebcamSession(cameraId: string) {
     startPublish,
     stop,
     setDeviceId,
+    setFacingMode,
   };
 }

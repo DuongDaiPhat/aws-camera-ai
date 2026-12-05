@@ -5,6 +5,7 @@ export interface SourceRunOptions {
   slug: string;
   videoPath?: string;
   rtspUrl?: string;
+  transport?: 'TCP' | 'UDP';
   loop?: boolean;
 }
 
