@@ -1,0 +1,259 @@
+{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "Zone POST 201": {
+        "fails": 0,
+        "name": "Zone POST 201",
+        "path": "::Zone POST 201",
+        "id": "8509f0cce52c839b2275a59a2c1764c8",
+        "passes": 168
+      },
+      "Zone POST no 5xx": {
+        "id": "7e71ce7f3a2f62b703c0d8530d3001cc",
+        "passes": 168,
+        "fails": 0,
+        "name": "Zone POST no 5xx",
+        "path": "::Zone POST no 5xx"
+      },
+      "Zone PATCH 200": {
+        "fails": 0,
+        "name": "Zone PATCH 200",
+        "path": "::Zone PATCH 200",
+        "id": "0edc2033bde36b24aa4ed9317b837065",
+        "passes": 168
+      },
+      "Zone DELETE 204": {
+        "name": "Zone DELETE 204",
+        "path": "::Zone DELETE 204",
+        "id": "5477c0e0363897a0d3f672b2ec79324e",
+        "passes": 168,
+        "fails": 0
+      },
+      "SOS POST 201/409 (no 500 race)": {
+        "passes": 67,
+        "fails": 96,
+        "name": "SOS POST 201/409 (no 500 race)",
+        "path": "::SOS POST 201/409 (no 500 race)",
+        "id": "762feedcf74e14cb55b6f4c886977bbb"
+      },
+      "SOS Close 200/409 (no 5xx)": {
+        "id": "352028182c544787d355b6161d705c67",
+        "passes": 67,
+        "fails": 0,
+        "name": "SOS Close 200/409 (no 5xx)",
+        "path": "::SOS Close 200/409 (no 5xx)"
+      },
+      "Household preferences PUT no 5xx": {
+        "id": "edabcb60ea4a626f8fcd069593384eaf",
+        "passes": 160,
+        "fails": 0,
+        "name": "Household preferences PUT no 5xx",
+        "path": "::Household preferences PUT no 5xx"
+      }
+    }
+  },
+  "metrics": {
+    "write_api_reqs_total": {
+      "count": 894,
+      "rate": 34.49044493727201
+    },
+    "write_zone_patch_ms": {
+      "avg": 134.82405238095248,
+      "min": 44.3557,
+      "med": 119.53970000000001,
+      "max": 583.6884,
+      "p(90)": 213.54838,
+      "p(95)": 264.49568000000005
+    },
+    "http_req_failed": {
+      "fails": 640,
+      "passes": 256,
+      "value": 0.2857142857142857
+    },
+    "data_sent": {
+      "count": 149057,
+      "rate": 5750.6065447594565
+    },
+    "iterations": {
+      "count": 491,
+      "rate": 18.942738774273554
+    },
+    "vus": {
+      "value": 8,
+      "min": 8,
+      "max": 8
+    },
+    "http_req_receiving": {
+      "p(95)": 5.07245,
+      "avg": 1.0803571428571421,
+      "min": 0,
+      "med": 0,
+      "max": 35.6219,
+      "p(90)": 3.22445
+    },
+    "write_api_duration_ms": {
+      "avg": 113.62350581655464,
+      "min": 32.6917,
+      "med": 83.12445,
+      "max": 591.0551,
+      "p(90)": 199.15353000000002,
+      "p(95)": 236.5198299999998,
+      "thresholds": {
+        "p(95)<=800": false
+      }
+    },
+    "write_api_5xx_total": {
+      "count": 96,
+      "rate": 3.7036719395728332,
+      "thresholds": {
+        "count==0": true
+      }
+    },
+    "http_reqs": {
+      "count": 896,
+      "rate": 34.567604769346445
+    },
+    "iteration_duration": {
+      "max": 1114.5872,
+      "p(90)": 668.9127,
+      "p(95)": 778.9132500000001,
+      "avg": 409.8088767820774,
+      "min": 233.4018,
+      "med": 332.8166
+    },
+    "http_req_sending": {
+      "p(90)": 0.63245,
+      "p(95)": 0.71895,
+      "avg": 0.2513425223214287,
+      "min": 0,
+      "med": 0,
+      "max": 3.1068
+    },
+    "write_zone_create_ms": {
+      "med": 111.25145,
+      "max": 591.0551,
+      "p(90)": 259.98596000000003,
+      "p(95)": 342.80555000000004,
+      "avg": 140.28854464285723,
+      "min": 41.3841
+    },
+    "write_sos_close_ms": {
+      "p(90)": 216.29026,
+      "p(95)": 235.24995999999996,
+      "avg": 116.49386417910449,
+      "min": 53.3241,
+      "med": 80.4043,
+      "max": 317.2086
+    },
+    "http_req_duration": {
+      "avg": 113.49070747767838,
+      "min": 32.6917,
+      "med": 82.928,
+      "max": 591.0551,
+      "p(90)": 199.06095,
+      "p(95)": 236.30725
+    },
+    "write_sos_500_total": {
+      "count": 96,
+      "rate": 3.7036719395728332
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 129.66761796875008,
+      "min": 41.3841,
+      "med": 99.5873,
+      "max": 591.0551,
+      "p(90)": 213.86400000000003,
+      "p(95)": 271.87411999999983
+    },
+    "data_received": {
+      "count": 320323,
+      "rate": 12358.034444789466
+    },
+    "write_sos_create_ms": {
+      "p(95)": 178.67742000000004,
+      "avg": 94.43390184049082,
+      "min": 36.4987,
+      "med": 72.3844,
+      "max": 456.4737,
+      "p(90)": 165.28288
+    },
+    "write_api_error_rate": {
+      "passes": 256,
+      "fails": 638,
+      "thresholds": {
+        "rate<=0.02": true
+      },
+      "value": 0.28635346756152125
+    },
+    "http_req_connecting": {
+      "avg": 0.4411599330357144,
+      "min": 0,
+      "med": 0,
+      "max": 54.5513,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "write_zone_delete_ms": {
+      "min": 41.6673,
+      "med": 113.72945,
+      "max": 505.046,
+      "p(90)": 217.82592000000005,
+      "p(95)": 239.577005,
+      "avg": 129.07835654761902
+    },
+    "http_req_blocked": {
+      "med": 0,
+      "max": 416.8811,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 1.3374822544642857,
+      "min": 0
+    },
+    "http_req_tls_handshaking": {
+      "p(95)": 0,
+      "avg": 0.5869864955357141,
+      "min": 0,
+      "med": 0,
+      "max": 102.1527,
+      "p(90)": 0
+    },
+    "checks": {
+      "passes": 966,
+      "fails": 96,
+      "value": 0.9096045197740112
+    },
+    "vus_max": {
+      "value": 8,
+      "min": 8,
+      "max": 8
+    },
+    "write_prefs_put_ms": {
+      "avg": 65.48449437499997,
+      "min": 32.6917,
+      "med": 51.67715,
+      "max": 165.5082,
+      "p(90)": 114.35294,
+      "p(95)": 127.37864499999998
+    },
+    "http_req_waiting": {
+      "min": 31.159,
+      "med": 81.93225000000001,
+      "max": 591.0551,
+      "p(90)": 197.54405,
+      "p(95)": 235.36264999999997,
+      "avg": 112.15900781249991
+    }
+  },
+  "setup_data": {
+    "cameraId": "3bc72a37-6cd2-4be3-b68c-abbd466cab32",
+    "cameraSlug": "cam_1_nhan",
+    "prefs": {
+      "language": "vi",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  }
+}

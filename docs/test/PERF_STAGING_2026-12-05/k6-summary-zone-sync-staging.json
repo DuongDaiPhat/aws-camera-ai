@@ -1,0 +1,127 @@
+{
+  "suite": "PERF-ZONE-SYNC-001",
+  "runId": "perf-zsync-mxacicgi",
+  "executedAt": "2026-12-05T11:48:00.328Z",
+  "cameraId": "3bc72a37-6cd2-4be3-b68c-abbd466cab32",
+  "cyclesRequested": 3,
+  "totalOperations": 9,
+  "syncedOperations": 9,
+  "syncSuccessRate": 1,
+  "apiLatencyMs": {
+    "count": 9,
+    "min": 11.3,
+    "p50": 26.55,
+    "avg": 36.49,
+    "p95": 110.51,
+    "max": 110.51
+  },
+  "e2eFrigateSyncMs": {
+    "count": 9,
+    "min": 18376,
+    "p50": 20023,
+    "avg": 19991.33,
+    "p95": 20633,
+    "max": 20633
+  },
+  "cycles": [
+    {
+      "cycle": 1,
+      "create": {
+        "status": 201,
+        "apiMs": 110.51,
+        "synced": true,
+        "elapsedMs": 18376,
+        "configVersion": 517,
+        "appliedVersion": 517,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      },
+      "patch": {
+        "status": 200,
+        "apiMs": 29.29,
+        "synced": true,
+        "elapsedMs": 19710,
+        "configVersion": 518,
+        "appliedVersion": 518,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      },
+      "delete": {
+        "status": 204,
+        "apiMs": 11.3,
+        "synced": true,
+        "elapsedMs": 19999,
+        "configVersion": 519,
+        "appliedVersion": 519,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      }
+    },
+    {
+      "cycle": 2,
+      "create": {
+        "status": 201,
+        "apiMs": 46.83,
+        "synced": true,
+        "elapsedMs": 20517,
+        "configVersion": 520,
+        "appliedVersion": 520,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      },
+      "patch": {
+        "status": 200,
+        "apiMs": 18.54,
+        "synced": true,
+        "elapsedMs": 20023,
+        "configVersion": 521,
+        "appliedVersion": 521,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      },
+      "delete": {
+        "status": 204,
+        "apiMs": 26.55,
+        "synced": true,
+        "elapsedMs": 20616,
+        "configVersion": 522,
+        "appliedVersion": 522,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      }
+    },
+    {
+      "cycle": 3,
+      "create": {
+        "status": 201,
+        "apiMs": 14.37,
+        "synced": true,
+        "elapsedMs": 20064,
+        "configVersion": 523,
+        "appliedVersion": 523,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      },
+      "patch": {
+        "status": 200,
+        "apiMs": 12.73,
+        "synced": true,
+        "elapsedMs": 19984,
+        "configVersion": 524,
+        "appliedVersion": 524,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      },
+      "delete": {
+        "status": 204,
+        "apiMs": 58.3,
+        "synced": true,
+        "elapsedMs": 20633,
+        "configVersion": 525,
+        "appliedVersion": 525,
+        "syncStatus": "SYNCED",
+        "lastError": null
+      }
+    }
+  ]
+}

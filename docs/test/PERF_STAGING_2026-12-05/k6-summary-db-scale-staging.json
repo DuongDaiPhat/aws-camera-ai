@@ -1,0 +1,269 @@
+{
+  "suite": "PERF-DB-001",
+  "executedAt": "2026-12-05T11:44:14.345Z",
+  "isolatedCloneDb": "perf_scale_clone",
+  "seededRows": {
+    "events": 150000,
+    "playbackFrames": 500000
+  },
+  "seedElapsedMs": 35063,
+  "tableSizes": [
+    {
+      "relname": "events",
+      "live_rows": "150000",
+      "total_bytes": "60071936",
+      "pretty_size": "57 MB"
+    },
+    {
+      "relname": "playback_frames",
+      "live_rows": "500000",
+      "total_bytes": "102252544",
+      "pretty_size": "98 MB"
+    }
+  ],
+  "benchmarks": [
+    {
+      "name": "events_list_page1_offset0",
+      "planningMs": 6.39,
+      "executionMs": 8.56,
+      "sharedHitBlocks": 143,
+      "sharedReadBlocks": 10,
+      "actualRows": 20,
+      "hasSeqScan": true,
+      "scans": [
+        {
+          "type": "Index Scan",
+          "relation": "events",
+          "index": "idx_events_detected_at_desc",
+          "actualRows": 21,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "cameras",
+          "index": null,
+          "actualRows": 1,
+          "rowsRemovedByFilter": 4
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "devices",
+          "index": null,
+          "actualRows": 5,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Bitmap Heap Scan",
+          "relation": "event_media",
+          "index": null,
+          "actualRows": 0,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Bitmap Index Scan",
+          "relation": null,
+          "index": "idx_event_media_event",
+          "actualRows": 0,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    },
+    {
+      "name": "events_list_deep_offset10000",
+      "planningMs": 0.79,
+      "executionMs": 814.02,
+      "sharedHitBlocks": 20101,
+      "sharedReadBlocks": 259,
+      "actualRows": 20,
+      "hasSeqScan": true,
+      "scans": [
+        {
+          "type": "Index Scan",
+          "relation": "events",
+          "index": "idx_events_detected_at_desc",
+          "actualRows": 10021,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "cameras",
+          "index": null,
+          "actualRows": 1,
+          "rowsRemovedByFilter": 4
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "devices",
+          "index": null,
+          "actualRows": 5,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Bitmap Heap Scan",
+          "relation": "event_media",
+          "index": null,
+          "actualRows": 0,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Bitmap Index Scan",
+          "relation": null,
+          "index": "idx_event_media_event",
+          "actualRows": 0,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    },
+    {
+      "name": "events_count_total_150k",
+      "planningMs": 0.89,
+      "executionMs": 662.59,
+      "sharedHitBlocks": 1271,
+      "sharedReadBlocks": 2272,
+      "actualRows": 1,
+      "hasSeqScan": true,
+      "scans": [
+        {
+          "type": "Seq Scan",
+          "relation": "events",
+          "index": null,
+          "actualRows": 150000,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "cameras",
+          "index": null,
+          "actualRows": 1,
+          "rowsRemovedByFilter": 4
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "devices",
+          "index": null,
+          "actualRows": 5,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    },
+    {
+      "name": "events_stats_24h",
+      "planningMs": 0.99,
+      "executionMs": 7.79,
+      "sharedHitBlocks": 187,
+      "sharedReadBlocks": 0,
+      "actualRows": 1,
+      "hasSeqScan": true,
+      "scans": [
+        {
+          "type": "Index Scan",
+          "relation": "events",
+          "index": "idx_events_detected_at_desc",
+          "actualRows": 4997,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "cameras",
+          "index": null,
+          "actualRows": 1,
+          "rowsRemovedByFilter": 4
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "devices",
+          "index": null,
+          "actualRows": 5,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    },
+    {
+      "name": "events_stats_30d",
+      "planningMs": 4.37,
+      "executionMs": 373.6,
+      "sharedHitBlocks": 3543,
+      "sharedReadBlocks": 0,
+      "actualRows": 1,
+      "hasSeqScan": true,
+      "scans": [
+        {
+          "type": "Seq Scan",
+          "relation": "events",
+          "index": null,
+          "actualRows": 149997,
+          "rowsRemovedByFilter": 3
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "cameras",
+          "index": null,
+          "actualRows": 1,
+          "rowsRemovedByFilter": 4
+        },
+        {
+          "type": "Seq Scan",
+          "relation": "devices",
+          "index": null,
+          "actualRows": 5,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    },
+    {
+      "name": "playback_frames_1h_range_500k",
+      "planningMs": 0.31,
+      "executionMs": 1.19,
+      "sharedHitBlocks": 76,
+      "sharedReadBlocks": 0,
+      "actualRows": 3600,
+      "hasSeqScan": false,
+      "scans": [
+        {
+          "type": "Index Scan",
+          "relation": "playback_frames",
+          "index": "idx_playback_frames_expiry",
+          "actualRows": 3600,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    },
+    {
+      "name": "playback_frames_prune_10k_on_500k",
+      "planningMs": 0.38,
+      "executionMs": 155.91,
+      "sharedHitBlocks": 18797,
+      "sharedReadBlocks": 27,
+      "actualRows": 0,
+      "hasSeqScan": true,
+      "scans": [
+        {
+          "type": "Seq Scan",
+          "relation": "playback_frames",
+          "index": null,
+          "actualRows": 500000,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Subquery Scan",
+          "relation": null,
+          "index": null,
+          "actualRows": 10000,
+          "rowsRemovedByFilter": 0
+        },
+        {
+          "type": "Index Scan",
+          "relation": "playback_frames",
+          "index": "idx_playback_frames_expiry",
+          "actualRows": 10000,
+          "rowsRemovedByFilter": 0
+        }
+      ]
+    }
+  ],
+  "worstQuery": {
+    "name": "events_list_deep_offset10000",
+    "executionMs": 814.02
+  },
+  "totalElapsedMs": 37199
+}

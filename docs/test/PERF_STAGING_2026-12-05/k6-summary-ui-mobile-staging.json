@@ -1,0 +1,319 @@
+{
+  "meta": {
+    "suite": "PERF-UI-MOBILE-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "viewport": "390x844"
+  },
+  "metrics": {
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 1,
+        "fails": 0
+      }
+    },
+    "iteration_duration": {
+      "values": {
+        "med": 20386.7283,
+        "max": 20386.7283,
+        "p(90)": 20386.7283,
+        "p(95)": 20386.7283,
+        "avg": 20386.7283,
+        "min": 20386.7283
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "ui_mobile_idle_reqs_10s": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 87,
+        "max": 87,
+        "value": 87
+      }
+    },
+    "iterations": {
+      "contains": "default",
+      "values": {
+        "count": 1,
+        "rate": 0.04780840670099075
+      },
+      "type": "counter"
+    },
+    "browser_data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 324724,
+        "rate": 15524.53705757252
+      }
+    },
+    "browser_http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 167.72339970000004,
+        "avg": 101.4756726071429,
+        "min": 0.025,
+        "med": 89.771,
+        "max": 987.351001,
+        "p(90)": 114.07970000000007
+      }
+    },
+    "browser_http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0.011904761904761904,
+        "passes": 2,
+        "fails": 166
+      }
+    },
+    "ui_mobile_http_errors_total": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 7,
+        "rate": 0.33465884690693526
+      }
+    },
+    "ui_mobile_ok_rate": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 4,
+        "fails": 0
+      },
+      "thresholds": {
+        "rate>=0.95": {
+          "ok": true
+        }
+      }
+    },
+    "ui_mobile_tab_reload_ms": {
+      "thresholds": {
+        "p(95)<=2500": {
+          "ok": true
+        }
+      },
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 697.4,
+        "p(95)": 718.7,
+        "avg": 457.6666666666667,
+        "min": 106,
+        "med": 527,
+        "max": 740
+      }
+    },
+    "ui_mobile_console_errors_total": {
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter"
+    },
+    "browser_web_vital_fcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 400,
+        "min": 392,
+        "med": 400,
+        "max": 408,
+        "p(90)": 406.4,
+        "p(95)": 407.2
+      }
+    },
+    "ui_mobile_idle_req_per_sec": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 8.7,
+        "min": 8.7,
+        "max": 8.7
+      }
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "browser_data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 5553576,
+        "rate": 265507.6200528614
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "max": 1,
+        "value": 1,
+        "min": 1
+      }
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "browser_web_vital_ttfb": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 137.14999999850988,
+        "min": 82.69999999552965,
+        "med": 137.14999999850988,
+        "max": 191.60000000149012,
+        "p(90)": 180.71000000089407,
+        "p(95)": 186.1550000011921
+      }
+    },
+    "browser_web_vital_lcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 416,
+        "max": 440,
+        "p(90)": 435.2,
+        "p(95)": 437.6,
+        "avg": 416,
+        "min": 392
+      }
+    },
+    "browser_web_vital_cls": {
+      "type": "trend",
+      "contains": "default",
+      "values": {
+        "avg": 0.1329718361579511,
+        "min": 0,
+        "med": 0.1329718361579511,
+        "max": 0.2659436723159022,
+        "p(90)": 0.239349305084312,
+        "p(95)": 0.2526464887001071
+      }
+    },
+    "ui_mobile_initial_ready_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 380,
+        "max": 380,
+        "p(90)": 380,
+        "p(95)": 380,
+        "avg": 380,
+        "min": 380
+      },
+      "thresholds": {
+        "p(95)<=3000": {
+          "ok": true
+        }
+      }
+    },
+    "ui_mobile_idle_kb_per_min": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 1115.41,
+        "max": 1115.41,
+        "value": 1115.41
+      }
+    },
+    "vus_max": {
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      },
+      "type": "gauge",
+      "contains": "default"
+    }
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": [
+      {
+        "passes": 1,
+        "fails": 0,
+        "name": "Mobile Dashboard mounted",
+        "path": "::Mobile Dashboard mounted",
+        "id": "a0b9caec8c51ce044f563130354b0b77"
+      }
+    ]
+  },
+  "details": {
+    "suite": "PERF-UI-MOBILE-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "executedAt": "2026-12-05T11:49:18.653Z",
+    "viewport": "390x844 (iPhone 14 Mobile)",
+    "networkProfile": "4G_4Mbps_80ms",
+    "initialReadyMs": 380,
+    "idle10s": {
+      "totalRequests": 87,
+      "requestsPerSecond": 8.7,
+      "breakdownByKind": {
+        "debug_stream": 73,
+        "cameras_list": 5,
+        "events_list": 3,
+        "whep": 6
+      },
+      "bytesTransferred10s": 190363,
+      "estimatedKbPerMin": 1115.41,
+      "estimatedMbPerHour": 65.36
+    },
+    "mobileSwitchCycles": [
+      {
+        "cycle": 1,
+        "awayTab": "events",
+        "returnReloadMs": 106,
+        "settled": true,
+        "returnApiReqs": 1
+      },
+      {
+        "cycle": 2,
+        "awayTab": "playback",
+        "returnReloadMs": 527,
+        "settled": true,
+        "returnApiReqs": 6
+      },
+      {
+        "cycle": 3,
+        "awayTab": "settings",
+        "returnReloadMs": 740,
+        "settled": true,
+        "returnApiReqs": 7
+      }
+    ],
+    "layoutCheck": {
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "hasHorizontalOverflow": false
+    },
+    "httpErrorCount": 7,
+    "consoleErrorCount": 0
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "root_group": {
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "POST /auth/refresh rejects invalid/expired with 4xx (400/401/403/409)": {
+        "passes": 6629,
+        "fails": 0,
+        "name": "POST /auth/refresh rejects invalid/expired with 4xx (400/401/403/409)",
+        "path": "::POST /auth/refresh rejects invalid/expired with 4xx (400/401/403/409)",
+        "id": "15109b39be3107ed450606bffe1891ca"
+      },
+      "POST /auth/refresh no 5xx": {
+        "id": "f6f7f6ac885e0221a5edf0470b366d88",
+        "passes": 6629,
+        "fails": 0,
+        "name": "POST /auth/refresh no 5xx",
+        "path": "::POST /auth/refresh no 5xx"
+      },
+      "SSE expired token rejected cleanly with 401": {
+        "name": "SSE expired token rejected cleanly with 401",
+        "path": "::SSE expired token rejected cleanly with 401",
+        "id": "71a7fdc763bb9b7855f1a0742170cd5e",
+        "passes": 6097,
+        "fails": 0
+      },
+      "SSE expired token no 5xx": {
+        "id": "6491c5a7193e8bd73761dda1300a6643",
+        "passes": 6097,
+        "fails": 0,
+        "name": "SSE expired token no 5xx",
+        "path": "::SSE expired token no 5xx"
+      }
+    },
+    "name": ""
+  },
+  "metrics": {
+    "auth2_clean_401_rate": {
+      "passes": 12726,
+      "fails": 0,
+      "thresholds": {
+        "rate>=0.99": false
+      },
+      "value": 1
+    },
+    "http_req_waiting": {
+      "max": 412.2062,
+      "p(90)": 58.341350000000006,
+      "p(95)": 64.56139999999999,
+      "avg": 45.74134431871752,
+      "min": 25.201,
+      "med": 41.8582
+    },
+    "http_req_receiving": {
+      "min": 0,
+      "med": 0.413,
+      "max": 102.6254,
+      "p(90)": 1.8086,
+      "p(95)": 2.69515,
+      "avg": 0.7294244695898116
+    },
+    "http_req_failed": {
+      "passes": 12726,
+      "fails": 0,
+      "value": 1
+    },
+    "data_received": {
+      "count": 3054160,
+      "rate": 152353.9385879579
+    },
+    "http_req_duration": {
+      "p(90)": 59.23765,
+      "p(95)": 65.78315,
+      "avg": 46.565385604274645,
+      "min": 28.0916,
+      "med": 42.65755,
+      "max": 412.2062
+    },
+    "auth2_reqs_total": {
+      "rate": 634.8247054739609,
+      "count": 12726
+    },
+    "checks": {
+      "passes": 25452,
+      "fails": 0,
+      "value": 1
+    },
+    "auth2_sse_expired_storm_ms": {
+      "min": 29.1799,
+      "med": 46.3446,
+      "max": 412.2062,
+      "p(90)": 59.382,
+      "p(95)": 66.48762,
+      "avg": 48.62356849270122,
+      "thresholds": {
+        "p(95)<=500": false
+      }
+    },
+    "http_req_connecting": {
+      "avg": 0.1039195898161245,
+      "min": 0,
+      "med": 0,
+      "max": 62.1009,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_req_tls_handshaking": {
+      "max": 111.2329,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.22687221436429358,
+      "min": 0,
+      "med": 0
+    },
+    "vus": {
+      "value": 30,
+      "min": 30,
+      "max": 30
+    },
+    "iteration_duration": {
+      "avg": 47.17559078264959,
+      "min": 29.1184,
+      "med": 42.9238,
+      "max": 412.2201,
+      "p(90)": 59.8088,
+      "p(95)": 66.78280000000001
+    },
+    "auth2_refresh_storm_ms": {
+      "p(95)": 65.26295999999999,
+      "avg": 44.672378956101994,
+      "min": 28.0916,
+      "med": 40.1988,
+      "max": 208.452,
+      "p(90)": 58.697739999999996,
+      "thresholds": {
+        "p(95)<=500": false
+      }
+    },
+    "auth2_all_duration_ms": {
+      "p(95)": 65.78315,
+      "avg": 46.565385604274645,
+      "min": 28.0916,
+      "med": 42.65755,
+      "max": 412.2062,
+      "p(90)": 59.23765,
+      "thresholds": {
+        "p(95)<=500": false
+      }
+    },
+    "iterations": {
+      "count": 12726,
+      "rate": 634.8247054739609
+    },
+    "vus_max": {
+      "value": 30,
+      "min": 30,
+      "max": 30
+    },
+    "http_reqs": {
+      "count": 12726,
+      "rate": 634.8247054739609
+    },
+    "auth2_5xx_total": {
+      "count": 0,
+      "rate": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "http_req_sending": {
+      "p(95)": 0.5717749999999999,
+      "avg": 0.09461681596731121,
+      "min": 0,
+      "med": 0,
+      "max": 8.8805,
+      "p(90)": 0.5101
+    },
+    "http_req_blocked": {
+      "max": 164.4412,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.3556291764890774,
+      "min": 0,
+      "med": 0
+    },
+    "data_sent": {
+      "count": 1092003,
+      "rate": 54473.5567225901
+    }
+  }
+}
