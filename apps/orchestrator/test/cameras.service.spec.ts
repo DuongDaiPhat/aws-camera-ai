@@ -1036,6 +1036,21 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       const frigateDown = await reconcileService.listCameras({}, 'ADMIN');
       expect(frigateDown.data[0].runtimeStatus).toBe('ONLINE');
       expect(markCameraOffline).not.toHaveBeenCalled();
+
+      // Unexpected DB failure while marking offline is logged and does not crash listCameras.
+      const deadVideo: CameraAggregateRecord = {
+        ...mockCamera,
+        source_type_val: 'VIDEO_FILE',
+        source_status: 'ONLINE',
+        source_started_at: new Date(Date.now() - 120_000),
+      };
+      repository.findAll.mockResolvedValueOnce([deadVideo]);
+      probeCameraReceivingFrames.mockResolvedValueOnce(false);
+      isSourceRunning.mockReturnValueOnce(false);
+      markCameraOffline.mockRejectedValueOnce(new Error('db transient'));
+
+      const failedWrite = await reconcileService.listCameras({}, 'ADMIN');
+      expect(failedWrite.data[0].runtimeStatus).toBe('ONLINE');
     });
   });
 
@@ -1080,6 +1095,53 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       await expect(sseService.streamCameraDebug(mockCamera.id, 'valid-token')).rejects.toThrow(
         ForbiddenException,
       );
+
+      verifyAccessToken.mockRejectedValueOnce(new Error('expired'));
+      await expect(sseService.streamCameraDebug(mockCamera.id, 'expired-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      verifyAccessToken.mockRejectedValueOnce(new ForbiddenException('account disabled'));
+      await expect(sseService.streamCameraDebug(mockCamera.id, 'disabled-token')).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      verifyAccessToken.mockResolvedValueOnce({
+        sub: 'owner-user',
+        role: 'CAREGIVER',
+        email: 'owner@example.test',
+      } as TokenClaims);
+      checkCameraAccess.mockResolvedValueOnce('NOT_FOUND');
+      await expect(sseService.streamCameraDebug(mockCamera.id, 'valid-token')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('completes the SSE stream cleanly if the camera disappears mid-stream', async () => {
+      jest.useFakeTimers();
+      try {
+        verifyAccessToken.mockResolvedValue({
+          sub: 'owner-user',
+          role: 'CAREGIVER',
+          email: 'owner@example.test',
+        } as TokenClaims);
+        checkCameraAccess.mockResolvedValue('ALLOWED');
+        repository.findById.mockResolvedValue(mockCamera);
+        repository.findLatestSnapshotKey.mockResolvedValue(null);
+
+        const stream$ = await sseService.streamCameraDebug(mockCamera.id, 'valid-token', 250);
+        const onComplete = jest.fn();
+        jest
+          .spyOn(sseService, 'getCameraDebugStream')
+          .mockRejectedValueOnce(new NotFoundException('deleted'));
+
+        const sub = stream$.subscribe({ complete: onComplete });
+        await jest.advanceTimersByTimeAsync(250);
+        expect(onComplete).toHaveBeenCalledTimes(1);
+        sub.unsubscribe();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('emits initial frame immediately and skips duplicate idle ticks until change or heartbeat', async () => {

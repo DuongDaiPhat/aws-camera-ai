@@ -61,6 +61,7 @@ describe('FrigateSyncService', () => {
       saveConfig: jest.fn(),
       restart: jest.fn(),
       setCameraDetection: jest.fn(),
+      probeCameraReceivingFrames: jest.fn(),
     };
 
     const mockConfig = {
@@ -344,5 +345,53 @@ describe('FrigateSyncService', () => {
         sync_error_code: 'FRIGATE_SYNC_FAILED',
       }),
     );
+  });
+
+  it('delegates probeCameraReceivingFrames and returns null on client errors', async () => {
+    frigateClient.probeCameraReceivingFrames
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('network down'));
+
+    await expect(service.probeCameraReceivingFrames('cam_1')).resolves.toBe(true);
+    await expect(service.probeCameraReceivingFrames('cam_1')).resolves.toBe(false);
+    await expect(service.probeCameraReceivingFrames('cam_1')).resolves.toBeNull();
+  });
+});
+
+describe('FrigateClientService.probeCameraReceivingFrames', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('returns true on fps > 0, false on fps === 0, and null when Frigate errors or is unreachable', async () => {
+    const client = new FrigateClientService({
+      get: jest.fn((_key: string, fallback: string) => fallback),
+    } as unknown as ConfigService);
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ cameras: { cam_a: { camera_fps: 5 } } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ cameras: { cam_a: { camera_fps: 0 } } }),
+      })
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockRejectedValueOnce(new Error('ECONNREFUSED'))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ cameras: { cam_a: { camera_fps: 4 } } }),
+      }) as unknown as typeof fetch;
+
+    await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBe(true);
+    await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBe(false);
+    await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBeNull();
+    await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBeNull();
+    await expect(client.isCameraReceivingFrames('cam_a')).resolves.toBe(true);
   });
 });

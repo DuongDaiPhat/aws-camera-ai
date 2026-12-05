@@ -38,6 +38,19 @@ describe('camera ownership', () => {
     ]);
   });
 
+  it('checks per-camera access outcomes for ALLOWED, FORBIDDEN and NOT_FOUND', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ allowed: true }] })
+      .mockResolvedValueOnce({ rows: [{ allowed: false }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const cameras = new CamerasRepository({ query } as unknown as Pool);
+
+    await expect(cameras.checkCameraAccess(owner, 'cam-1')).resolves.toBe('ALLOWED');
+    await expect(cameras.checkCameraAccess(other, 'cam-1')).resolves.toBe('FORBIDDEN');
+    await expect(cameras.checkCameraAccess(owner, 'missing')).resolves.toBe('NOT_FOUND');
+  });
+
   it('scopes event results and their count before pagination', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [] });
     const events = new EventsRepository({ query } as unknown as Pool);
