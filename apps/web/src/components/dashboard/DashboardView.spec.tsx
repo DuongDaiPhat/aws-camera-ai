@@ -16,6 +16,8 @@ const deps = vi.hoisted(() => ({
   finishEntrance: vi.fn(),
   overviewMounted: vi.fn(),
   overviewUnmounted: vi.fn(),
+  playbackMounted: vi.fn(),
+  playbackUnmounted: vi.fn(),
 }));
 
 vi.mock('@/hooks', () => ({
@@ -61,9 +63,17 @@ vi.mock('@/components/wellness/WellnessView', () => ({
   WellnessView: () => <section aria-label="Theo dõi an toàn" />,
 }));
 vi.mock('@/components/playback/PlaybackView', () => ({
-  PlaybackView: ({ selectedDate }: { selectedDate?: Date }) => (
-    <section aria-label="Phát lại camera">{selectedDate?.getDate()}</section>
-  ),
+  PlaybackView: ({ selectedDate, active = true }: { selectedDate?: Date; active?: boolean }) => {
+    useEffect(() => {
+      deps.playbackMounted();
+      return () => deps.playbackUnmounted();
+    }, []);
+    return (
+      <section aria-label="Phát lại camera" hidden={!active}>
+        {selectedDate?.getDate()}
+      </section>
+    );
+  },
 }));
 vi.mock('@/components/admin', () => ({
   AdminAccountsView: ({ currentUserId }: { currentUserId: string }) => (
@@ -319,6 +329,22 @@ describe('Dashboard navigation', () => {
     expect(button('Trang camera 2', overview)).toBeDefined();
     expect(deps.overviewMounted).toHaveBeenCalledOnce();
     expect(deps.overviewUnmounted).not.toHaveBeenCalled();
+    expect(region('Phát lại camera')?.hidden).toBe(true);
+    expect(deps.playbackMounted).toHaveBeenCalledOnce();
+    expect(deps.playbackUnmounted).not.toHaveBeenCalled();
+  });
+
+  it('does not remount DashboardOverview when the initial user profile hydrates', async () => {
+    deps.auth.mockReturnValue({ user: null, handleLogout: deps.logout });
+    await act(async () => root.render(<DashboardView />));
+    const initialOverview = region('Camera Tổng quan')!;
+    expect(initialOverview).not.toBeNull();
+    await click('Trang camera 1', initialOverview);
+    expect(button('Trang camera 2', initialOverview)).toBeDefined();
+
+    await render('CAREGIVER');
+    expect(region('Camera Tổng quan')).toBe(initialOverview);
+    expect(button('Trang camera 2', initialOverview)).toBeDefined();
   });
 
   it('dismisses the mobile drawer on navigation, backdrop click, resize and sign-out', async () => {

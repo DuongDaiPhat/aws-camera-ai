@@ -591,6 +591,13 @@
   .panel {
     height: auto;
   }
+  .empty {
+    min-height: 243px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+  }
 }
 @media (max-width: 500px) {
   .modalGrid {
