@@ -362,8 +362,13 @@ describe('FrigateSyncService', () => {
 describe('FrigateClientService.probeCameraReceivingFrames', () => {
   const originalFetch = global.fetch;
 
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
   afterEach(() => {
     global.fetch = originalFetch;
+    jest.useRealTimers();
   });
 
   it('returns true on fps > 0, false on fps === 0, and null when Frigate errors or is unreachable', async () => {
@@ -389,9 +394,62 @@ describe('FrigateClientService.probeCameraReceivingFrames', () => {
       }) as unknown as typeof fetch;
 
     await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBe(true);
+    jest.advanceTimersByTime(2000);
     await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBe(false);
+    jest.advanceTimersByTime(2000);
     await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBeNull();
+    jest.advanceTimersByTime(2000);
     await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBeNull();
+    jest.advanceTimersByTime(2000);
     await expect(client.isCameraReceivingFrames('cam_a')).resolves.toBe(true);
+  });
+
+  it('deduplicates concurrent /api/stats probes and reuses the cached snapshot within TTL', async () => {
+    const client = new FrigateClientService({
+      get: jest.fn((_key: string, fallback: string) => fallback),
+    } as unknown as ConfigService);
+
+    let resolveFetch!: (value: unknown) => void;
+    const fetchMock = jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const probes = Promise.all([
+      client.probeCameraReceivingFrames('cam_a'),
+      client.probeCameraReceivingFrames('cam_b'),
+      client.probeCameraReceivingFrames('cam_missing'),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveFetch({
+      ok: true,
+      json: async () => ({
+        cameras: {
+          cam_a: { camera_fps: 5 },
+          cam_b: { camera_fps: 0 },
+        },
+      }),
+    });
+
+    await expect(probes).resolves.toEqual([true, false, false]);
+
+    // Subsequent probe within the 1500ms TTL reuses the cached snapshot without refetching.
+    jest.advanceTimersByTime(500);
+    await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // After TTL expires, a fresh /api/stats request is issued.
+    jest.advanceTimersByTime(1500);
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ cameras: { cam_a: { camera_fps: 0 } } }),
+    });
+    await expect(client.probeCameraReceivingFrames('cam_a')).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -3,6 +3,7 @@ import {
   apiFetch,
   apiUpload,
   getAccessToken,
+  refreshSessionToken,
   subscribeAccessTokenChange,
 } from './api-client';
 import type {
@@ -55,6 +56,10 @@ export function fetchCameraDebugStream(
   return signal ? apiFetch<CameraDebugStream>(path, { signal }) : apiFetch<CameraDebugStream>(path);
 }
 
+const DEBUG_SSE_MAX_RECONNECT_ATTEMPTS = 2;
+const DEBUG_SSE_RECONNECT_BASE_MS = 1000;
+const DEBUG_SSE_RECONNECT_MAX_MS = 4000;
+
 export function subscribeCameraDebugStream(
   cameraId: string,
   intervalMs: number,
@@ -66,17 +71,62 @@ export function subscribeCameraDebugStream(
 
   let closed = false;
   let eventSource: EventSource | null = null;
+  let activeToken: string | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+  let isRefreshing = false;
 
   function closeCurrent(): void {
     if (eventSource) {
       eventSource.close();
       eventSource = null;
     }
+    activeToken = null;
+  }
+
+  function clearReconnect(): void {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
+  function scheduleReconnect(): void {
+    if (closed || reconnectTimer) return;
+    if (reconnectAttempts >= DEBUG_SSE_MAX_RECONNECT_ATTEMPTS) {
+      handlers.onError?.();
+      return;
+    }
+    const delayMs = Math.min(
+      DEBUG_SSE_RECONNECT_BASE_MS * 2 ** reconnectAttempts,
+      DEBUG_SSE_RECONNECT_MAX_MS,
+    );
+    reconnectAttempts += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      isRefreshing = true;
+      void refreshSessionToken()
+        .then((freshToken) => {
+          if (closed) return;
+          if (freshToken) {
+            if (!eventSource || activeToken !== freshToken) {
+              connect(freshToken);
+            }
+          } else {
+            handlers.onError?.();
+          }
+        })
+        .finally(() => {
+          isRefreshing = false;
+        });
+    }, delayMs);
   }
 
   function connect(token: string): void {
     if (closed) return;
+    clearReconnect();
     closeCurrent();
+    activeToken = token;
     const query = new URLSearchParams({
       token,
       intervalMs: String(intervalMs),
@@ -85,6 +135,7 @@ export function subscribeCameraDebugStream(
     const next = new EventSource(url);
     next.addEventListener('debug.frame', (message: MessageEvent) => {
       if (closed || eventSource !== next) return;
+      reconnectAttempts = 0;
       try {
         const parsed = JSON.parse(String(message.data)) as CameraDebugStream;
         handlers.onFrame(parsed);
@@ -93,12 +144,15 @@ export function subscribeCameraDebugStream(
       }
     });
     next.addEventListener('open', () => {
-      if (!closed && eventSource === next) handlers.onOpen?.();
+      if (!closed && eventSource === next) {
+        reconnectAttempts = 0;
+        handlers.onOpen?.();
+      }
     });
     next.addEventListener('error', () => {
       if (closed || eventSource !== next) return;
       closeCurrent();
-      handlers.onError?.();
+      scheduleReconnect();
     });
     eventSource = next;
   }
@@ -113,15 +167,18 @@ export function subscribeCameraDebugStream(
   const unsubscribeToken = subscribeAccessTokenChange((nextToken) => {
     if (closed) return;
     if (!nextToken) {
+      clearReconnect();
       closeCurrent();
       return;
     }
+    if (!isRefreshing) reconnectAttempts = 0;
     connect(nextToken);
   });
 
   return () => {
     closed = true;
     unsubscribeToken();
+    clearReconnect();
     closeCurrent();
   };
 }

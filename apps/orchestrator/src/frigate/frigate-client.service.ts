@@ -6,10 +6,19 @@ export interface FrigateRuntimeState {
   startedAt: number;
 }
 
+interface FrigateStatsPayload {
+  cameras?: Record<string, { camera_fps?: number }>;
+}
+
+const FRIGATE_STATS_CACHE_TTL_MS = 1_500;
+const FRIGATE_STATS_TIMEOUT_MS = 3_000;
+
 @Injectable()
 export class FrigateClientService {
   private readonly logger = new Logger(FrigateClientService.name);
   private readonly frigateUrl: string;
+  private statsCache: { payload: FrigateStatsPayload | null; expiresAt: number } | null = null;
+  private statsInFlight: Promise<FrigateStatsPayload | null> | null = null;
 
   constructor(private readonly configService: ConfigService) {
     this.frigateUrl = this.configService.get<string>('FRIGATE_URL', 'http://localhost:5000');
@@ -40,18 +49,43 @@ export class FrigateClientService {
   }
 
   async probeCameraReceivingFrames(slug: string): Promise<boolean | null> {
-    try {
-      const response = await fetch(`${this.frigateUrl}/api/stats`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!response.ok) return null;
+    const payload = await this.fetchStatsSnapshot();
+    if (!payload) return null;
+    return (payload.cameras?.[slug]?.camera_fps ?? 0) > 0;
+  }
 
-      const payload = (await response.json()) as {
-        cameras?: Record<string, { camera_fps?: number }>;
+  private async fetchStatsSnapshot(): Promise<FrigateStatsPayload | null> {
+    if (this.statsCache && Date.now() < this.statsCache.expiresAt) {
+      return this.statsCache.payload;
+    }
+    if (this.statsInFlight) {
+      return this.statsInFlight;
+    }
+
+    const request = (async (): Promise<FrigateStatsPayload | null> => {
+      try {
+        const response = await fetch(`${this.frigateUrl}/api/stats`, {
+          signal: AbortSignal.timeout(FRIGATE_STATS_TIMEOUT_MS),
+        });
+        if (!response.ok) return null;
+        return (await response.json()) as FrigateStatsPayload;
+      } catch {
+        return null;
+      }
+    })();
+
+    this.statsInFlight = request;
+    try {
+      const payload = await request;
+      this.statsCache = {
+        payload,
+        expiresAt: Date.now() + FRIGATE_STATS_CACHE_TTL_MS,
       };
-      return (payload.cameras?.[slug]?.camera_fps ?? 0) > 0;
-    } catch {
-      return null;
+      return payload;
+    } finally {
+      if (this.statsInFlight === request) {
+        this.statsInFlight = null;
+      }
     }
   }
 

@@ -151,6 +151,50 @@ describe('Playback clip switching', () => {
     }
   });
 
+  it('preserves cached URL when switching to another cached segment after retrying a different segment', async () => {
+    let seq = 0;
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => `blob:seg-${++seq}`),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.mocked(getRecordingClip).mockResolvedValue(new Blob(['v'], { type: 'video/mp4' }));
+
+    let latestClip!: ReturnType<typeof usePlaybackClip>;
+    function SwitchHarness({ current }: { current: RecordingSegment }) {
+      latestClip = usePlaybackClip('camera', current, { keepCached: true });
+      return <output>{latestClip.url}</output>;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      // Load seg-2 into cache first, then load seg-1.
+      await act(async () => root.render(<SwitchHarness current={segment('seg-2')} />));
+      expect(host.textContent).toBe('blob:seg-1');
+      await act(async () => root.render(<SwitchHarness current={segment('seg-1')} />));
+      expect(host.textContent).toBe('blob:seg-2');
+      expect(getRecordingClip).toHaveBeenCalledTimes(2);
+
+      // Retry seg-1 (evicts and refetches seg-1 only).
+      await act(async () => latestClip.retry());
+      expect(getRecordingClip).toHaveBeenCalledTimes(3);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:seg-2');
+      expect(host.textContent).toBe('blob:seg-3');
+
+      // Switching back to seg-2 must reuse its cached blob URL without refetch or revoke.
+      await act(async () => root.render(<SwitchHarness current={segment('seg-2')} />));
+      expect(getRecordingClip).toHaveBeenCalledTimes(3);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:seg-1');
+      expect(host.textContent).toBe('blob:seg-1');
+
+      await act(async () => root.unmount());
+    } finally {
+      clearPlaybackCache();
+      host.remove();
+    }
+  });
+
   it('caches playback cameras across remounts and refreshes when revision increases', async () => {
     vi.mocked(listPlaybackCameras).mockResolvedValue({
       data: [

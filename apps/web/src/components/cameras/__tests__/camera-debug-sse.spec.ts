@@ -6,10 +6,12 @@ import {
   type CameraDebugStream,
   type CameraDebugStreamHandlers,
 } from '@/lib/cameras-client';
+import { ApiError } from '@/lib/api-client';
 import {
   clearCameraDebugStreams,
   COMPACT_STREAM_POLL_MS,
   DEBUG_STREAM_POLL_MS,
+  SSE_RECOVERY_COOLDOWN_MS,
   subscribeCameraDebug,
 } from '../live/use-camera-debug-stream';
 
@@ -152,5 +154,85 @@ describe('camera debug-stream SSE transport and visibility pause', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     document.dispatchEvent(new Event('visibilitychange'));
     expect(subscribeCameraDebugStream).toHaveBeenCalledTimes(2);
+  });
+
+  it('automatically recovers SSE after cooldown and stops HTTP fallback polling', async () => {
+    const closeFirst = vi.fn();
+    const closeSecond = vi.fn();
+    let sseHandlers: CameraDebugStreamHandlers | undefined;
+    vi.mocked(subscribeCameraDebugStream)
+      .mockImplementationOnce((_id, _ms, handlers) => {
+        sseHandlers = handlers;
+        return closeFirst;
+      })
+      .mockImplementationOnce((_id, _ms, handlers) => {
+        sseHandlers = handlers;
+        return closeSecond;
+      });
+    vi.mocked(fetchCameraDebugStream).mockResolvedValue(sampleFrame('cam-recover'));
+
+    const listener = vi.fn();
+    const stop = subscribeCameraDebug('cam-recover', listener, COMPACT_STREAM_POLL_MS);
+    disposers.push(stop);
+    expect(subscribeCameraDebugStream).toHaveBeenCalledTimes(1);
+
+    // SSE error falls back to HTTP polling.
+    sseHandlers?.onError?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchCameraDebugStream).toHaveBeenCalledTimes(1);
+
+    // After cooldown expires while tab stays visible, SSE upgrades back and stops polling.
+    await vi.advanceTimersByTimeAsync(SSE_RECOVERY_COOLDOWN_MS);
+    expect(subscribeCameraDebugStream).toHaveBeenCalledTimes(2);
+    const pollCallsAfterRecovery = vi.mocked(fetchCameraDebugStream).mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(COMPACT_STREAM_POLL_MS * 3);
+    expect(fetchCameraDebugStream).toHaveBeenCalledTimes(pollCallsAfterRecovery);
+
+    stop();
+    expect(closeSecond).toHaveBeenCalledOnce();
+  });
+
+  it('does not retry SSE after cooldown when HTTP fallback receives 401/403', async () => {
+    let sseHandlers: CameraDebugStreamHandlers | undefined;
+    vi.mocked(subscribeCameraDebugStream).mockImplementation((_id, _ms, handlers) => {
+      sseHandlers = handlers;
+      return vi.fn();
+    });
+    vi.mocked(fetchCameraDebugStream).mockRejectedValue(
+      new (ApiError as unknown as new (message: string, status: number) => Error)(
+        'Unauthorized',
+        401,
+      ),
+    );
+
+    const listener = vi.fn();
+    disposers.push(subscribeCameraDebug('cam-denied', listener, COMPACT_STREAM_POLL_MS));
+    expect(subscribeCameraDebugStream).toHaveBeenCalledTimes(1);
+
+    sseHandlers?.onError?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(listener.mock.lastCall?.[0]).toEqual({ data: null, error: true });
+
+    // Cooldown must NOT re-trigger SSE while session is denied.
+    await vi.advanceTimersByTimeAsync(SSE_RECOVERY_COOLDOWN_MS + 1000);
+    expect(subscribeCameraDebugStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('cleans up pending SSE recovery timer on unmount and clearCameraDebugStreams', async () => {
+    let sseHandlers: CameraDebugStreamHandlers | undefined;
+    vi.mocked(subscribeCameraDebugStream).mockImplementation((_id, _ms, handlers) => {
+      sseHandlers = handlers;
+      return vi.fn();
+    });
+    vi.mocked(fetchCameraDebugStream).mockResolvedValue(sampleFrame('cam-cleanup'));
+
+    const stop = subscribeCameraDebug('cam-cleanup', vi.fn(), COMPACT_STREAM_POLL_MS);
+    sseHandlers?.onError?.();
+    await vi.advanceTimersByTimeAsync(0);
+
+    stop();
+    await vi.advanceTimersByTimeAsync(SSE_RECOVERY_COOLDOWN_MS + 1000);
+    expect(subscribeCameraDebugStream).toHaveBeenCalledTimes(1);
   });
 });

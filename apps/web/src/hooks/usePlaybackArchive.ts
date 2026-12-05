@@ -176,7 +176,11 @@ export function usePlaybackClip(
   const [source, setSource] = useState({ identity: '', url: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [retryState, setRetryState] = useState<{ key: string; count: number }>({
+    key: '',
+    count: 0,
+  });
+  const activeRevision = retryState.key === cacheKey ? retryState.count : 0;
   const startAt = segment?.startAt;
   const endAt = segment?.endAt;
 
@@ -191,14 +195,14 @@ export function usePlaybackClip(
       return () => controller.abort();
     }
 
-    if (keepCached && revision === 0) {
+    if (keepCached && activeRevision === 0) {
       const cachedUrl = readCachedClipUrl(cacheKey);
       if (cachedUrl) {
         setSource({ identity, url: cachedUrl });
         setLoading(false);
         return () => controller.abort();
       }
-    } else if (keepCached && revision > 0) {
+    } else if (keepCached && activeRevision > 0) {
       evictCachedClip(cacheKey);
     }
 
@@ -222,13 +226,17 @@ export function usePlaybackClip(
       controller.abort();
       if (!keepCached && objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [cameraId, startAt, endAt, identity, revision, keepCached, cacheKey]);
+  }, [cameraId, startAt, endAt, identity, activeRevision, keepCached, cacheKey]);
 
-  const warmUrl = keepCached && cacheKey && revision === 0 ? peekCachedClipUrl(cacheKey) : '';
+  const warmUrl = keepCached && cacheKey && activeRevision === 0 ? peekCachedClipUrl(cacheKey) : '';
   return {
     url: source.identity === identity ? source.url : warmUrl,
     error,
     loading,
-    retry: () => setRevision((n) => n + 1),
+    retry: () =>
+      setRetryState((prev) => ({
+        key: cacheKey,
+        count: (prev.key === cacheKey ? prev.count : 0) + 1,
+      })),
   };
 }

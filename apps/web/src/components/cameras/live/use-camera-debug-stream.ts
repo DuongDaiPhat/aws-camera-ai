@@ -11,6 +11,7 @@ import { stopCameraReaders } from './camera-reader';
 
 export const DEBUG_STREAM_POLL_MS = 125;
 export const COMPACT_STREAM_POLL_MS = 5000;
+export const SSE_RECOVERY_COOLDOWN_MS = 30_000;
 const ERROR_RETRY_MS = 2000;
 // The backend only reuses tokens with at least 30 seconds of validity remaining.
 const READ_URL_TTL_MS = 28_000;
@@ -25,9 +26,11 @@ interface Subscription {
   snapshot: Snapshot;
   listeners: Map<Listener, number>;
   timer?: ReturnType<typeof setTimeout>;
+  sseRetryTimer?: ReturnType<typeof setTimeout>;
   stopSse?: () => void;
   sseIntervalMs?: number;
   sseDisabled: boolean;
+  authDenied: boolean;
   inFlight: boolean;
   stopped: boolean;
   controller: AbortController;
@@ -77,10 +80,16 @@ function closeSse(entry: Subscription) {
   entry.sseIntervalMs = undefined;
 }
 
+function clearSseRetryTimer(entry: Subscription) {
+  clearTimeout(entry.sseRetryTimer);
+  entry.sseRetryTimer = undefined;
+}
+
 function stopSubscription(entry: Subscription) {
   entry.stopped = true;
   entry.cleanupVisibility?.();
   entry.cleanupVisibility = undefined;
+  clearSseRetryTimer(entry);
   closeSse(entry);
   entry.controller.abort();
   clearTimeout(entry.timer);
@@ -124,6 +133,7 @@ function createSubscription(cameraId: string): Subscription {
     snapshot: cachedRead(cameraId),
     listeners: new Map(),
     sseDisabled: false,
+    authDenied: false,
     inFlight: false,
     stopped: false,
     controller: new AbortController(),
@@ -131,12 +141,30 @@ function createSubscription(cameraId: string): Subscription {
   };
 
   function pauseTransport(): void {
+    clearSseRetryTimer(current);
     closeSse(current);
     clearTimeout(current.timer);
     current.timer = undefined;
     current.controller.abort();
     current.controller = new AbortController();
     current.inFlight = false;
+  }
+
+  function scheduleSseRecovery(): void {
+    if (
+      current.stopped ||
+      isDocumentHidden() ||
+      current.authDenied ||
+      current.sseRetryTimer !== undefined
+    ) {
+      return;
+    }
+    current.sseRetryTimer = setTimeout(() => {
+      current.sseRetryTimer = undefined;
+      if (current.stopped || isDocumentHidden() || current.authDenied) return;
+      current.sseDisabled = false;
+      current.syncTransport();
+    }, SSE_RECOVERY_COOLDOWN_MS);
   }
 
   async function poll(): Promise<void> {
@@ -148,12 +176,17 @@ function createSubscription(cameraId: string): Subscription {
     try {
       const data = await fetchCameraDebugStream(cameraId, signal);
       if (current.stopped || signal.aborted) return;
+      current.authDenied = false;
       applyFrameData(cameraId, current, data, (startedAt + Date.now()) / 2);
     } catch (error) {
       if (current.stopped || signal.aborted) return;
       // Keep an established player on transient API failures. The tracker expires old boxes.
       const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
-      if (denied) forgetCameraRead(cameraId);
+      if (denied) {
+        current.authDenied = true;
+        clearSseRetryTimer(current);
+        forgetCameraRead(cameraId);
+      }
       current.snapshot = denied
         ? { data: null, error: true }
         : { ...current.snapshot, error: true };
@@ -170,6 +203,7 @@ function createSubscription(cameraId: string): Subscription {
   }
 
   function startSse(targetIntervalMs: number): void {
+    clearSseRetryTimer(current);
     clearTimeout(current.timer);
     current.timer = undefined;
     closeSse(current);
@@ -188,6 +222,7 @@ function createSubscription(cameraId: string): Subscription {
         if (current.stopped || isDocumentHidden()) return;
         closeSse(current);
         current.sseDisabled = true;
+        scheduleSseRecovery();
         void poll();
       },
     });
@@ -227,7 +262,9 @@ function createSubscription(cameraId: string): Subscription {
       if (document.hidden) {
         pauseTransport();
       } else {
+        current.authDenied = false;
         current.sseDisabled = false;
+        clearSseRetryTimer(current);
         current.syncTransport();
       }
     };
