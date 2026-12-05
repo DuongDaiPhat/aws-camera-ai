@@ -1,0 +1,48 @@
+{
+  "caseId": "PERF-PIPE-001",
+  "mode": "staging",
+  "runTag": "perf-pipe-mx9vgufk",
+  "startedAt": "2026-12-05T03:47:56.983Z",
+  "finishedAt": "2026-12-05T03:49:46.987Z",
+  "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+  "mqttUrl": "mqtt://172.31.42.169:1883",
+  "mqttTopic": "frigate/events",
+  "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+  "cameraCount": 1,
+  "cameraSlugs": ["cam_1_phat"],
+  "config": {
+    "targetEps": 25,
+    "warmupSeconds": 15,
+    "rampUpSeconds": 30,
+    "holdSeconds": 60,
+    "drainSeconds": 5,
+    "thresholds": {
+      "p95Seconds": 3,
+      "throughputEps": 20,
+      "errorRate": 0.01,
+      "maxBacklog": 50
+    }
+  },
+  "metrics": {
+    "warmupSent": 89,
+    "warmupReceived": 89,
+    "measuredSent": 1964,
+    "measuredReceived": 1964,
+    "missingMeasured": 0,
+    "publishErrors": 0,
+    "e2eLatencySeconds": {
+      "avg": 0.0555,
+      "p50": 0.0293,
+      "p90": 0.0491,
+      "p95": 0.0921,
+      "max": 1.1982
+    },
+    "throughputEventsPerSec": 21.82,
+    "errorRate": 0,
+    "backlogSource": "aws-sqs",
+    "maxBacklogMessages": 0,
+    "backlogSamplesCount": 109
+  },
+  "cleanupSql": "DELETE FROM events WHERE dedup_key LIKE 'frigate:%:perf-pipe-mx9vgufk-%';",
+  "passed": true
+}

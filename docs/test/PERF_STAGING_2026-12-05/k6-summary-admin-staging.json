@@ -1,0 +1,323 @@
+﻿{
+  "root_group": {
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "admin_resources HTTP 200": {
+        "name": "admin_resources HTTP 200",
+        "path": "::admin_resources HTTP 200",
+        "id": "414d45cf8bec2e63a6b6f844b7d1335b",
+        "passes": 326,
+        "fails": 0
+      },
+      "admin_overview HTTP 200": {
+        "name": "admin_overview HTTP 200",
+        "path": "::admin_overview HTTP 200",
+        "id": "f9ed4ad95a518e16853826392812f20a",
+        "passes": 546,
+        "fails": 0
+      },
+      "admin_services HTTP 200": {
+        "id": "ee42930c28f37efd0d9c4651cae87556",
+        "passes": 419,
+        "fails": 0,
+        "name": "admin_services HTTP 200",
+        "path": "::admin_services HTTP 200"
+      },
+      "admin_audit_logs HTTP 200": {
+        "path": "::admin_audit_logs HTTP 200",
+        "id": "0f73ada18e781deb682329d6151e7291",
+        "passes": 435,
+        "fails": 0,
+        "name": "admin_audit_logs HTTP 200"
+      },
+      "admin_households HTTP 200": {
+        "passes": 400,
+        "fails": 0,
+        "name": "admin_households HTTP 200",
+        "path": "::admin_households HTTP 200",
+        "id": "67ae1fd0a423686f99b3f193668193c8"
+      },
+      "admin_users HTTP 200": {
+        "name": "admin_users HTTP 200",
+        "path": "::admin_users HTTP 200",
+        "id": "ed35feaa7c67528e3a79ba6534747ea2",
+        "passes": 323,
+        "fails": 0
+      },
+      "admin_settings HTTP 200": {
+        "id": "a97bf610c55e9f13366953b687131e38",
+        "passes": 279,
+        "fails": 0,
+        "name": "admin_settings HTTP 200",
+        "path": "::admin_settings HTTP 200"
+      }
+    },
+    "name": ""
+  },
+  "metrics": {
+    "checks": {
+      "fails": 0,
+      "passes": 2728,
+      "value": 1
+    },
+    "iteration_duration": {
+      "avg": 398.4922870680445,
+      "min": 336.4536,
+      "med": 364.9465,
+      "max": 1881.562,
+      "p(90)": 463.56054,
+      "p(95)": 484.46457
+    },
+    "admin_overview_duration": {
+      "p(90)": 191.50664999999998,
+      "p(95)": 264.848625,
+      "avg": 163.1114992673991,
+      "min": 92.3934,
+      "med": 145.25215,
+      "max": 747.9173
+    },
+    "admin_services_duration": {
+      "p(95)": 240.2721999999999,
+      "avg": 168.50817159904537,
+      "min": 89.981,
+      "med": 148.9874,
+      "max": 1581.1571,
+      "p(90)": 191.37126
+    },
+    "admin_all_duration": {
+      "avg": 97.46665857771255,
+      "min": 31.1635,
+      "med": 64.06739999999999,
+      "max": 1581.1571,
+      "p(90)": 162.39852000000002,
+      "p(95)": 182.06460000000004,
+      "thresholds": {
+        "p(95)\u003c=600": false
+      }
+    },
+    "admin_measured_reqs": {
+      "count": 2728,
+      "rate": 28.310826318081634
+    },
+    "admin_users_duration": {
+      "max": 262.161,
+      "p(90)": 73.93704000000001,
+      "p(95)": 86.94032999999997,
+      "avg": 60.55231269349838,
+      "min": 36.8222,
+      "med": 55.0698
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 97.03123196022729,
+      "min": 31.1635,
+      "med": 63.96445,
+      "max": 1581.1571,
+      "p(90)": 162.25805,
+      "p(95)": 181.8726
+    },
+    "http_req_connecting": {
+      "min": 0,
+      "med": 0,
+      "max": 60.2219,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.29672215909090915
+    },
+    "http_req_receiving": {
+      "p(90)": 4.19775,
+      "p(95)": 7.19055,
+      "avg": 1.3951121093749992,
+      "min": 0,
+      "med": 0,
+      "max": 316.3157
+    },
+    "iterations": {
+      "count": 2807,
+      "rate": 29.13067795999089
+    },
+    "http_req_tls_handshaking": {
+      "p(95)": 0,
+      "avg": 0.37497919034090904,
+      "min": 0,
+      "med": 0,
+      "max": 83.1643,
+      "p(90)": 0
+    },
+    "data_sent": {
+      "count": 188286,
+      "rate": 1954.007420867419
+    },
+    "http_req_duration": {
+      "avg": 97.03123196022729,
+      "min": 31.1635,
+      "med": 63.96445,
+      "max": 1581.1571,
+      "p(90)": 162.25805,
+      "p(95)": 181.8726
+    },
+    "http_reqs": {
+      "count": 2816,
+      "rate": 29.224078779955235
+    },
+    "vus": {
+      "max": 15,
+      "value": 1,
+      "min": 0
+    },
+    "admin_settings_duration": {
+      "max": 301.7832,
+      "p(90)": 66.77214000000001,
+      "p(95)": 76.68611999999996,
+      "avg": 57.835655555555604,
+      "min": 31.1635,
+      "med": 53.4255
+    },
+    "admin_error_rate": {
+      "passes": 0,
+      "fails": 2728,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_blocked": {
+      "avg": 0.7726189630681817,
+      "min": 0,
+      "med": 0,
+      "max": 410.4738,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "data_received": {
+      "count": 4944906,
+      "rate": 51317.586116290244
+    },
+    "http_req_sending": {
+      "avg": 0.1715268821022726,
+      "min": 0,
+      "med": 0,
+      "max": 1.8098,
+      "p(90)": 0.5313,
+      "p(95)": 0.5922
+    },
+    "vus_max": {
+      "min": 18,
+      "max": 18,
+      "value": 18
+    },
+    "admin_resources_duration": {
+      "avg": 63.854538036809835,
+      "min": 37.1968,
+      "med": 56.66705,
+      "max": 303.4334,
+      "p(90)": 76.58425,
+      "p(95)": 97.8523
+    },
+    "admin_audit_logs_duration": {
+      "p(90)": 72.07150000000001,
+      "p(95)": 83.28723,
+      "avg": 58.071088735632145,
+      "min": 36.9105,
+      "med": 53.5593,
+      "max": 360.8271
+    },
+    "http_req_waiting": {
+      "med": 62.83095,
+      "max": 1580.7515,
+      "p(90)": 160.56655,
+      "p(95)": 179.7628,
+      "avg": 95.46459296875004,
+      "min": 29.2694
+    },
+    "admin_households_duration": {
+      "min": 37.4853,
+      "med": 56.19905,
+      "max": 322.6432,
+      "p(90)": 77.11505000000002,
+      "p(95)": 87.54587499999998,
+      "avg": 61.13298550000004
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 2816,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    }
+  },
+  "setup_data": {
+    "activeRoutes": [
+      {
+        "cumWeight": 20,
+        "path": "/admin/overview",
+        "tag": "admin_overview",
+        "weight": 20
+      },
+      {
+        "cumWeight": 35,
+        "path": "/admin/households",
+        "tag": "admin_households",
+        "weight": 15
+      },
+      {
+        "path": "/admin/services",
+        "tag": "admin_services",
+        "weight": 15,
+        "cumWeight": 50
+      },
+      {
+        "cumWeight": 62,
+        "path": "/admin/resources",
+        "tag": "admin_resources",
+        "weight": 12
+      },
+      {
+        "cumWeight": 77,
+        "path": "/admin/audit-logs",
+        "tag": "admin_audit_logs",
+        "weight": 15
+      },
+      {
+        "tag": "admin_settings",
+        "weight": 10,
+        "cumWeight": 87,
+        "path": "/admin/settings"
+      },
+      {
+        "path": "/users?page=1\u0026pageSize=20",
+        "tag": "admin_users",
+        "weight": 13,
+        "cumWeight": 100
+      }
+    ],
+    "config": {
+      "rampUpSeconds": 15,
+      "targetVUs": 15,
+      "warmupSeconds": 10,
+      "warmupVUs": 3,
+      "holdSeconds": 60,
+      "p95ThresholdMs": 600,
+      "rampDownSeconds": 10
+    },
+    "localToken": "",
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+    "totalWeight": 100,
+    "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+    "mode": "staging",
+    "role": "ADMIN",
+    "skippedRoutes": [],
+    "activeRouteCount": 7,
+    "activeRouteTags": [
+      "admin_overview",
+      "admin_households",
+      "admin_services",
+      "admin_resources",
+      "admin_audit_logs",
+      "admin_settings",
+      "admin_users"
+    ]
+  }
+}

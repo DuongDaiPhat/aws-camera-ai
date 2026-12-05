@@ -1,0 +1,221 @@
+{
+  "root_group": {
+    "groups": {},
+    "checks": {
+      "fire/detect HTTP 200": {
+        "path": "::fire/detect HTTP 200",
+        "id": "c456825d896497465d45536bbf930334",
+        "passes": 51,
+        "fails": 0,
+        "name": "fire/detect HTTP 200"
+      },
+      "pose/fall HTTP 200": {
+        "name": "pose/fall HTTP 200",
+        "path": "::pose/fall HTTP 200",
+        "id": "b62d3c8a2c5d5a247ded5770d3ba14ea",
+        "passes": 76,
+        "fails": 0
+      },
+      "face/assess HTTP 200": {
+        "path": "::face/assess HTTP 200",
+        "id": "13c51ef306d75e44b400a2b58abd13f4",
+        "passes": 51,
+        "fails": 0,
+        "name": "face/assess HTTP 200"
+      }
+    },
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "metrics": {
+    "http_req_duration": {
+      "max": 521.412593,
+      "p(90)": 426.8660346,
+      "p(95)": 441.0373086,
+      "avg": 149.89605081967213,
+      "min": 1.163745,
+      "med": 81.95314
+    },
+    "checks": {
+      "passes": 178,
+      "fails": 0,
+      "value": 1
+    },
+    "edge_ai_measured_reqs": {
+      "count": 178,
+      "rate": 2.2113954059838012
+    },
+    "iteration_duration": {
+      "avg": 148.51502193258423,
+      "min": 3.650856,
+      "med": 82.123345,
+      "max": 521.827095,
+      "p(90)": 425.8578291,
+      "p(95)": 435.13890810000004
+    },
+    "edge_ai_face_duration": {
+      "p(95)": 463.34425050000004,
+      "avg": 404.13235892156865,
+      "min": 320.798858,
+      "med": 412.250572,
+      "max": 521.412593,
+      "p(90)": 448.488877,
+      "thresholds": {
+        "p(95)<=2000": false
+      }
+    },
+    "data_sent": {
+      "rate": 38476.056245142456,
+      "count": 3097021
+    },
+    "http_req_connecting": {
+      "p(95)": 0,
+      "avg": 0.008175666666666668,
+      "min": 0,
+      "med": 0,
+      "max": 0.581243,
+      "p(90)": 0
+    },
+    "http_req_sending": {
+      "p(95)": 0.884107700000001,
+      "avg": 0.2204939617486338,
+      "min": 0.01446,
+      "med": 0.114511,
+      "max": 3.737979,
+      "p(90)": 0.2941278000000004
+    },
+    "http_reqs": {
+      "rate": 2.273513254466492,
+      "count": 183
+    },
+    "iterations": {
+      "count": 178,
+      "rate": 2.2113954059838012
+    },
+    "http_req_blocked": {
+      "med": 0.00764,
+      "max": 1.41387,
+      "p(90)": 0.009835200000000004,
+      "p(95)": 0.015082500000000016,
+      "avg": 0.024814754098360675,
+      "min": 0.003082
+    },
+    "http_req_tls_handshaking": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0,
+      "min": 0,
+      "med": 0,
+      "max": 0
+    },
+    "edge_ai_fire_duration": {
+      "avg": 77.62144813725492,
+      "min": 3.274639,
+      "med": 88.862673,
+      "max": 142.053989,
+      "p(90)": 115.613592,
+      "p(95)": 117.787561,
+      "thresholds": {
+        "p(95)<=2000": false
+      }
+    },
+    "edge_ai_pose_duration": {
+      "p(95)": 48.82820075,
+      "avg": 23.572218960526317,
+      "min": 13.957505,
+      "med": 18.4807565,
+      "max": 53.512499,
+      "p(90)": 41.5372165,
+      "thresholds": {
+        "p(95)<=2000": false
+      }
+    },
+    "data_received": {
+      "count": 280306,
+      "rate": 3482.401127357839
+    },
+    "edge_ai_error_rate": {
+      "passes": 0,
+      "fails": 178,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    },
+    "vus_max": {
+      "value": 6,
+      "min": 6,
+      "max": 6
+    },
+    "http_req_duration{expected_response:true}": {
+      "med": 81.95314,
+      "max": 521.412593,
+      "p(90)": 426.8660346,
+      "p(95)": 441.0373086,
+      "avg": 149.89605081967213,
+      "min": 1.163745
+    },
+    "edge_ai_all_duration": {
+      "avg": 148.0951280955056,
+      "min": 3.274639,
+      "med": 81.789298,
+      "max": 521.412593,
+      "p(90)": 425.477804,
+      "p(95)": 434.80179360000005,
+      "thresholds": {
+        "p(95)<=2000": false
+      }
+    },
+    "http_req_receiving": {
+      "med": 0.126604,
+      "max": 3.928259,
+      "p(90)": 0.30515960000000003,
+      "p(95)": 0.6540280000000008,
+      "avg": 0.25008881967213104,
+      "min": 0.061681
+    },
+    "vus": {
+      "value": 0,
+      "min": 0,
+      "max": 1
+    },
+    "http_req_waiting": {
+      "med": 81.731419,
+      "max": 521.060016,
+      "p(90)": 426.5918358,
+      "p(95)": 440.419233,
+      "avg": 149.4254680382514,
+      "min": 1.087604
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 183,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    }
+  },
+  "setup_data": {
+    "sessionId": "perf-edge-1796454215077",
+    "warmup": {
+      "faceMs": 469,
+      "faceStatus": 200,
+      "fireMs": 110,
+      "fireStatus": 200,
+      "poseMs": 488,
+      "poseStatus": 200
+    },
+    "baseUrl": "http://127.0.0.1:8000",
+    "config": {
+      "faceRate": 2,
+      "fireRate": 2,
+      "poseRate": 3,
+      "stageDuration": "25s"
+    },
+    "faceProvider": "local",
+    "fireHealthStatus": 200,
+    "serviceVersion": "0.0.1"
+  }
+}

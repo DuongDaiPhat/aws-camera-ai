@@ -1,0 +1,214 @@
+﻿{
+  "root_group": {
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "event_media_presigned HTTP 200": {
+        "name": "event_media_presigned HTTP 200",
+        "path": "::event_media_presigned HTTP 200",
+        "id": "6441fdeda581278f66f54a0bbcb6ddac",
+        "passes": 1333,
+        "fails": 0
+      },
+      "playback_cameras HTTP 200": {
+        "name": "playback_cameras HTTP 200",
+        "path": "::playback_cameras HTTP 200",
+        "id": "a74af9963ae25c0790bfa2099f68832d",
+        "passes": 776,
+        "fails": 0
+      },
+      "playback_recordings HTTP 200": {
+        "name": "playback_recordings HTTP 200",
+        "path": "::playback_recordings HTTP 200",
+        "id": "468bb7d33a270fb5ba714bcb603e4ec3",
+        "passes": 894,
+        "fails": 0
+      }
+    },
+    "name": ""
+  },
+  "metrics": {
+    "playback_event_media_duration": {
+      "p(95)": 101.55963999999999,
+      "avg": 68.16040427606923,
+      "min": 29.1653,
+      "med": 54.1734,
+      "max": 2211.9049,
+      "p(90)": 82.43684
+    },
+    "playback_measured_reqs": {
+      "count": 3003,
+      "rate": 29.826533321913505
+    },
+    "http_req_waiting": {
+      "p(90)": 88.63463,
+      "p(95)": 112.78689499999999,
+      "avg": 70.6588851001939,
+      "min": 26.4708,
+      "med": 57.8173,
+      "max": 2203.8411
+    },
+    "iteration_duration": {
+      "max": 2512.9008,
+      "p(90)": 391.89624000000003,
+      "p(95)": 418.52806,
+      "avg": 373.22460974425417,
+      "min": 329.5024,
+      "med": 359.4938
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 3094,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "vus_max": {
+      "value": 18,
+      "min": 18,
+      "max": 18
+    },
+    "http_req_tls_handshaking": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.33791674208144795,
+      "min": 0,
+      "med": 0,
+      "max": 112.5641
+    },
+    "checks": {
+      "passes": 3003,
+      "fails": 0,
+      "value": 1
+    },
+    "http_req_receiving": {
+      "p(90)": 3.54394,
+      "p(95)": 6.7648049999999955,
+      "avg": 1.0645056237879769,
+      "min": 0,
+      "med": 0,
+      "max": 29.2005
+    },
+    "playback_cameras_duration": {
+      "min": 26.7978,
+      "med": 52.71225,
+      "max": 1156.5748,
+      "p(90)": 75.55330000000001,
+      "p(95)": 96.48745,
+      "avg": 61.01280554123711
+    },
+    "playback_error_rate": {
+      "passes": 0,
+      "fails": 3003,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "playback_recordings_duration": {
+      "p(90)": 108.37537,
+      "p(95)": 142.43449499999983,
+      "avg": 89.03220850111856,
+      "min": 45.2846,
+      "med": 72.2932,
+      "max": 1923.1838
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 71.8844932126696,
+      "min": 26.7978,
+      "med": 58.62285,
+      "max": 2211.9049,
+      "p(90)": 89.86986,
+      "p(95)": 114.01875999999999
+    },
+    "http_req_connecting": {
+      "avg": 0.25001751777634124,
+      "min": 0,
+      "med": 0,
+      "max": 57.9969,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_reqs": {
+      "count": 3094,
+      "rate": 30.73036766500179
+    },
+    "http_req_blocked": {
+      "max": 166.64,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.5943513574660634,
+      "min": 0,
+      "med": 0
+    },
+    "data_sent": {
+      "count": 192251,
+      "rate": 1909.4841350886422
+    },
+    "iterations": {
+      "count": 3089,
+      "rate": 30.68070643735958
+    },
+    "http_req_sending": {
+      "max": 2.0891,
+      "p(90)": 0.51137,
+      "p(95)": 0.5650749999999999,
+      "avg": 0.16110248868778307,
+      "min": 0,
+      "med": 0
+    },
+    "playback_all_duration": {
+      "avg": 72.52698981018966,
+      "min": 26.7978,
+      "med": 58.9223,
+      "max": 2211.9049,
+      "p(90)": 90.50050000000002,
+      "p(95)": 114.61213000000001,
+      "thresholds": {
+        "p(95)\u003c=800": false
+      }
+    },
+    "http_req_duration": {
+      "min": 26.7978,
+      "med": 58.62285,
+      "max": 2211.9049,
+      "p(90)": 89.86986,
+      "p(95)": 114.01875999999999,
+      "avg": 71.8844932126696
+    },
+    "vus": {
+      "max": 15,
+      "value": 2,
+      "min": 0
+    },
+    "data_received": {
+      "count": 4004285,
+      "rate": 39771.541785860274
+    }
+  },
+  "setup_data": {
+    "startAt": "2026-12-05T01:00:33.536Z",
+    "canQueryRecordings": true,
+    "config": {
+      "holdSeconds": 60,
+      "p95ThresholdMs": 800,
+      "rampDownSeconds": 10,
+      "rampUpSeconds": 20,
+      "targetVUs": 15,
+      "warmupSeconds": 10,
+      "warmupVUs": 3
+    },
+    "dateStr": "2026-12-05",
+    "eventId": "4ce4b50c-0cba-4f21-b1ce-067f35178fa2",
+    "mode": "staging",
+    "playbackCameraCount": 1,
+    "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+    "cameraId": "3bc72a37-6cd2-4be3-b68c-abbd466cab32",
+    "canQueryMetadata": false,
+    "endAt": "2026-12-05T02:00:33.536Z",
+    "localToken": "",
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2"
+  }
+}

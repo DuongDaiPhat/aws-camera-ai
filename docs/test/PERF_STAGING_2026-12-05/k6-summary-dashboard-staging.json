@@ -1,0 +1,571 @@
+﻿{
+  "setup_data": {
+    "activeRouteTags": [
+      "auth_me",
+      "account",
+      "alert_email",
+      "alert_phone",
+      "cameras_list",
+      "events_list_20",
+      "events_list_50",
+      "events_stats",
+      "household",
+      "household_ai_modules",
+      "household_escalation",
+      "telegram_group",
+      "escalation_rules",
+      "known_faces",
+      "wellness_schedules",
+      "wellness_checks",
+      "camera_detail",
+      "camera_runtime",
+      "camera_zones",
+      "camera_source",
+      "camera_debug_stream",
+      "event_detail",
+      "event_media",
+      "event_notifications"
+    ],
+    "mode": "staging",
+    "skippedRoutes": [],
+    "totalEventsInDb": 65,
+    "totalWeight": 117,
+    "activeRouteCount": 24,
+    "activeRoutes": [
+      {
+        "path": "/auth/me",
+        "tag": "auth_me",
+        "weight": 6,
+        "bucket": "auth",
+        "cumWeight": 6
+      },
+      {
+        "bucket": "auth",
+        "cumWeight": 10,
+        "path": "/account",
+        "tag": "account",
+        "weight": 4
+      },
+      {
+        "cumWeight": 13,
+        "path": "/account/alert-delivery/email",
+        "tag": "alert_email",
+        "weight": 3,
+        "bucket": "auth"
+      },
+      {
+        "bucket": "auth",
+        "cumWeight": 16,
+        "path": "/account/alert-delivery/phone",
+        "tag": "alert_phone",
+        "weight": 3
+      },
+      {
+        "bucket": "cameras",
+        "cumWeight": 24,
+        "path": "/cameras",
+        "tag": "cameras_list",
+        "weight": 8
+      },
+      {
+        "bucket": "events",
+        "cumWeight": 34,
+        "path": "/events?pageSize=20",
+        "tag": "events_list_20",
+        "weight": 10
+      },
+      {
+        "bucket": "events",
+        "cumWeight": 40,
+        "path": "/events?pageSize=50",
+        "tag": "events_list_50",
+        "weight": 6
+      },
+      {
+        "weight": 8,
+        "bucket": "events",
+        "cumWeight": 48,
+        "path": "/events/stats?windowHours=24",
+        "tag": "events_stats"
+      },
+      {
+        "bucket": "household",
+        "cumWeight": 52,
+        "path": "/household",
+        "tag": "household",
+        "weight": 4
+      },
+      {
+        "weight": 4,
+        "bucket": "household",
+        "cumWeight": 56,
+        "path": "/household/ai-modules",
+        "tag": "household_ai_modules"
+      },
+      {
+        "bucket": "household",
+        "cumWeight": 59,
+        "path": "/household/escalation-rules",
+        "tag": "household_escalation",
+        "weight": 3
+      },
+      {
+        "bucket": "household",
+        "cumWeight": 62,
+        "path": "/household/telegram/group",
+        "tag": "telegram_group",
+        "weight": 3
+      },
+      {
+        "bucket": "household",
+        "cumWeight": 65,
+        "path": "/escalation-rules",
+        "tag": "escalation_rules",
+        "weight": 3
+      },
+      {
+        "path": "/known-faces",
+        "tag": "known_faces",
+        "weight": 4,
+        "bucket": "household",
+        "cumWeight": 69
+      },
+      {
+        "bucket": "household",
+        "cumWeight": 73,
+        "path": "/wellness-schedules",
+        "tag": "wellness_schedules",
+        "weight": 4
+      },
+      {
+        "bucket": "household",
+        "cumWeight": 77,
+        "path": "/wellness-checks",
+        "tag": "wellness_checks",
+        "weight": 4
+      },
+      {
+        "tag": "camera_detail",
+        "weight": 5,
+        "bucket": "cameras",
+        "cumWeight": 82,
+        "path": "/cameras/3bc72a37-6cd2-4be3-b68c-abbd466cab32"
+      },
+      {
+        "weight": 6,
+        "bucket": "cameras",
+        "cumWeight": 88,
+        "path": "/cameras/3bc72a37-6cd2-4be3-b68c-abbd466cab32/runtime-status",
+        "tag": "camera_runtime"
+      },
+      {
+        "weight": 5,
+        "bucket": "cameras",
+        "cumWeight": 93,
+        "path": "/cameras/3bc72a37-6cd2-4be3-b68c-abbd466cab32/zones",
+        "tag": "camera_zones"
+      },
+      {
+        "tag": "camera_source",
+        "weight": 4,
+        "bucket": "cameras",
+        "cumWeight": 97,
+        "path": "/cameras/3bc72a37-6cd2-4be3-b68c-abbd466cab32/source"
+      },
+      {
+        "bucket": "cameras",
+        "cumWeight": 101,
+        "path": "/cameras/3bc72a37-6cd2-4be3-b68c-abbd466cab32/debug-stream",
+        "tag": "camera_debug_stream",
+        "weight": 4
+      },
+      {
+        "tag": "event_detail",
+        "weight": 6,
+        "bucket": "events",
+        "cumWeight": 107,
+        "path": "/events/4ce4b50c-0cba-4f21-b1ce-067f35178fa2"
+      },
+      {
+        "bucket": "media",
+        "cumWeight": 113,
+        "path": "/events/4ce4b50c-0cba-4f21-b1ce-067f35178fa2/media",
+        "tag": "event_media",
+        "weight": 6
+      },
+      {
+        "cumWeight": 117,
+        "path": "/events/4ce4b50c-0cba-4f21-b1ce-067f35178fa2/notifications",
+        "tag": "event_notifications",
+        "weight": 4,
+        "bucket": "events"
+      }
+    ],
+    "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+    "cameraCount": 1,
+    "config": {
+      "rampUpSeconds": 20,
+      "targetVUs": 20,
+      "warmupSeconds": 15,
+      "warmupVUs": 4,
+      "holdSeconds": 90,
+      "p95ThresholdMs": 600,
+      "rampDownSeconds": 10
+    },
+    "localToken": "",
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+    "role": "CAREGIVER"
+  },
+  "root_group": {
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "camera_zones HTTP 200": {
+        "name": "camera_zones HTTP 200",
+        "path": "::camera_zones HTTP 200",
+        "id": "2596263c1ab442a32767d4a357023736",
+        "passes": 238,
+        "fails": 0
+      },
+      "events_list_50 HTTP 200": {
+        "path": "::events_list_50 HTTP 200",
+        "id": "d1b6b352254d233396ba7b07d781485f",
+        "passes": 251,
+        "fails": 0,
+        "name": "events_list_50 HTTP 200"
+      },
+      "household_ai_modules HTTP 200": {
+        "id": "88f5c001d4feda4e43836a6298f69b32",
+        "passes": 194,
+        "fails": 0,
+        "name": "household_ai_modules HTTP 200",
+        "path": "::household_ai_modules HTTP 200"
+      },
+      "event_detail HTTP 200": {
+        "name": "event_detail HTTP 200",
+        "path": "::event_detail HTTP 200",
+        "id": "51f7c03b25ca1b6863960d6dec124fda",
+        "passes": 260,
+        "fails": 0
+      },
+      "camera_source HTTP 200": {
+        "name": "camera_source HTTP 200",
+        "path": "::camera_source HTTP 200",
+        "id": "41eba7f7ee0ad794f89c43ee82d9ce25",
+        "passes": 210,
+        "fails": 0
+      },
+      "wellness_schedules HTTP 200": {
+        "name": "wellness_schedules HTTP 200",
+        "path": "::wellness_schedules HTTP 200",
+        "id": "2ffabdee2776a5ebcd7c2a6169333727",
+        "passes": 186,
+        "fails": 0
+      },
+      "auth_me HTTP 200": {
+        "fails": 0,
+        "name": "auth_me HTTP 200",
+        "path": "::auth_me HTTP 200",
+        "id": "85a886663ae4ff25e8469551161593db",
+        "passes": 242
+      },
+      "wellness_checks HTTP 200": {
+        "id": "64574bf8ad78ca601ce8be591c261b09",
+        "passes": 203,
+        "fails": 0,
+        "name": "wellness_checks HTTP 200",
+        "path": "::wellness_checks HTTP 200"
+      },
+      "alert_email HTTP 200": {
+        "passes": 149,
+        "fails": 0,
+        "name": "alert_email HTTP 200",
+        "path": "::alert_email HTTP 200",
+        "id": "00ac2eac58c80383853aa8d8ee0fd5ae"
+      },
+      "escalation_rules HTTP 200": {
+        "name": "escalation_rules HTTP 200",
+        "path": "::escalation_rules HTTP 200",
+        "id": "91d4d9f20e72cd5300aa2e1541983272",
+        "passes": 139,
+        "fails": 0
+      },
+      "known_faces HTTP 200": {
+        "path": "::known_faces HTTP 200",
+        "id": "a11289eb5a46a27b9f28caaf51fcb342",
+        "passes": 187,
+        "fails": 0,
+        "name": "known_faces HTTP 200"
+      },
+      "account HTTP 200": {
+        "fails": 0,
+        "name": "account HTTP 200",
+        "path": "::account HTTP 200",
+        "id": "dae96e62e831211e775b15c5f966770b",
+        "passes": 181
+      },
+      "events_list_20 HTTP 200": {
+        "passes": 470,
+        "fails": 0,
+        "name": "events_list_20 HTTP 200",
+        "path": "::events_list_20 HTTP 200",
+        "id": "62224cf602c6860ca1241e683b1a15a2"
+      },
+      "cameras_list HTTP 200": {
+        "path": "::cameras_list HTTP 200",
+        "id": "61d7d44f8bb9a4d0e06d5646690a18c9",
+        "passes": 416,
+        "fails": 0,
+        "name": "cameras_list HTTP 200"
+      },
+      "camera_runtime HTTP 200": {
+        "id": "2f979cd72e45ef1fd530b5770a74c93f",
+        "passes": 273,
+        "fails": 0,
+        "name": "camera_runtime HTTP 200",
+        "path": "::camera_runtime HTTP 200"
+      },
+      "event_notifications HTTP 200": {
+        "name": "event_notifications HTTP 200",
+        "path": "::event_notifications HTTP 200",
+        "id": "e7f013f317a4ba04e43b98ed5eef3dea",
+        "passes": 231,
+        "fails": 0
+      },
+      "camera_debug_stream HTTP 200": {
+        "name": "camera_debug_stream HTTP 200",
+        "path": "::camera_debug_stream HTTP 200",
+        "id": "0088c5c29e633319a9f14695054e0e09",
+        "passes": 220,
+        "fails": 0
+      },
+      "event_media HTTP 200": {
+        "name": "event_media HTTP 200",
+        "path": "::event_media HTTP 200",
+        "id": "6d4230f2adabbdeb74fb2ee0d77c1866",
+        "passes": 299,
+        "fails": 0
+      },
+      "household_escalation HTTP 200": {
+        "name": "household_escalation HTTP 200",
+        "path": "::household_escalation HTTP 200",
+        "id": "9ef181d81ec3d9f58ac1e9cdb6312bec",
+        "passes": 154,
+        "fails": 0
+      },
+      "events_stats HTTP 200": {
+        "id": "cd07ef3a017466f24477121bc528280b",
+        "passes": 377,
+        "fails": 0,
+        "name": "events_stats HTTP 200",
+        "path": "::events_stats HTTP 200"
+      },
+      "household HTTP 200": {
+        "fails": 0,
+        "name": "household HTTP 200",
+        "path": "::household HTTP 200",
+        "id": "a7fa77f19eb1b4de703abd7f1e554882",
+        "passes": 192
+      },
+      "alert_phone HTTP 200": {
+        "name": "alert_phone HTTP 200",
+        "path": "::alert_phone HTTP 200",
+        "id": "4b67f1ad70a9355400328398463ad6dd",
+        "passes": 128,
+        "fails": 0
+      },
+      "camera_detail HTTP 200": {
+        "path": "::camera_detail HTTP 200",
+        "id": "0a2316cab59e796b5af601aa26bda3f4",
+        "passes": 227,
+        "fails": 0,
+        "name": "camera_detail HTTP 200"
+      },
+      "telegram_group HTTP 200": {
+        "name": "telegram_group HTTP 200",
+        "path": "::telegram_group HTTP 200",
+        "id": "27c022a27b0952831563c024027c6ab8",
+        "passes": 141,
+        "fails": 0
+      }
+    },
+    "name": ""
+  },
+  "metrics": {
+    "dash_cameras_zones_duration": {
+      "p(95)": 97.427635,
+      "avg": 61.3586750631314,
+      "min": 31.6721,
+      "med": 52.55745,
+      "max": 705.7165,
+      "p(90)": 75.85934
+    },
+    "iteration_duration": {
+      "med": 353.6005,
+      "max": 1624.8625,
+      "p(90)": 455.511,
+      "p(95)": 500.19945,
+      "avg": 376.7404557843312,
+      "min": 324.2443
+    },
+    "dash_event_media_duration": {
+      "med": 52.5854,
+      "max": 630.5725,
+      "p(90)": 71.91739999999997,
+      "p(95)": 99.7751799999999,
+      "avg": 61.67157424749161,
+      "min": 32.4926
+    },
+    "data_received": {
+      "count": 58913869,
+      "rate": 430346.76847609546
+    },
+    "iterations": {
+      "count": 5731,
+      "rate": 41.86310238997379
+    },
+    "http_req_blocked": {
+      "med": 0,
+      "max": 118.3048,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.3999241187706199,
+      "min": 0
+    },
+    "dash_all_duration": {
+      "p(90)": 154.82937,
+      "p(95)": 198.69328499999986,
+      "avg": 75.79298338721279,
+      "min": 23.2103,
+      "med": 53.08615,
+      "max": 1324.199,
+      "thresholds": {
+        "p(95)\u003c=600": false
+      }
+    },
+    "dash_events_duration": {
+      "p(95)": 248.12375999999983,
+      "avg": 122.26448300818136,
+      "min": 37.6803,
+      "med": 86.1286,
+      "max": 1324.199,
+      "p(90)": 218.59626000000003
+    },
+    "checks": {
+      "passes": 5568,
+      "fails": 0,
+      "value": 1
+    },
+    "dash_auth_account_duration": {
+      "avg": 50.92214257142859,
+      "min": 23.2103,
+      "med": 45.48985,
+      "max": 410.3595,
+      "p(90)": 62.29463,
+      "p(95)": 76.00997999999997
+    },
+    "http_req_duration": {
+      "avg": 75.5338767494358,
+      "min": 23.2103,
+      "med": 52.8761,
+      "max": 1324.199,
+      "p(90)": 154.14437999999998,
+      "p(95)": 198.83678999999998
+    },
+    "http_req_sending": {
+      "avg": 0.16174308039590218,
+      "min": 0,
+      "med": 0,
+      "max": 1.8352,
+      "p(90)": 0.54412,
+      "p(95)": 0.60341
+    },
+    "http_req_receiving": {
+      "max": 309.6683,
+      "p(90)": 71.29428,
+      "p(95)": 94.97466999999995,
+      "avg": 12.632145997569042,
+      "min": 0,
+      "med": 0.5055
+    },
+    "http_reqs": {
+      "count": 5759,
+      "rate": 42.06763333865976
+    },
+    "http_req_connecting": {
+      "avg": 0.17735414134398333,
+      "min": 0,
+      "med": 0,
+      "max": 55.5337,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "data_sent": {
+      "count": 475966,
+      "rate": 3476.7777686522886
+    },
+    "vus_max": {
+      "value": 24,
+      "min": 24,
+      "max": 24
+    },
+    "http_req_waiting": {
+      "avg": 62.73998767147103,
+      "min": 22.4757,
+      "med": 51.7402,
+      "max": 1323.1593,
+      "p(90)": 85.69633999999998,
+      "p(95)": 109.78716999999992
+    },
+    "dash_error_rate": {
+      "passes": 0,
+      "fails": 5568,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_duration{expected_response:true}": {
+      "min": 23.2103,
+      "med": 52.8761,
+      "max": 1324.199,
+      "p(90)": 154.14437999999998,
+      "p(95)": 198.83678999999998,
+      "avg": 75.5338767494358
+    },
+    "http_req_tls_handshaking": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.21857261677374545,
+      "min": 0,
+      "med": 0,
+      "max": 67.7381
+    },
+    "vus": {
+      "value": 2,
+      "min": 0,
+      "max": 20
+    },
+    "dash_household_settings_duration": {
+      "p(90)": 64.88075,
+      "p(95)": 76.4575,
+      "avg": 54.770505873925394,
+      "min": 23.9976,
+      "med": 48.270849999999996,
+      "max": 1120.4258
+    },
+    "dash_measured_reqs": {
+      "count": 5568,
+      "rate": 40.672440081551926
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 5759,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    }
+  }
+}

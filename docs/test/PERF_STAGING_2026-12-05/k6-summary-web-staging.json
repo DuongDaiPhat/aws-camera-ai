@@ -1,0 +1,213 @@
+{
+  "metrics": {
+    "vus": {
+      "value": 2,
+      "min": 0,
+      "max": 25
+    },
+    "checks": {
+      "passes": 9188,
+      "fails": 0,
+      "value": 1
+    },
+    "web_entry_error_rate": {
+      "passes": 0,
+      "fails": 6281,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    },
+    "iterations": {
+      "count": 6452,
+      "rate": 64.09308340622879
+    },
+    "web_login_ssr_duration": {
+      "p(90)": 64.88177999999999,
+      "p(95)": 75.19587999999996,
+      "avg": 51.72595627794979,
+      "min": 25.4375,
+      "med": 47.8954,
+      "max": 295.9435
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 6454,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_duration": {
+      "max": 295.9435,
+      "p(90)": 57.872119999999995,
+      "p(95)": 65.37871999999999,
+      "avg": 47.09718509451486,
+      "min": 20.8552,
+      "med": 44.37795
+    },
+    "web_health_duration": {
+      "p(90)": 52.0116,
+      "p(95)": 58.50985999999983,
+      "avg": 43.18408886043534,
+      "min": 20.8552,
+      "med": 41.34805,
+      "max": 126.859
+    },
+    "web_entry_all_duration": {
+      "avg": 47.217631842063234,
+      "min": 20.8552,
+      "med": 44.4904,
+      "max": 295.9435,
+      "p(90)": 58.2006,
+      "p(95)": 65.6431,
+      "thresholds": {
+        "p(95)<=500": false
+      }
+    },
+    "http_req_tls_handshaking": {
+      "avg": 0.2399828013634955,
+      "min": 0,
+      "med": 0,
+      "max": 70.3134,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_req_waiting": {
+      "max": 231.7854,
+      "p(90)": 55.435649999999995,
+      "p(95)": 63.02721999999999,
+      "avg": 45.22868337465123,
+      "min": 20.7297,
+      "med": 42.9379
+    },
+    "http_req_receiving": {
+      "min": 0,
+      "med": 0.5648,
+      "max": 234.6763,
+      "p(90)": 4.626789999999997,
+      "p(95)": 7.416049999999999,
+      "avg": 1.7665552835450875
+    },
+    "web_auth_config_duration": {
+      "avg": 43.461944757174415,
+      "min": 25.7125,
+      "med": 41.5369,
+      "max": 102.7633,
+      "p(90)": 52.18909,
+      "p(95)": 59.64483499999993
+    },
+    "data_sent": {
+      "count": 433383,
+      "rate": 4305.153869473287
+    },
+    "http_req_blocked": {
+      "max": 386.0285,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.47958899907034414,
+      "min": 0,
+      "med": 0
+    },
+    "http_req_connecting": {
+      "p(95)": 0,
+      "avg": 0.19382911372792067,
+      "min": 0,
+      "med": 0,
+      "max": 64.6559,
+      "p(90)": 0
+    },
+    "data_received": {
+      "count": 26191013,
+      "rate": 260177.12038168355
+    },
+    "iteration_duration": {
+      "p(90)": 309.03701000000007,
+      "p(95)": 316.656545,
+      "avg": 298.2223149566022,
+      "min": 271.4052,
+      "med": 295.05674999999997,
+      "max": 546.1856
+    },
+    "web_entry_measured_reqs": {
+      "count": 6281,
+      "rate": 62.39439815166196
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 47.09718509451486,
+      "min": 20.8552,
+      "med": 44.37795,
+      "max": 295.9435,
+      "p(90)": 57.872119999999995,
+      "p(95)": 65.37871999999999
+    },
+    "vus_max": {
+      "value": 30,
+      "min": 30,
+      "max": 30
+    },
+    "http_req_sending": {
+      "max": 1.1796,
+      "p(90)": 0.43073999999999996,
+      "p(95)": 0.5121349999999999,
+      "avg": 0.10194643631856226,
+      "min": 0,
+      "med": 0
+    },
+    "http_reqs": {
+      "count": 6454,
+      "rate": 64.11295107002488
+    }
+  },
+  "setup_data": {
+    "config": {
+      "rampUpSeconds": 20,
+      "targetVUs": 25,
+      "warmupSeconds": 10,
+      "warmupVUs": 5,
+      "holdSeconds": 60,
+      "p95ThresholdMs": 500,
+      "rampDownSeconds": 10
+    },
+    "mode": "staging",
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+    "webOrigin": "https://argusai-staging.duckdns.org",
+    "apiBase": "https://argusai-staging.duckdns.org/api/v1"
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "health HTTP 200": {
+        "name": "health HTTP 200",
+        "path": "::health HTTP 200",
+        "id": "ad11e2ade068c66bb816bec226d78e4c",
+        "passes": 1562,
+        "fails": 0
+      },
+      "auth/config HTTP 200": {
+        "name": "auth/config HTTP 200",
+        "path": "::auth/config HTTP 200",
+        "id": "bd5eb78a099ee3dce4013b4988b99f5f",
+        "passes": 1812,
+        "fails": 0
+      },
+      "login SSR HTTP 200": {
+        "path": "::login SSR HTTP 200",
+        "id": "6daac3956971227412f613251953f4c3",
+        "passes": 2907,
+        "fails": 0,
+        "name": "login SSR HTTP 200"
+      },
+      "login SSR returns HTML": {
+        "name": "login SSR returns HTML",
+        "path": "::login SSR returns HTML",
+        "id": "d2ba90681c993cb84c8a80ad523bf2ce",
+        "passes": 2907,
+        "fails": 0
+      }
+    }
+  }
+}

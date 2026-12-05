@@ -1,0 +1,33 @@
+{
+  "caseId": "PERF-SSE-001",
+  "mode": "staging",
+  "startedAt": "2026-12-05T02:03:35.773Z",
+  "finishedAt": "2026-12-05T02:03:55.833Z",
+  "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+  "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+  "config": {
+    "concurrency": 30,
+    "holdSeconds": 20,
+    "p95ThresholdMs": 1000
+  },
+  "metrics": {
+    "attempted": 30,
+    "connected": 30,
+    "failed": 0,
+    "droppedEarly": 0,
+    "chunksReceived": 30,
+    "errorRate": 0,
+    "handshakeMs": {
+      "min": 114.33,
+      "avg": 159.34,
+      "p50": 155.44,
+      "p90": 191.2,
+      "p95": 197.37,
+      "max": 204.4
+    },
+    "statusCounts": {
+      "200": 30
+    }
+  },
+  "passed": true
+}

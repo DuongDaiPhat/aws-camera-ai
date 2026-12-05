@@ -1,0 +1,202 @@
+﻿{
+  "metrics": {
+    "data_sent": {
+      "count": 165477,
+      "rate": 2051.3067930767934
+    },
+    "http_req_connecting": {
+      "avg": 0.3046198394111743,
+      "min": 0,
+      "med": 0,
+      "max": 83.9541,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_req_duration": {
+      "avg": 47.43304827701571,
+      "min": 23.6848,
+      "med": 43.699,
+      "max": 253.6328,
+      "p(90)": 58.929640000000006,
+      "p(95)": 68.25626
+    },
+    "auth_guard_error_rate": {
+      "fails": 2886,
+      "passes": 0,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_receiving": {
+      "max": 55.8013,
+      "p(90)": 2.697440000000005,
+      "p(95)": 5.855779999999997,
+      "avg": 0.876066577450652,
+      "min": 0,
+      "med": 0
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 47.43304827701571,
+      "min": 23.6848,
+      "med": 43.699,
+      "max": 253.6328,
+      "p(90)": 58.929640000000006,
+      "p(95)": 68.25626
+    },
+    "auth_guard_duration": {
+      "med": 43.62965,
+      "max": 253.6328,
+      "p(90)": 58.8862,
+      "p(95)": 68.2848,
+      "avg": 47.40907394317394,
+      "min": 23.6848,
+      "thresholds": {
+        "p(95)\u003c=500": false
+      }
+    },
+    "auth_guard_reqs": {
+      "count": 2886,
+      "rate": 35.77579606120262
+    },
+    "http_reqs": {
+      "count": 2989,
+      "rate": 37.05261761155046
+    },
+    "http_req_blocked": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.7719575777852126,
+      "min": 0,
+      "med": 0,
+      "max": 398.6045
+    },
+    "http_req_tls_handshaking": {
+      "min": 0,
+      "med": 0,
+      "max": 80.7585,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.37804315824690526
+    },
+    "vus_max": {
+      "value": 18,
+      "min": 18,
+      "max": 18
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 2989,
+      "value": 0
+    },
+    "checks": {
+      "passes": 2886,
+      "fails": 0,
+      "value": 1
+    },
+    "iteration_duration": {
+      "avg": 298.90329986608623,
+      "min": 274.0147,
+      "med": 294.7001,
+      "max": 504.745,
+      "p(90)": 310.11771999999996,
+      "p(95)": 320.53394
+    },
+    "http_req_waiting": {
+      "avg": 46.40838695215786,
+      "min": 22.1837,
+      "med": 42.9572,
+      "max": 253.6328,
+      "p(90)": 57.93392000000002,
+      "p(95)": 67.14228
+    },
+    "auth_guard_5xx": {
+      "rate": 0,
+      "count": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "data_received": {
+      "count": 836737,
+      "rate": 10372.464403625258
+    },
+    "vus": {
+      "value": 2,
+      "min": 0,
+      "max": 15
+    },
+    "http_req_sending": {
+      "p(90)": 0.51242,
+      "p(95)": 0.57732,
+      "avg": 0.14859474740715944,
+      "min": 0,
+      "med": 0,
+      "max": 1.1152
+    },
+    "iterations": {
+      "count": 2987,
+      "rate": 37.02782496008739
+    }
+  },
+  "setup_data": {
+    "role": "CAREGIVER",
+    "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+    "config": {
+      "targetVUs": 15,
+      "warmupSeconds": 10,
+      "warmupVUs": 3,
+      "holdSeconds": 45,
+      "p95ThresholdMs": 500,
+      "rampDownSeconds": 10,
+      "rampUpSeconds": 15
+    },
+    "expectedAdminStatus": 403,
+    "localToken": "",
+    "mode": "staging",
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2"
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "missing_token_401 exact status": {
+        "name": "missing_token_401 exact status",
+        "path": "::missing_token_401 exact status",
+        "id": "addbafbef3775a1e99e425f95082dbd1",
+        "passes": 728,
+        "fails": 0
+      },
+      "valid_auth_me_200 exact status": {
+        "fails": 0,
+        "name": "valid_auth_me_200 exact status",
+        "path": "::valid_auth_me_200 exact status",
+        "id": "750296b4960bf1e5a43bd36e7083b05c",
+        "passes": 1100
+      },
+      "rbac_admin_403 exact status": {
+        "passes": 312,
+        "fails": 0,
+        "name": "rbac_admin_403 exact status",
+        "path": "::rbac_admin_403 exact status",
+        "id": "f442277ec4dcc59ee5b29a9561006619"
+      },
+      "invalid_token_401 exact status": {
+        "name": "invalid_token_401 exact status",
+        "path": "::invalid_token_401 exact status",
+        "id": "b0a4890069ee6a781a18d45365219efb",
+        "passes": 456,
+        "fails": 0
+      },
+      "bva_pagesize_101_400 exact status": {
+        "fails": 0,
+        "name": "bva_pagesize_101_400 exact status",
+        "path": "::bva_pagesize_101_400 exact status",
+        "id": "6de94dbc3630d96a5cd2ef9a919b4a86",
+        "passes": 290
+      }
+    }
+  }
+}

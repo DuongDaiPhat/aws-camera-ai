@@ -1,0 +1,165 @@
+﻿{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "HTTP 200": {
+        "id": "b70aee8a9f7a77d66dd70844a901558a",
+        "passes": 8055,
+        "fails": 0,
+        "name": "HTTP 200",
+        "path": "::HTTP 200"
+      },
+      "has events array": {
+        "name": "has events array",
+        "path": "::has events array",
+        "id": "92dcecd8e0681c339a78146dd4976d7b",
+        "passes": 8055,
+        "fails": 0
+      }
+    }
+  },
+  "metrics": {
+    "checks": {
+      "passes": 16110,
+      "fails": 0,
+      "value": 1
+    },
+    "http_req_duration": {
+      "med": 762.6393,
+      "max": 2965.4312,
+      "p(90)": 1433.6511,
+      "p(95)": 1557.6918999999998,
+      "avg": 805.18766885266,
+      "min": 35.0644
+    },
+    "stress_events_reqs": {
+      "count": 8055,
+      "rate": 43.41064182108477
+    },
+    "http_req_connecting": {
+      "avg": 0.39477420610779906,
+      "min": 0,
+      "med": 0,
+      "max": 73.4454,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "data_received": {
+      "count": 388923128,
+      "rate": 2096015.2210482815
+    },
+    "iterations": {
+      "count": 8217,
+      "rate": 44.28370500854793
+    },
+    "vus": {
+      "value": 3,
+      "min": 1,
+      "max": 80
+    },
+    "data_sent": {
+      "count": 1542776,
+      "rate": 8314.450198158396
+    },
+    "http_req_blocked": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.8843113639128846,
+      "min": 0,
+      "med": 0,
+      "max": 135.8335
+    },
+    "http_req_sending": {
+      "max": 1.8323,
+      "p(90)": 0.41194,
+      "p(95)": 0.5145499999999997,
+      "avg": 0.08908369631342013,
+      "min": 0,
+      "med": 0
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 8219,
+      "value": 0
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 805.18766885266,
+      "min": 35.0644,
+      "med": 762.6393,
+      "max": 2965.4312,
+      "p(90)": 1433.6511,
+      "p(95)": 1557.6918999999998
+    },
+    "stress_events_error_rate": {
+      "passes": 0,
+      "fails": 8055,
+      "thresholds": {
+        "rate\u003c=0.05": false
+      },
+      "value": 0
+    },
+    "http_reqs": {
+      "count": 8219,
+      "rate": 44.294483566417846
+    },
+    "iteration_duration": {
+      "p(90)": 1634.5332,
+      "p(95)": 1758.48976,
+      "avg": 1007.3530355239126,
+      "min": 281.3016,
+      "med": 965.2971,
+      "max": 3165.7403
+    },
+    "http_req_waiting": {
+      "avg": 727.5471996228245,
+      "min": 35.0644,
+      "med": 681.3303,
+      "max": 2836.4071,
+      "p(90)": 1338.08142,
+      "p(95)": 1444.67346
+    },
+    "stress_events_duration": {
+      "avg": 819.3172246554949,
+      "min": 81.0419,
+      "med": 787.792,
+      "max": 2965.4312,
+      "p(90)": 1436.11282,
+      "p(95)": 1560.6378699999998,
+      "thresholds": {
+        "p(95)\u003c=1500": true
+      }
+    },
+    "vus_max": {
+      "value": 80,
+      "min": 80,
+      "max": 80
+    },
+    "http_req_tls_handshaking": {
+      "min": 0,
+      "med": 0,
+      "max": 94.9541,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.48259288234578407
+    },
+    "http_req_receiving": {
+      "p(95)": 117.0316,
+      "avg": 77.55138553352012,
+      "min": 0,
+      "med": 72.5443,
+      "max": 515.0594,
+      "p(90)": 103.14460000000001
+    }
+  },
+  "setup_data": {
+    "totalEventsInDb": 65,
+    "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+    "localToken": "",
+    "maxVUs": 80,
+    "mode": "staging",
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2"
+  }
+}

@@ -1,0 +1,177 @@
+﻿{
+  "metrics": {
+    "events_api_measured_reqs": {
+      "count": 6560,
+      "rate": 37.40841915033303
+    },
+    "http_req_waiting": {
+      "p(95)": 225.0516399999999,
+      "avg": 130.9900668784167,
+      "min": 36.6774,
+      "med": 113.3385,
+      "max": 1573.2321,
+      "p(90)": 189.69956
+    },
+    "http_reqs": {
+      "rate": 38.600242260457975,
+      "count": 6769
+    },
+    "checks": {
+      "fails": 0,
+      "passes": 13120,
+      "value": 1
+    },
+    "events_api_error_rate": {
+      "passes": 0,
+      "fails": 6560,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 6769,
+      "thresholds": {
+        "rate\u003c=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_duration{expected_response:true}": {
+      "p(95)": 269.6295599999995,
+      "avg": 172.59361097650995,
+      "min": 36.6774,
+      "med": 154.3277,
+      "max": 1655.2508,
+      "p(90)": 231.10825999999997
+    },
+    "http_req_duration": {
+      "p(95)": 269.6295599999995,
+      "avg": 172.59361097650995,
+      "min": 36.6774,
+      "med": 154.3277,
+      "max": 1655.2508,
+      "p(90)": 231.10825999999997
+    },
+    "http_req_receiving": {
+      "max": 145.7011,
+      "p(90)": 52.23142,
+      "p(95)": 57.0908,
+      "avg": 41.48881908701429,
+      "min": 0,
+      "med": 39.5752
+    },
+    "vus": {
+      "value": 1,
+      "min": 0,
+      "max": 20
+    },
+    "iterations": {
+      "rate": 38.588837254619456,
+      "count": 6767
+    },
+    "vus_max": {
+      "value": 24,
+      "min": 24,
+      "max": 24
+    },
+    "data_received": {
+      "rate": 1824460.9851535584,
+      "count": 319940386
+    },
+    "iteration_duration": {
+      "max": 1906.288,
+      "p(90)": 483.24516000000006,
+      "p(95)": 521.24095,
+      "avg": 424.0374712132401,
+      "min": 319.9897,
+      "med": 405.3687
+    },
+    "http_req_sending": {
+      "p(95)": 0.5267199999999999,
+      "avg": 0.11472501107992324,
+      "min": 0,
+      "med": 0,
+      "max": 25.1862,
+      "p(90)": 0.4480799999999999
+    },
+    "http_req_blocked": {
+      "avg": 0.3474783128970305,
+      "min": 0,
+      "med": 0,
+      "max": 142.7626,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_req_connecting": {
+      "p(95)": 0,
+      "avg": 0.14863879450435807,
+      "min": 0,
+      "med": 0,
+      "max": 56.6965,
+      "p(90)": 0
+    },
+    "http_req_tls_handshaking": {
+      "min": 0,
+      "med": 0,
+      "max": 91.004,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.1959143152607475
+    },
+    "data_sent": {
+      "count": 1086693,
+      "rate": 6196.870004837326
+    },
+    "events_api_p95_duration": {
+      "p(95)": 270.5785249999999,
+      "avg": 174.49771612804835,
+      "min": 69.086,
+      "med": 156.1079,
+      "max": 1655.2508,
+      "p(90)": 232.78791000000004,
+      "thresholds": {
+        "p(95)\u003c=500": false
+      }
+    }
+  },
+  "setup_data": {
+    "mode": "staging",
+    "pageSize": 20,
+    "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+    "totalEventsInDb": 65,
+    "baseUrl": "https://argusai-staging.duckdns.org/api/v1",
+    "config": {
+      "holdSeconds": 120,
+      "p95ThresholdMs": 500,
+      "rampDownSeconds": 10,
+      "rampUpSeconds": 30,
+      "targetVUs": 20,
+      "warmupSeconds": 15,
+      "warmupVUs": 5
+    },
+    "localToken": ""
+  },
+  "root_group": {
+    "groups": {},
+    "checks": {
+      "HTTP 200": {
+        "name": "HTTP 200",
+        "path": "::HTTP 200",
+        "id": "b70aee8a9f7a77d66dd70844a901558a",
+        "passes": 6560,
+        "fails": 0
+      },
+      "has events array": {
+        "id": "92dcecd8e0681c339a78146dd4976d7b",
+        "passes": 6560,
+        "fails": 0,
+        "name": "has events array",
+        "path": "::has events array"
+      }
+    },
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e"
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "capturedAt": "2026-12-05T07:07:00Z",
+  "awsAccount": "399363133443",
+  "awsRegion": "ap-southeast-1",
+  "scope": "Staging only (argusai-production strictly excluded)",
+  "releaseVersion": "a80570cd066fe034002e82507df4900aabb34554-46696126811-2",
+  "ec2Instances": [
+    {
+      "name": "argusai-staging",
+      "instanceId": "i-0f62c3392c7fbc650",
+      "instanceType": "t3.small",
+      "vCpu": 2,
+      "memoryGiB": 1.9,
+      "privateIp": "172.31.40.141",
+      "diskFree": "17G / 29G (41% used)",
+      "containers": [
+        { "name": "camerai-staging-caddy-1", "cpuIdlePct": 1.14, "memAfterMiB": 36.69 },
+        { "name": "camerai-staging-web-1", "cpuAfterPct": 5.73, "memAfterMiB": 75.57 },
+        {
+          "name": "camerai-staging-orchestrator-1",
+          "cpuBeforePct": 32.61,
+          "memBeforeMiB": 177.1,
+          "memAfterMiB": 228.1
+        },
+        {
+          "name": "camerai-staging-postgres-1",
+          "cpuBeforePct": 2.63,
+          "memBeforeMiB": 141.4,
+          "memAfterMiB": 153.2
+        },
+        { "name": "camerai-staging-redis-1", "cpuBeforePct": 0.65, "memAfterMiB": 7.4 }
+      ],
+      "cloudWatchCpuHighlightsPct": {
+        "idleBaseline": { "avg": 6.4, "max": 6.7 },
+        "perfApi001_0850": { "avg": 44.92, "max": 85.81 },
+        "perfWebDashPlaybackAuthSse_0855_0900": { "avg": 26.53, "max": 39.55 },
+        "perfSpike60AndStress80_0905": { "avg": 64.34, "max": 94.51 },
+        "perfAdmin001_0920": { "avg": 14.85, "max": 41.83 },
+        "perfPipe001_1045_1050": { "avg": 22.31, "max": 37.31 }
+      }
+    },
+    {
+      "name": "argusai-staging-edge",
+      "instanceId": "i-06db3145c0a19ed98",
+      "instanceType": "m7i-flex.large",
+      "vCpu": 2,
+      "memoryGiB": 7.6,
+      "privateIp": "172.31.42.169",
+      "diskFree": "16G / 38G (60% used)",
+      "containers": [
+        {
+          "name": "argusai-edge-frigate-1",
+          "cpuBeforePct": 24.99,
+          "cpuAfterPct": 26.33,
+          "memAfterGiB": 1.553
+        },
+        {
+          "name": "argusai-edge-ai-service-1",
+          "cpuBeforePct": 35.73,
+          "cpuAfterPct": 47.42,
+          "memBeforeMiB": 671.4,
+          "memAfterMiB": 802.1
+        },
+        {
+          "name": "argusai-edge-mediamtx-1",
+          "cpuBeforePct": 4.73,
+          "cpuAfterPct": 4.11,
+          "memAfterMiB": 25.55
+        },
+        {
+          "name": "argusai-edge-mosquitto-1",
+          "cpuBeforePct": 0.25,
+          "cpuAfterPct": 0.34,
+          "memAfterMiB": 3.79
+        },
+        { "name": "argusai-edge-caddy-1", "cpuAfterPct": 0.0, "memAfterMiB": 11.5 }
+      ],
+      "cloudWatchCpuHighlightsPct": {
+        "idleNoStream": { "avg": 5.18, "max": 5.26 },
+        "activeEdgePipeline_1045_1105": { "avg": 41.25, "max": 44.46 }
+      }
+    }
+  ],
+  "sqsQueuesStaging": {
+    "argusai-staging-face-jobs": { "visible": 0, "inFlight": 0, "dlqVisible": 0 },
+    "argusai-staging-results": { "visible": 0, "inFlight": 0, "dlqVisible": 0 },
+    "argusai-staging-notification-jobs": {
+      "visible": 52,
+      "inFlight": 0,
+      "dlqVisible": 0,
+      "note": "argusai-staging-sender currently has 0 SQS event-source mappings attached in Staging"
+    }
+  },
+  "observedDefects": [
+    {
+      "bugId": "BUG-02",
+      "caseId": "PERF-INTERNAL-001",
+      "endpoint": "GET /api/v1/internal/smoke",
+      "file": "apps/orchestrator/src/health/smoke.service.ts",
+      "lines": "28, 108-126",
+      "failedRequestsInK6": 157,
+      "matchingServerWarnLogs": 157,
+      "serverLogMessage": "WARN [SmokeService] Smoke check failed for storage: AccessDenied",
+      "rootCause": "Shared static S3 key '_smoke/orchestrator-smoke.txt' is uploaded and deleted concurrently by overlapping smoke requests; when request A deletes the key before request B downloads it, S3 returns 403 AccessDenied (masked NoSuchKey under least-privilege IAM without s3:ListBucket), causing HTTP 503.",
+      "recommendedFix": "Use a per-request unique object key such as `_smoke/orchestrator-smoke-${randomUUID()}.txt` inside SmokeService.checkStorage()."
+    }
+  ]
+}
