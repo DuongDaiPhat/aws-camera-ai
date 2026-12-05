@@ -25,19 +25,37 @@ import styles from './archive-workspace.module.css';
 interface Props {
   selectedDate: Date | null;
   userId?: string;
+  active?: boolean;
 }
-export function PlaybackView({ selectedDate, userId }: Props) {
+export function PlaybackView({ selectedDate, userId, active = true }: Props) {
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setToday(new Date()), 60000);
+    if (!active) return;
+    setToday(new Date());
+    const timer = setInterval(() => setToday(new Date()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
   const date = localDateKey(selectedDate ?? today);
   // A date change clears media and cursor, while layout/channel preferences stay per account.
-  return <ArchiveWorkspace key={`${userId ?? 'session'}:${date}`} date={date} userId={userId} />;
+  return (
+    <ArchiveWorkspace
+      key={`${userId ?? 'session'}:${date}`}
+      date={date}
+      userId={userId}
+      active={active}
+    />
+  );
 }
 
-function ArchiveWorkspace({ date, userId }: { date: string; userId?: string }) {
+function ArchiveWorkspace({
+  date,
+  userId,
+  active,
+}: {
+  date: string;
+  userId?: string;
+  active: boolean;
+}) {
   const [revision, setRevision] = useState(0),
     [focused, setFocused] = useState('');
   const [cursor, setCursor] = useState<number | null>(null),
@@ -72,7 +90,7 @@ function ArchiveWorkspace({ date, userId }: { date: string; userId?: string }) {
   );
   const activeId = selection.selected.includes(focused) ? focused : (selection.selected[0] ?? '');
   const camera = catalog.cameras.find((item) => item.id === activeId);
-  const recordings = useRecordingDays(selection.selected, date);
+  const recordings = useRecordingDays(selection.selected, date, active);
   const day = recordings.days[activeId];
   const fallbackStart = Date.parse(date + 'T00:00:00Z');
   const bounds = {
@@ -163,13 +181,19 @@ function ArchiveWorkspace({ date, userId }: { date: string; userId?: string }) {
       setNotice('Không thể mở toàn màn hình. Bạn có thể thử lại từ trình duyệt.');
     }
   }
+  useEffect(() => {
+    if (active) return;
+    if (document.fullscreenElement === monitor.current) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, [active]);
   const clock = cursor === null ? '—:—:—' : recordingTime(new Date(cursor).toISOString(), timeZone);
   const columns = cameras.length <= 1 ? 1 : cameras.length <= 4 ? 2 : 3;
   const messages = [catalog.cameraError, layout.saveError, selection.saveError, notice].filter(
     Boolean,
   );
   return (
-    <div className={styles.workspace}>
+    <div className={styles.workspace} hidden={!active}>
       <ArchiveChannels
         cameras={catalog.cameras}
         selected={selection.selected}
@@ -294,7 +318,7 @@ function ArchiveWorkspace({ date, userId }: { date: string; userId?: string }) {
                 primary={item.id === activeId}
                 command={command}
                 cursor={cursor}
-                playing={playing}
+                playing={active && playing}
                 rate={rate}
                 onPosition={report}
                 onBlocked={block}
