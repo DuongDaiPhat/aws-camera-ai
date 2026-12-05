@@ -18,17 +18,42 @@ import {
   readFireReceipts,
   saveFireReceipts,
 } from '@/lib/fire-attention-storage';
-import { FIRE_ATTENTION_POLL_MS } from '@/lib/fire-ui-config';
+import { FIRE_ATTENTION_POLL_MS, FIRE_ATTENTION_SSE_RECONCILE_MS } from '@/lib/fire-ui-config';
 
-function usePendingFireEvents(userId: string | undefined, token: string) {
+function usePendingFireEvents(userId: string | undefined, token: string, streamConnected: boolean) {
   const [data, setData] = useState<{ userId: string; events: UIEventItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const streamConnectedRef = useRef(streamConnected);
+  const rescheduleRef = useRef<(() => void) | null>(null);
+  streamConnectedRef.current = streamConnected;
+
   useEffect(() => {
     if (!userId) return;
     const owner = userId;
     let mounted = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    function clearTimer(): void {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    }
+
+    function scheduleNext(): void {
+      clearTimer();
+      if (!mounted || document.hidden) return;
+      const delayMs = streamConnectedRef.current
+        ? FIRE_ATTENTION_SSE_RECONCILE_MS
+        : FIRE_ATTENTION_POLL_MS;
+      timer = setTimeout(() => void load(), delayMs);
+    }
+
     async function load(): Promise<void> {
+      clearTimer();
+      if (!mounted || inFlight || document.hidden) return;
+      inFlight = true;
       try {
         const events = await fetchPendingCriticalEvents();
         if (mounted) {
@@ -38,15 +63,39 @@ function usePendingFireEvents(userId: string | undefined, token: string) {
       } catch {
         if (mounted) setError('Chưa đồng bộ được danh sách cảnh báo khẩn cấp.');
       } finally {
-        if (mounted) timer = setTimeout(() => void load(), FIRE_ATTENTION_POLL_MS);
+        inFlight = false;
+        if (mounted) scheduleNext();
       }
     }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimer();
+      } else {
+        void load();
+      }
+    };
+
+    rescheduleRef.current = () => {
+      if (!mounted || inFlight || document.hidden) return;
+      scheduleNext();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
     void load();
+
     return () => {
       mounted = false;
-      clearTimeout(timer);
+      rescheduleRef.current = null;
+      clearTimer();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [userId, token]);
+
+  useEffect(() => {
+    rescheduleRef.current?.();
+  }, [streamConnected]);
+
   return { events: data?.userId === userId ? data?.events : null, error };
 }
 
@@ -123,6 +172,7 @@ function useAttentionClock(event: UIEventItem | null, source: UIEventItem[]) {
   const [now, setNow] = useState(Date.now);
   const wakeAt = nextWakeTime(event, source, now);
   useEffect(() => {
+    if (!Number.isFinite(wakeAt)) return;
     const delay = Math.min(FIRE_ATTENTION_POLL_MS, Math.max(1, wakeAt - Date.now()));
     const timer = setTimeout(() => setNow(Date.now()), delay);
     return () => clearTimeout(timer);
@@ -148,11 +198,12 @@ export function useFireAttention(
   events: UIEventItem[],
   userId: string | undefined,
   canCloseEmergency = true,
+  streamConnected = false,
 ) {
   const [revision, setRevision] = useState(0);
   useReceiptSync(userId, setRevision);
   const token = `${revision}:${events.map((item) => `${item.id}:${item.status}:${Number(Boolean(item.isFalseAlarm))}`).join('|')}`;
-  const pending = usePendingFireEvents(userId, token);
+  const pending = usePendingFireEvents(userId, token, streamConnected);
   const [current, setCurrent] = useState<{ userId: string; event: UIEventItem } | null>(null);
   const currentRef = useRef(current);
   const [storageError, setStorageError] = useState<string | null>(null);

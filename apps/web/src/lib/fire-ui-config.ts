@@ -20,6 +20,10 @@ export const FIRE_ATTENTION_POLL_MS = milliseconds(
   process.env.NEXT_PUBLIC_FIRE_ATTENTION_POLL_MS,
   3000,
 );
+export const FIRE_ATTENTION_SSE_RECONCILE_MS = milliseconds(
+  process.env.NEXT_PUBLIC_FIRE_ATTENTION_SSE_RECONCILE_MS,
+  30000,
+);
 export const FIRE_CLIP_WAIT_WINDOW_MS = 120000;
 export const EVENTS_REFRESH_MS = milliseconds(process.env.NEXT_PUBLIC_EVENTS_REFRESH_MS, 60000);
 export const FIRE_ATTENTION_MAX_AGE_MS = 3 * 60 * 60 * 1000;
