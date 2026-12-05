@@ -77,3 +77,8 @@ docs/CI_CD_PRODUCTION_SOURCE_OF_TRUTH.md
 
 local_image/
 scratch/
+
+# ---- Playwright E2E ----
+playwright-report/
+test-results/
+apps/web/e2e/.auth/
