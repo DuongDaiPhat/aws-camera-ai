@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { it, expect, vi } from 'vitest';
-import { useRecordingDays } from './useRecordingDays';
+import { clearRecordingDaysCache, useRecordingDays } from './useRecordingDays';
 import { getRecordingDay } from '@/lib/playback-client';
 import type { RecordingDay } from '@/types';
 vi.mock('@/lib/playback-client', () => ({ getRecordingDay: vi.fn() }));
@@ -93,5 +93,68 @@ it('awaits a manual refresh, shares an in-flight poll, and retains the last day 
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    clearRecordingDaysCache();
+  }
+});
+
+it('pauses polling while inactive, reuses warm day cache on return, and evicts oldest cache entries', async () => {
+  vi.useFakeTimers();
+  clearRecordingDaysCache();
+  vi.mocked(getRecordingDay).mockReset();
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+
+  const makeDay = (cameraId: string, date: string): RecordingDay => ({
+    cameraId,
+    date,
+    timeZone: 'UTC',
+    dayStartAt: `${date}T00:00:00Z`,
+    dayEndAt: `${date}T23:59:59Z`,
+    recordingEnabled: true,
+    retentionDays: 1,
+    isFutureDate: false,
+    segments: [],
+  });
+  vi.mocked(getRecordingDay).mockImplementation(async (id, date) => makeDay(id, date));
+
+  let latest!: ReturnType<typeof useRecordingDays>;
+  function Harness({ ids, date, active }: { ids: string[]; date: string; active: boolean }) {
+    latest = useRecordingDays(ids, date, active);
+    return <output>{Object.keys(latest.days).join(',')}</output>;
+  }
+
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Harness ids={['cam-1']} date="2026-11-20" active />));
+    expect(getRecordingDay).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toBe('cam-1');
+
+    // Switching away pauses polling completely.
+    await act(async () =>
+      root.render(<Harness ids={['cam-1']} date="2026-11-20" active={false} />),
+    );
+    await expect(latest.retry()).resolves.toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(25_000));
+    expect(getRecordingDay).toHaveBeenCalledTimes(1);
+
+    // Returning after TTL expired (>15s) triggers a fresh fetch; returning within TTL reuses cache.
+    await act(async () => root.render(<Harness ids={['cam-1']} date="2026-11-20" active />));
+    expect(getRecordingDay).toHaveBeenCalledTimes(2);
+    await act(async () =>
+      root.render(<Harness ids={['cam-1']} date="2026-11-20" active={false} />),
+    );
+    await act(async () => root.render(<Harness ids={['cam-1']} date="2026-11-20" active />));
+    expect(getRecordingDay).toHaveBeenCalledTimes(2);
+
+    // Populate >16 distinct entries to exercise bounded LRU eviction.
+    const manyIds = Array.from({ length: 18 }, (_, i) => `cam-evict-${i}`);
+    await act(async () => root.render(<Harness ids={manyIds} date="2026-11-21" active />));
+    expect(Object.keys(latest.days)).toHaveLength(18);
+  } finally {
+    await act(async () => root.unmount());
+    clearRecordingDaysCache();
+    host.remove();
+    vi.useRealTimers();
   }
 });

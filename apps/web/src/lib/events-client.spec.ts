@@ -304,6 +304,26 @@ describe('subscribeEventsStream', () => {
     expect(onCreated).not.toHaveBeenCalled();
     unsubscribe();
   });
+
+  it('notifies onConnectionChange when SSE opens, errors, or closes', () => {
+    setAccessToken('valid-token-123');
+    const { listeners } = stubEventSource();
+    const onConnectionChange = vi.fn();
+
+    const unsubscribe = subscribeEventsStream({
+      onCreated: vi.fn(),
+      onUpdated: vi.fn(),
+      onConnectionChange,
+    });
+
+    listeners.get('open')?.({} as MessageEvent);
+    expect(onConnectionChange).toHaveBeenLastCalledWith(true);
+
+    listeners.get('error')?.({} as MessageEvent);
+    expect(onConnectionChange).toHaveBeenLastCalledWith(false);
+
+    unsubscribe();
+  });
 });
 
 describe('confirmEvent and closeEvent (US-13)', () => {

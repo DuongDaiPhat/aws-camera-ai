@@ -3,8 +3,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { RecordingSegment } from '@/types';
-import { clearPlaybackCache, usePlaybackClip } from './usePlaybackArchive';
-import { getRecordingClip } from '@/lib/playback-client';
+import { clearPlaybackCache, usePlaybackCameras, usePlaybackClip } from './usePlaybackArchive';
+import { getRecordingClip, listPlaybackCameras } from '@/lib/playback-client';
 vi.mock('@/lib/playback-client', () => ({
   getRecordingClip: vi.fn(),
   listPlaybackCameras: vi.fn(),
@@ -106,6 +106,92 @@ describe('Playback clip switching', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
 
     await act(async () => root.unmount());
+    clearPlaybackCache();
+    host.remove();
+  });
+
+  it('evicts cached clip on retry and expires stale cache entries past TTL', async () => {
+    vi.useFakeTimers();
+    let seq = 0;
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => `blob:ver-${++seq}`),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.mocked(getRecordingClip).mockResolvedValue(new Blob(['v'], { type: 'video/mp4' }));
+
+    let latestClip!: ReturnType<typeof usePlaybackClip>;
+    function RetryHarness({ current }: { current: RecordingSegment }) {
+      latestClip = usePlaybackClip('camera', current, { keepCached: true });
+      return <output>{latestClip.url}</output>;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<RetryHarness current={segment('seg-retry')} />));
+      expect(host.textContent).toBe('blob:ver-1');
+
+      await act(async () => latestClip.retry());
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:ver-1');
+      expect(host.textContent).toBe('blob:ver-2');
+
+      // Advance past 5-minute TTL and remount: expired entry is revoked and re-fetched.
+      await act(async () => root.unmount());
+      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+      const nextRoot = createRoot(host);
+      await act(async () => nextRoot.render(<RetryHarness current={segment('seg-retry')} />));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:ver-2');
+      expect(host.textContent).toBe('blob:ver-3');
+      await act(async () => nextRoot.unmount());
+    } finally {
+      clearPlaybackCache();
+      host.remove();
+      vi.useRealTimers();
+    }
+  });
+
+  it('caches playback cameras across remounts and refreshes when revision increases', async () => {
+    vi.mocked(listPlaybackCameras).mockResolvedValue({
+      data: [
+        {
+          id: 'cam-1',
+          name: 'Camera 1',
+          timeZone: 'Asia/Ho_Chi_Minh',
+          isEnabled: true,
+          recordingEnabled: true,
+          retentionDays: 7,
+        },
+      ],
+    });
+
+    function CameraHarness({ revision }: { revision: number }) {
+      const state = usePlaybackCameras(revision);
+      return (
+        <output>
+          {state.camerasLoading ? 'loading' : `${state.cameraId}:${state.cameras.length}`}
+        </output>
+      );
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const firstRoot = createRoot(host);
+    await act(async () => firstRoot.render(<CameraHarness revision={0} />));
+    expect(host.textContent).toBe('cam-1:1');
+    expect(listPlaybackCameras).toHaveBeenCalledTimes(1);
+    await act(async () => firstRoot.unmount());
+
+    // Remount within 30s TTL hits warm cache with 0 extra fetches.
+    const secondRoot = createRoot(host);
+    await act(async () => secondRoot.render(<CameraHarness revision={0} />));
+    expect(host.textContent).toBe('cam-1:1');
+    expect(listPlaybackCameras).toHaveBeenCalledTimes(1);
+
+    // Explicit revision bump refreshes from server.
+    await act(async () => secondRoot.render(<CameraHarness revision={1} />));
+    expect(listPlaybackCameras).toHaveBeenCalledTimes(2);
+    await act(async () => secondRoot.unmount());
     clearPlaybackCache();
     host.remove();
   });
