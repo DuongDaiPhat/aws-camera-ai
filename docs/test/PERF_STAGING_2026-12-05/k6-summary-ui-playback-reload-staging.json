@@ -1,0 +1,562 @@
+{
+  "meta": {
+    "suite": "PERF-UI-PB-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "switchCycles": 5,
+    "selectedDate": null
+  },
+  "metrics": {
+    "ui_pb_tab_return_timeline_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 530.4,
+        "min": 357,
+        "med": 364,
+        "max": 1192,
+        "p(90)": 867.2,
+        "p(95)": 1029.6
+      },
+      "thresholds": {
+        "p(95)<=1500": {
+          "ok": true
+        }
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "rate": 0.023411210655344707,
+        "count": 1
+      }
+    },
+    "ui_pb_console_errors_total": {
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      }
+    },
+    "browser_data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 28458635,
+        "rate": 666251.0989485658
+      }
+    },
+    "browser_http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 4,
+        "fails": 135,
+        "rate": 0.02877697841726619
+      }
+    },
+    "browser_web_vital_lcp": {
+      "contains": "time",
+      "values": {
+        "p(95)": 35176,
+        "avg": 18760,
+        "min": 520,
+        "med": 18760,
+        "max": 37000,
+        "p(90)": 33352
+      },
+      "type": "trend"
+    },
+    "ui_pb_unmount_reset_total": {
+      "contains": "default",
+      "values": {
+        "count": 5,
+        "rate": 0.11705605327672354
+      },
+      "type": "counter"
+    },
+    "browser_data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 214564,
+        "rate": 5023.2030030533815
+      }
+    },
+    "browser_web_vital_cls": {
+      "contains": "default",
+      "values": {
+        "p(95)": 0.38602111033456643,
+        "avg": 0.2031690054392455,
+        "min": 0,
+        "med": 0.2031690054392455,
+        "max": 0.406338010878491,
+        "p(90)": 0.3657042097906419
+      },
+      "type": "trend"
+    },
+    "ui_pb_clip_download_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 4710.833333333333,
+        "min": 1528,
+        "med": 2401.5,
+        "max": 17166,
+        "p(90)": 9882.5,
+        "p(95)": 13524.25
+      }
+    },
+    "browser_http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 439.1657991999998,
+        "avg": 307.25259717266186,
+        "min": 0.035,
+        "med": 64.68,
+        "max": 15400.066999,
+        "p(90)": 335.91439920000005
+      }
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 41861.3691,
+        "min": 41861.3691,
+        "med": 41861.3691,
+        "max": 41861.3691,
+        "p(90)": 41861.3691,
+        "p(95)": 41861.3691
+      }
+    },
+    "data_sent": {
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "type": "counter"
+    },
+    "browser_web_vital_fcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 348,
+        "med": 434,
+        "max": 520,
+        "p(90)": 502.8,
+        "p(95)": 511.4,
+        "avg": 434
+      }
+    },
+    "ui_pb_clip_requests_total": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 6,
+        "rate": 0.14046726393206824
+      }
+    },
+    "ui_pb_initial_video_ready_ms": {
+      "contains": "time",
+      "values": {
+        "avg": 2363,
+        "min": 2363,
+        "med": 2363,
+        "max": 2363,
+        "p(90)": 2363,
+        "p(95)": 2363
+      },
+      "type": "trend"
+    },
+    "ui_pb_clip_download_bytes": {
+      "type": "trend",
+      "contains": "default",
+      "values": {
+        "max": 4106646,
+        "p(90)": 4106646,
+        "p(95)": 4106646,
+        "avg": 4106646,
+        "min": 4106646,
+        "med": 4106646
+      }
+    },
+    "ui_pb_initial_timeline_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 2363,
+        "p(90)": 2363,
+        "p(95)": 2363,
+        "avg": 2363,
+        "min": 2363,
+        "med": 2363
+      }
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 6,
+        "fails": 0
+      }
+    },
+    "browser_web_vital_ttfb": {
+      "contains": "time",
+      "values": {
+        "avg": 48.600000001490116,
+        "min": 48.600000001490116,
+        "med": 48.600000001490116,
+        "max": 48.600000001490116,
+        "p(90)": 48.600000001490116,
+        "p(95)": 48.600000001490116
+      },
+      "type": "trend"
+    },
+    "ui_pb_clip_size_mb": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 3.92,
+        "min": 3.92,
+        "max": 3.92
+      }
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 1,
+        "max": 1,
+        "value": 1
+      }
+    },
+    "ui_pb_tab_return_video_ready_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 6056.6,
+        "min": 2579,
+        "med": 3012,
+        "max": 18770,
+        "p(90)": 12483.2,
+        "p(95)": 15626.599999999997
+      }
+    },
+    "ui_pb_redundant_clip_bytes_total": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 20533230,
+        "rate": 480707.7729646436
+      }
+    },
+    "ui_pb_reload_ok_rate": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 5,
+        "fails": 0
+      },
+      "thresholds": {
+        "rate>=0.95": {
+          "ok": true
+        }
+      }
+    }
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": [
+      {
+        "passes": 1,
+        "fails": 0,
+        "name": "Playback workspace mounted",
+        "path": "::Playback workspace mounted",
+        "id": "aba5b9d75a3cbbe53baade1e92d7a00f"
+      },
+      {
+        "name": "Return from events -> Playback reloaded",
+        "path": "::Return from events -> Playback reloaded",
+        "id": "c9fb34b2cae46bb5f3dee45a1c665448",
+        "passes": 1,
+        "fails": 0
+      },
+      {
+        "fails": 0,
+        "name": "Return from dashboard -> Playback reloaded",
+        "path": "::Return from dashboard -> Playback reloaded",
+        "id": "dbe202a28e19c9017c7cf1e5860f55ac",
+        "passes": 1
+      },
+      {
+        "name": "Return from settings -> Playback reloaded",
+        "path": "::Return from settings -> Playback reloaded",
+        "id": "1acba42a9fe40c8098a183c46edca141",
+        "passes": 1,
+        "fails": 0
+      },
+      {
+        "name": "Return from cameras -> Playback reloaded",
+        "path": "::Return from cameras -> Playback reloaded",
+        "id": "b7294f65a787fdbd101d4e54efe74fec",
+        "passes": 1,
+        "fails": 0
+      },
+      {
+        "passes": 1,
+        "fails": 0,
+        "name": "Return from zones -> Playback reloaded",
+        "path": "::Return from zones -> Playback reloaded",
+        "id": "760afa45e6ee5b0287f285123d7447e1"
+      }
+    ]
+  },
+  "details": {
+    "suite": "PERF-UI-PB-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "executedAt": "2026-12-05T09:11:46.371Z",
+    "selectedDate": "2026-12-05",
+    "initialLoad": {
+      "totalElapsedMs": 2416,
+      "waitAfterDatePickMs": 2021,
+      "hasVideoReady": true,
+      "state": {
+        "hasMonitor": true,
+        "clockText": "15:01:34",
+        "hasNoData": false,
+        "isLoadingClip": false,
+        "videoReady": true,
+        "isLoadingDay": false,
+        "videoCount": 1,
+        "videoStates": [
+          {
+            "videoHeight": 720,
+            "duration": 11.06,
+            "currentTime": 0,
+            "paused": true,
+            "src": "blob:...",
+            "readyState": 4,
+            "videoWidth": 1280
+          }
+        ],
+        "pageAttr": "playback"
+      },
+      "clipEntries": [
+        {
+          "decodedBodySize": 4106646,
+          "encodedBodySize": 4106646,
+          "durationMs": 1528,
+          "ttfbMs": 262,
+          "transferSize": 4106946
+        }
+      ],
+      "clipResponses": [
+        {
+          "ts": 1796461908478,
+          "status": 200,
+          "contentLength": 4106646,
+          "acceptRanges": "none",
+          "cacheControl": "private, no-store"
+        }
+      ],
+      "apiRequestCount": 16
+    },
+    "tabSwitchCycles": [
+      {
+        "cycle": 1,
+        "awayTab": "events",
+        "unmountedOnLeave": true,
+        "returnTimelineMs": 364,
+        "returnVideoReadyMs": 3053,
+        "videoReady": true,
+        "clockBeforeLeave": "15:01:34",
+        "clockAfterReturn": "15:01:34",
+        "clipDownloadsTriggered": 1,
+        "clipBytesRedownloaded": 4106646,
+        "clipEntries": [
+          {
+            "durationMs": 2460,
+            "ttfbMs": 193,
+            "transferSize": 4106946,
+            "decodedBodySize": 4106646,
+            "encodedBodySize": 4106646
+          }
+        ],
+        "acceptRangesHeader": "none",
+        "apiBreakdown": {
+          "playback_cameras": 1,
+          "playback_recordings": 1,
+          "playback_clip": 1,
+          "other_api": 1,
+          "playback_metadata": 1
+        }
+      },
+      {
+        "cycle": 2,
+        "awayTab": "dashboard",
+        "unmountedOnLeave": true,
+        "returnTimelineMs": 380,
+        "returnVideoReadyMs": 2579,
+        "videoReady": true,
+        "clockBeforeLeave": "15:01:34",
+        "clockAfterReturn": "15:01:34",
+        "clipDownloadsTriggered": 1,
+        "clipBytesRedownloaded": 4106646,
+        "clipEntries": [
+          {
+            "encodedBodySize": 4106646,
+            "durationMs": 2169,
+            "ttfbMs": 351,
+            "transferSize": 4106946,
+            "decodedBodySize": 4106646
+          }
+        ],
+        "acceptRangesHeader": "none",
+        "apiBreakdown": {
+          "other_api": 3,
+          "playback_cameras": 1,
+          "playback_recordings": 1,
+          "playback_clip": 1,
+          "playback_metadata": 1
+        }
+      },
+      {
+        "cycle": 3,
+        "awayTab": "settings",
+        "unmountedOnLeave": true,
+        "returnTimelineMs": 1192,
+        "returnVideoReadyMs": 18770,
+        "videoReady": true,
+        "clockBeforeLeave": "15:01:34",
+        "clockAfterReturn": "15:01:34",
+        "clipDownloadsTriggered": 1,
+        "clipBytesRedownloaded": 4106646,
+        "clipEntries": [
+          {
+            "durationMs": 17166,
+            "ttfbMs": 381,
+            "transferSize": 4106946,
+            "decodedBodySize": 4106646,
+            "encodedBodySize": 4106646
+          }
+        ],
+        "acceptRangesHeader": "none",
+        "apiBreakdown": {
+          "playback_cameras": 1,
+          "playback_recordings": 2,
+          "playback_clip": 1,
+          "other_api": 4,
+          "playback_metadata": 1
+        }
+      },
+      {
+        "cycle": 4,
+        "awayTab": "cameras",
+        "unmountedOnLeave": true,
+        "returnTimelineMs": 357,
+        "returnVideoReadyMs": 2869,
+        "videoReady": true,
+        "clockBeforeLeave": "15:01:34",
+        "clockAfterReturn": "15:01:34",
+        "clipDownloadsTriggered": 1,
+        "clipBytesRedownloaded": 4106646,
+        "clipEntries": [
+          {
+            "transferSize": 4106946,
+            "decodedBodySize": 4106646,
+            "encodedBodySize": 4106646,
+            "durationMs": 2343,
+            "ttfbMs": 410
+          }
+        ],
+        "acceptRangesHeader": "none",
+        "apiBreakdown": {
+          "other_api": 2,
+          "playback_cameras": 1,
+          "playback_recordings": 1,
+          "playback_clip": 1,
+          "playback_metadata": 1
+        }
+      },
+      {
+        "cycle": 5,
+        "awayTab": "zones",
+        "unmountedOnLeave": true,
+        "returnTimelineMs": 359,
+        "returnVideoReadyMs": 3012,
+        "videoReady": true,
+        "clockBeforeLeave": "15:01:34",
+        "clockAfterReturn": "15:01:34",
+        "clipDownloadsTriggered": 1,
+        "clipBytesRedownloaded": 4106646,
+        "clipEntries": [
+          {
+            "encodedBodySize": 4106646,
+            "durationMs": 2599,
+            "ttfbMs": 354,
+            "transferSize": 4106946,
+            "decodedBodySize": 4106646
+          }
+        ],
+        "acceptRangesHeader": "none",
+        "apiBreakdown": {
+          "playback_cameras": 1,
+          "playback_recordings": 1,
+          "playback_clip": 1,
+          "other_api": 1,
+          "playback_metadata": 1
+        }
+      }
+    ],
+    "networkSummary": {
+      "totalPlaybackRequests": 99,
+      "breakdownByKind": {
+        "other_api": 74,
+        "playback_cameras": 6,
+        "playback_recordings": 7,
+        "playback_clip": 6,
+        "playback_metadata": 6
+      },
+      "totalClipResponses": 6,
+      "httpErrorCount": 0,
+      "consoleErrorCount": 0,
+      "pageErrorCount": 0
+    },
+    "errors": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": []
+    }
+  }
+}

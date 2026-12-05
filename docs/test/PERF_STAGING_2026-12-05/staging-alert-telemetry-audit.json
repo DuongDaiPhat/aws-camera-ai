@@ -1,0 +1,437 @@
+{
+  "collectedAt": "2026-12-05T07:57:23.330094+00:00",
+  "target": "argusai-staging (i-0f62c3392c7fbc650)",
+  "runtimeConfig": {
+    "AUTH_PROVIDER": "cognito",
+    "M2A_ENABLED": "true",
+    "FIRE_CONFIDENCE_THRESHOLD": "0.50",
+    "FALL_IMMOBILITY_SECONDS": "5",
+    "AI_RESULT_OUTBOX_POLL_MS": "1000",
+    "NOTIFICATION_DRIVER": "sqs",
+    "STORAGE_PROVIDER": "s3"
+  },
+  "detectToDbByType": [
+    {
+      "event_type": "PERSON_DETECTED",
+      "priority": "P3",
+      "total_events": 212,
+      "p50_s": 0.482,
+      "p95_s": 2.497,
+      "max_s": 51.559
+    },
+    {
+      "event_type": "FALL_DETECTED",
+      "priority": "P1",
+      "total_events": 54,
+      "p50_s": 0.71,
+      "p95_s": 1.117,
+      "max_s": 1.674
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "priority": "P1",
+      "total_events": 11,
+      "p50_s": 0.424,
+      "p95_s": 3.722,
+      "max_s": 4.624
+    },
+    {
+      "event_type": "FIRE_SMOKE_DETECTED",
+      "priority": "P0",
+      "total_events": 9,
+      "p50_s": 0.366,
+      "p95_s": 0.407,
+      "max_s": 0.413
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "priority": "P2",
+      "total_events": 5,
+      "p50_s": 0.778,
+      "p95_s": 1.035,
+      "max_s": 1.096
+    },
+    {
+      "event_type": "WELLNESS_TIMEOUT",
+      "priority": "P1",
+      "total_events": 2,
+      "p50_s": -0.024,
+      "p95_s": -0.003,
+      "max_s": 0
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "priority": "P1",
+      "total_events": 1,
+      "p50_s": 0,
+      "p95_s": 0,
+      "max_s": 0
+    }
+  ],
+  "detectToMediaByType": [
+    {
+      "event_type": "PERSON_DETECTED",
+      "media_count": 211,
+      "p50_s": 0.873,
+      "p95_s": 3.547,
+      "max_s": 51.732
+    },
+    {
+      "event_type": "FALL_DETECTED",
+      "media_count": 51,
+      "p50_s": 0.83,
+      "p95_s": 1.291,
+      "max_s": 2.147
+    },
+    {
+      "event_type": "FIRE_SMOKE_DETECTED",
+      "media_count": 18,
+      "p50_s": 4.412,
+      "p95_s": 9.718,
+      "max_s": 14.179
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "media_count": 13,
+      "p50_s": 0.804,
+      "p95_s": 259.509,
+      "max_s": 601.429
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "media_count": 5,
+      "p50_s": 1.161,
+      "p95_s": 1.406,
+      "max_s": 1.407
+    }
+  ],
+  "outboxProcessingByType": [
+    {
+      "message_type": "evaluate-escalation",
+      "status": "PROCESSED",
+      "total": 191,
+      "p50_s": 0.03,
+      "p95_s": 0.573,
+      "max_s": 2.339
+    },
+    {
+      "message_type": "event.updated",
+      "status": "PROCESSED",
+      "total": 191,
+      "p50_s": 0.062,
+      "p95_s": 0.662,
+      "max_s": 2.554
+    },
+    {
+      "message_type": "wellness.identity",
+      "status": "PROCESSED",
+      "total": 17,
+      "p50_s": 0.529,
+      "p95_s": 1.421,
+      "max_s": 2.482
+    }
+  ],
+  "notificationsSummary": [
+    {
+      "event_type": "FALL_DETECTED",
+      "channel": "TELEGRAM",
+      "status": "FAILED",
+      "error_code": "TELEGRAM_LINK_NOT_VERIFIED",
+      "total": 49,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "FALL_DETECTED",
+      "channel": "CONNECT_CALL",
+      "status": "PENDING",
+      "error_code": "NONE",
+      "total": 43,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "channel": "TELEGRAM",
+      "status": "SKIPPED",
+      "error_code": "NONE",
+      "total": 11,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "channel": "CONNECT_CALL",
+      "status": "SKIPPED",
+      "error_code": "BLOCKED_PROVIDER",
+      "total": 11,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "error_code": "BLOCKED_PROVIDER",
+      "total": 10,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "FIRE_SMOKE_DETECTED",
+      "channel": "TELEGRAM",
+      "status": "FAILED",
+      "error_code": "TELEGRAM_LINK_NOT_VERIFIED",
+      "total": 9,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "FIRE_SMOKE_DETECTED",
+      "channel": "SNS_SMS",
+      "status": "PENDING",
+      "error_code": "NONE",
+      "total": 9,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "channel": "CONNECT_CALL",
+      "status": "SKIPPED",
+      "error_code": "BLOCKED_PROVIDER",
+      "total": 4,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "channel": "TELEGRAM",
+      "status": "SKIPPED",
+      "error_code": "NONE",
+      "total": 4,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "WELLNESS_TIMEOUT",
+      "channel": "TELEGRAM",
+      "status": "SKIPPED",
+      "error_code": "NONE",
+      "total": 2,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "channel": "SNS_EMAIL",
+      "status": "SENT",
+      "error_code": "PROVIDER_ACCEPTED",
+      "total": 2,
+      "p50_e2e_sent_s": 16.661,
+      "p95_e2e_sent_s": 18.011
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "error_code": "LAB_DRY_RUN",
+      "total": 2,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "FALL_DETECTED",
+      "channel": "TELEGRAM",
+      "status": "CONFIRMED",
+      "error_code": "NONE",
+      "total": 2,
+      "p50_e2e_sent_s": 5.477,
+      "p95_e2e_sent_s": 6.201
+    },
+    {
+      "event_type": "FALL_DETECTED",
+      "channel": "CONNECT_CALL",
+      "status": "SKIPPED",
+      "error_code": "BLOCKED_PROVIDER",
+      "total": 2,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "WELLNESS_TIMEOUT",
+      "channel": "TELEGRAM",
+      "status": "FAILED",
+      "error_code": "TELEGRAM_LINK_NOT_VERIFIED",
+      "total": 2,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "channel": "TELEGRAM",
+      "status": "FAILED",
+      "error_code": "TELEGRAM_LINK_NOT_VERIFIED",
+      "total": 1,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "FIRE_SMOKE_DETECTED",
+      "channel": "CONNECT_CALL",
+      "status": "PENDING",
+      "error_code": "NONE",
+      "total": 1,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "channel": "TELEGRAM",
+      "status": "SENT",
+      "error_code": "NONE",
+      "total": 1,
+      "p50_e2e_sent_s": 4.088,
+      "p95_e2e_sent_s": 4.088
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "error_code": "STALE_VERSION",
+      "total": 1,
+      "p50_e2e_sent_s": null,
+      "p95_e2e_sent_s": null
+    }
+  ],
+  "notificationStatusTotals": [
+    {
+      "channel": "TELEGRAM",
+      "status": "FAILED",
+      "error_code": "TELEGRAM_LINK_NOT_VERIFIED",
+      "total": 61
+    },
+    {
+      "channel": "CONNECT_CALL",
+      "status": "PENDING",
+      "error_code": "NONE",
+      "total": 44
+    },
+    {
+      "channel": "CONNECT_CALL",
+      "status": "SKIPPED",
+      "error_code": "BLOCKED_PROVIDER",
+      "total": 17
+    },
+    {
+      "channel": "TELEGRAM",
+      "status": "SKIPPED",
+      "error_code": "NONE",
+      "total": 17
+    },
+    {
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "error_code": "BLOCKED_PROVIDER",
+      "total": 10
+    },
+    {
+      "channel": "SNS_SMS",
+      "status": "PENDING",
+      "error_code": "NONE",
+      "total": 9
+    },
+    {
+      "channel": "SNS_EMAIL",
+      "status": "SENT",
+      "error_code": "PROVIDER_ACCEPTED",
+      "total": 2
+    },
+    {
+      "channel": "TELEGRAM",
+      "status": "CONFIRMED",
+      "error_code": "NONE",
+      "total": 2
+    },
+    {
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "error_code": "LAB_DRY_RUN",
+      "total": 2
+    },
+    {
+      "channel": "TELEGRAM",
+      "status": "SENT",
+      "error_code": "NONE",
+      "total": 1
+    },
+    {
+      "channel": "SNS_EMAIL",
+      "status": "SKIPPED",
+      "error_code": "STALE_VERSION",
+      "total": 1
+    }
+  ],
+  "escalationRules": [
+    {
+      "event_type": "FIRE_SMOKE_DETECTED",
+      "priority": "P0",
+      "t_low": 0.5,
+      "t_high": 0.7,
+      "t_wait_seconds": 30,
+      "high_wait_seconds": null,
+      "notify_channels": ["TELEGRAM", "SNS_SMS", "SNS_EMAIL"],
+      "escalate_channels": ["CONNECT_CALL", "SNS_SMS"]
+    },
+    {
+      "event_type": "RESTRICTED_ZONE",
+      "priority": "P1",
+      "t_low": 0.6,
+      "t_high": 0.8,
+      "t_wait_seconds": 60,
+      "high_wait_seconds": 30,
+      "notify_channels": ["TELEGRAM", "SNS_EMAIL"],
+      "escalate_channels": ["CONNECT_CALL"]
+    },
+    {
+      "event_type": "FALL_DETECTED",
+      "priority": "P1",
+      "t_low": 0.55,
+      "t_high": 0.75,
+      "t_wait_seconds": 60,
+      "high_wait_seconds": 30,
+      "notify_channels": ["TELEGRAM", "SNS_EMAIL"],
+      "escalate_channels": ["CONNECT_CALL"]
+    },
+    {
+      "event_type": "UNKNOWN_PERSON",
+      "priority": "P2",
+      "t_low": 0.4,
+      "t_high": 1,
+      "t_wait_seconds": 120,
+      "high_wait_seconds": 60,
+      "notify_channels": ["TELEGRAM", "SNS_EMAIL"],
+      "escalate_channels": ["CONNECT_CALL"]
+    },
+    {
+      "event_type": "WELLNESS_TIMEOUT",
+      "priority": "P2",
+      "t_low": null,
+      "t_high": null,
+      "t_wait_seconds": 300,
+      "high_wait_seconds": null,
+      "notify_channels": ["TELEGRAM"],
+      "escalate_channels": ["TELEGRAM"]
+    },
+    {
+      "event_type": "PERSON_DETECTED",
+      "priority": "P3",
+      "t_low": null,
+      "t_high": null,
+      "t_wait_seconds": 0,
+      "high_wait_seconds": null,
+      "notify_channels": [],
+      "escalate_channels": []
+    }
+  ]
+}

@@ -1,0 +1,299 @@
+{
+  "meta": {
+    "suite": "PERF-UI-ALERT-001",
+    "target": "https://argusai-staging.duckdns.org"
+  },
+  "metrics": {
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "max": 1,
+        "value": 1,
+        "min": 1
+      }
+    },
+    "ui_alert_detail_modal_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 174,
+        "avg": 174,
+        "min": 174,
+        "med": 174,
+        "max": 174,
+        "p(90)": 174
+      },
+      "thresholds": {
+        "p(95)<=2500": {
+          "ok": true
+        }
+      }
+    },
+    "browser_web_vital_cls": {
+      "type": "trend",
+      "contains": "default",
+      "values": {
+        "max": 0.17814863561282268,
+        "p(90)": 0.16033377205154042,
+        "p(95)": 0.16924120383218155,
+        "avg": 0.08907431780641134,
+        "min": 0,
+        "med": 0.08907431780641134
+      }
+    },
+    "browser_web_vital_ttfb": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 41.20000000298023,
+        "min": 41.20000000298023,
+        "med": 41.20000000298023,
+        "max": 41.20000000298023,
+        "p(90)": 41.20000000298023,
+        "p(95)": 41.20000000298023
+      }
+    },
+    "browser_data_received": {
+      "contains": "data",
+      "values": {
+        "count": 1798304,
+        "rate": 143023.82732055863
+      },
+      "type": "counter"
+    },
+    "browser_http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 42.514001,
+        "max": 923.062,
+        "p(90)": 99.57259940000009,
+        "p(95)": 164.88180040000006,
+        "avg": 70.63338141040465,
+        "min": 0.032999
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "rate": 0.07953261924599991,
+        "count": 1
+      }
+    },
+    "ui_alert_ok_rate": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 0,
+        "rate": 1,
+        "passes": 2
+      },
+      "thresholds": {
+        "rate>=0.95": {
+          "ok": true
+        }
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      }
+    },
+    "ui_alert_fire_modal_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 1618,
+        "max": 1618,
+        "p(90)": 1618,
+        "p(95)": 1618,
+        "avg": 1618,
+        "min": 1618
+      }
+    },
+    "ui_alert_console_errors_total": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "count": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "ui_alert_bell_open_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0,
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(90)": 0,
+        "p(95)": 0
+      },
+      "thresholds": {
+        "p(95)<=1000": {
+          "ok": true
+        }
+      }
+    },
+    "checks": {
+      "values": {
+        "rate": 1,
+        "passes": 1,
+        "fails": 0
+      },
+      "type": "rate",
+      "contains": "default"
+    },
+    "browser_web_vital_fcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 508,
+        "p(90)": 487.6,
+        "p(95)": 497.79999999999995,
+        "avg": 406,
+        "min": 304,
+        "med": 406
+      }
+    },
+    "browser_data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 285983,
+        "rate": 22744.97704982879
+      }
+    },
+    "browser_web_vital_lcp": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 508,
+        "med": 1380,
+        "max": 2252,
+        "p(90)": 2077.6000000000004,
+        "p(95)": 2164.8,
+        "avg": 1380
+      }
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 12073.119,
+        "med": 12073.119,
+        "max": 12073.119,
+        "p(90)": 12073.119,
+        "p(95)": 12073.119,
+        "avg": 12073.119
+      }
+    },
+    "browser_http_req_failed": {
+      "contains": "default",
+      "values": {
+        "rate": 0.017341040462427744,
+        "passes": 3,
+        "fails": 170
+      },
+      "type": "rate"
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "rate": 0,
+        "count": 0
+      }
+    },
+    "ui_alert_evidence_img_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 379,
+        "p(90)": 379,
+        "p(95)": 379,
+        "avg": 379,
+        "min": 379,
+        "med": 379
+      }
+    },
+    "data_sent": {
+      "contains": "data",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "type": "counter"
+    }
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": [
+      {
+        "path": "::Fire EventDetailModal opened",
+        "id": "a6141907844f511cddcc34cb82608d52",
+        "passes": 1,
+        "fails": 0,
+        "name": "Fire EventDetailModal opened"
+      }
+    ]
+  },
+  "details": {
+    "suite": "PERF-UI-ALERT-001",
+    "target": "https://argusai-staging.duckdns.org",
+    "executedAt": "2026-12-05T09:21:16.193Z",
+    "sseCheck": {
+      "sseConnectionsOpened": 1,
+      "p0PollRequestsIn9s": 3,
+      "totalP0PollRequests": 6
+    },
+    "bellCheck": {
+      "elapsedMs": 0,
+      "ok": true,
+      "skippedReason": "MANDATORY_P0_FIRE_ATTENTION_ACTIVE",
+      "fireAttention": {
+        "loadedImgCount": 1,
+        "active": true,
+        "bellDisabled": true,
+        "title": "Phát hiện lửa",
+        "imgCount": 1
+      }
+    },
+    "inboxCheck": {
+      "elapsedMs": 0,
+      "ok": true,
+      "skippedReason": "MANDATORY_P0_FIRE_ATTENTION_LOCKS_WORKSPACE"
+    },
+    "detailModalCheck": {
+      "opened": true,
+      "via": "FireAttention.inspect",
+      "modalElapsedMs": 174,
+      "evidenceElapsedMs": 379,
+      "imageState": {
+        "imgCount": 1,
+        "loadedImgCount": 1,
+        "brokenImgCount": 0
+      }
+    },
+    "errors": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": []
+    }
+  }
+}

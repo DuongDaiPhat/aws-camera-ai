@@ -1,0 +1,219 @@
+{
+  "setup_data": {
+    "clipTarget": {
+      "date": "2026-12-05",
+      "segment": {
+        "endAt": "2026-12-05T08:01:45.100Z",
+        "hasMotion": true,
+        "id": "1796457694",
+        "startAt": "2026-12-05T08:01:34.000Z",
+        "durationSeconds": 11.100955963134766
+      },
+      "segmentCount": 197,
+      "cameraId": "3bc72a37-6cd2-4be3-b68c-abbd466cab32",
+      "cameraName": "Camera 1"
+    },
+    "targetCameraIds": ["3bc72a37-6cd2-4be3-b68c-abbd466cab32"]
+  },
+  "root_group": {
+    "checks": {
+      "debug-stream HTTP 200": {
+        "id": "7ac94806abd6469d45765d6ac97c67be",
+        "passes": 3121,
+        "fails": 0,
+        "name": "debug-stream HTTP 200",
+        "path": "::debug-stream HTTP 200"
+      },
+      "playback clip HTTP 200": {
+        "name": "playback clip HTTP 200",
+        "path": "::playback clip HTTP 200",
+        "id": "0bf0cba5cd3fe1e1ffc40b3f6e1c5825",
+        "passes": 14,
+        "fails": 0
+      },
+      "playback clip non-empty mp4": {
+        "passes": 14,
+        "fails": 0,
+        "name": "playback clip non-empty mp4",
+        "path": "::playback clip non-empty mp4",
+        "id": "1efa8f8e6f9864de2a2ad22ef6ade8c1"
+      }
+    },
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {}
+  },
+  "metrics": {
+    "http_req_duration{expected_response:true}": {
+      "med": 44.4998,
+      "max": 10918.5955,
+      "p(90)": 76.54346000000002,
+      "p(95)": 127.78212499999984,
+      "avg": 90.30959990439769,
+      "min": 27.8947
+    },
+    "http_req_receiving": {
+      "avg": 37.705654875717016,
+      "min": 0,
+      "med": 0,
+      "max": 10437.1368,
+      "p(90)": 2.5399800000000026,
+      "p(95)": 38.79197499999998
+    },
+    "media_clip_ttfb_duration": {
+      "med": 378.5317,
+      "max": 1091.6866,
+      "p(90)": 947.6916300000005,
+      "p(95)": 1088.89004,
+      "avg": 485.6723142857142,
+      "min": 232.193
+    },
+    "iteration_duration": {
+      "p(90)": 113.78566,
+      "p(95)": 170.65815999999998,
+      "avg": 127.74056102073381,
+      "min": 65.3265,
+      "med": 80.4563,
+      "max": 11219.4192
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 3138,
+      "value": 0
+    },
+    "vus": {
+      "min": 0,
+      "max": 10,
+      "value": 1
+    },
+    "iterations": {
+      "count": 3135,
+      "rate": 48.06575328815671
+    },
+    "media_clip_size_bytes": {
+      "avg": 4106646,
+      "min": 4106646,
+      "med": 4106646,
+      "max": 4106646,
+      "p(90)": 4106646,
+      "p(95)": 4106646
+    },
+    "media_debug_stream_duration": {
+      "p(90)": 74.4237,
+      "p(95)": 111.0796,
+      "avg": 59.98618814482536,
+      "min": 27.8947,
+      "med": 44.4539,
+      "max": 3770.4738,
+      "thresholds": {
+        "p(95)<=300": false
+      }
+    },
+    "data_sent": {
+      "count": 362781,
+      "rate": 5562.150572131031
+    },
+    "data_received": {
+      "count": 66683610,
+      "rate": 1022391.6895131292
+    },
+    "media_clip_download_duration": {
+      "avg": 6828.847878571428,
+      "min": 2066.8818,
+      "med": 6816.5767,
+      "max": 10918.5955,
+      "p(90)": 10581.02815,
+      "p(95)": 10799.53162,
+      "thresholds": {
+        "p(95)<=3000": true
+      }
+    },
+    "media_clip_error_rate": {
+      "passes": 0,
+      "fails": 14,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_waiting": {
+      "min": 25.5189,
+      "med": 43.2579,
+      "max": 1091.6866,
+      "p(90)": 56.59502000000001,
+      "p(95)": 79.86562999999998,
+      "avg": 52.407693753983416
+    },
+    "http_req_tls_handshaking": {
+      "avg": 0.24523173996175907,
+      "min": 0,
+      "med": 0,
+      "max": 87.7531,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "media_debug_stream_reqs": {
+      "count": 3121,
+      "rate": 47.85110558607244
+    },
+    "media_clip_reqs": {
+      "rate": 0.21464770208427242,
+      "count": 14
+    },
+    "media_debug_stream_error_rate": {
+      "fails": 3121,
+      "passes": 0,
+      "thresholds": {
+        "rate<=0.01": false
+      },
+      "value": 0
+    },
+    "http_req_blocked": {
+      "avg": 0.5829546526449967,
+      "min": 0,
+      "med": 0,
+      "max": 584.1896,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_reqs": {
+      "count": 3138,
+      "rate": 48.111749224317634
+    },
+    "http_req_connecting": {
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0.19071794136392606,
+      "min": 0,
+      "med": 0,
+      "max": 52.8421
+    },
+    "vus_max": {
+      "value": 13,
+      "min": 13,
+      "max": 13
+    },
+    "checks": {
+      "passes": 3149,
+      "fails": 0,
+      "value": 1
+    },
+    "http_req_sending": {
+      "min": 0,
+      "med": 0,
+      "max": 4.2395,
+      "p(90)": 0.55303,
+      "p(95)": 0.6642599999999999,
+      "avg": 0.19625127469725961
+    },
+    "http_req_duration": {
+      "med": 44.4998,
+      "max": 10918.5955,
+      "p(90)": 76.54346000000002,
+      "p(95)": 127.78212499999984,
+      "avg": 90.30959990439769,
+      "min": 27.8947
+    }
+  }
+}

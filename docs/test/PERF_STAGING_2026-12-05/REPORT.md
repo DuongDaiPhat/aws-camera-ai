@@ -1,4 +1,4 @@
-# Báo cáo Kiểm thử Hiệu năng AWS Staging — Toàn bộ 12 kịch bản & AWS Telemetry (2026-12-05)
+# Báo cáo Kiểm thử Hiệu năng AWS Staging — Toàn bộ 17 kịch bản (API, VPC, Edge AI, Browser UI/Media & Alert E2E) — 2026-12-05
 
 ## 1. Thông tin hạ tầng thực tế xác minh từ AWS CLI (`Account 399363133443`, `ap-southeast-1`)
 
@@ -7,15 +7,17 @@
 | **EC2 App Staging (`argusai-staging`)**          | `i-0f62c3392c7fbc650` — **`t3.small`** (**2 vCPU, 1.9 GiB RAM**, `172.31.40.141`, Ubuntu 24.04), chạy Docker: `caddy`, `web`, `orchestrator`, `postgres:16`, `redis:7`                         |
 | **EC2 Edge AI Staging (`argusai-staging-edge`)** | `i-06db3145c0a19ed98` — **`m7i-flex.large`** (**2 vCPU, 7.6 GiB RAM**, `172.31.42.169`), chạy Docker: `frigate:0.18`, `ai-service` (port 8000), `mosquitto:2` (port 1883), `mediamtx`, `caddy` |
 | **Commit SHA & Release ID**                      | `a80570cd066fe034002e82507df4900aabb34554` / `a80570cd066fe034002e82507df4900aabb34554-46696126811-2`                                                                                          |
-| **Người chạy & Phụ trách**                       | Trần Công Nhân (11 kịch bản HTTPS/SSE/Admin/VPC Internal/Edge AI + AWS Telemetry) & Dương Đại Phát (`PERF-PIPE-001` VPC MQTT/SSE + AWS SQS)                                                    |
+| **Người chạy & Phụ trách**                       | Trần Công Nhân (16 kịch bản HTTPS/SSE/Admin/VPC Internal/Edge AI/Browser UX/Media/Alert E2E + AWS Telemetry) & Dương Đại Phát (`PERF-PIPE-001` VPC MQTT/SSE + AWS SQS)                         |
 | **Người duyệt ngưỡng**                           | Dương Đại Phát                                                                                                                                                                                 |
-| **Phạm vi bảo vệ Production**                    | Tuyệt đối chỉ chạy trên `argusai-staging` & `argusai-staging-edge`; **không đụng `argusai-production`**                                                                                        |
-| **Bộ Run ID**                                    | `RUN-PERF-STAGING-01` (`00:16`), `RUN-PERF-STAGING-02` (`07:47`), `RUN-PERF-STAGING-03` (`08:50`–`10:49`), `RUN-PERF-STAGING-04` (`14:03`–`14:05`, VPC Internal & Edge AI qua SSM)             |
-| **Thư mục minh chứng Summary JSON**              | `docs/test/PERF_STAGING_2026-12-05/k6-summary-*.json` (14 file JSON + `aws-cloudwatch-telemetry-staging.json`, không chứa secret/token)                                                        |
+| **Phạm vi bảo vệ Production**                    | Tuyệt đối chỉ chạy trên `argusai-staging` & `argusai-staging-edge`; **không đụng `argusai-production`**; toàn bộ dữ liệu synthetic đã dọn sạch `100%` sau chạy                                 |
+| **Bộ Run ID**                                    | `RUN-PERF-STAGING-01` (`00:16`), `RUN-PERF-STAGING-02` (`07:47`), `RUN-PERF-STAGING-03` (`08:50`–`10:49`), `RUN-PERF-STAGING-04` (`14:03`–`14:05`), `RUN-PERF-STAGING-05` (`16:10`–`16:24`)    |
+| **Thư mục minh chứng Summary JSON**              | `docs/test/PERF_STAGING_2026-12-05/` (**19** file `k6-summary-*.json` + `aws-cloudwatch-telemetry-staging.json` + `staging-alert-telemetry-audit.json`, `0` secret/token)                      |
 
 ---
 
-## 2. Bảng tổng hợp kết quả đo thật của toàn bộ 12 kịch bản trên AWS Staging
+## 2. Bảng tổng hợp kết quả đo thật của toàn bộ 17 kịch bản trên AWS Staging
+
+### 2.1. Giai đoạn 1 — 12 kịch bản API, Pipeline, Edge AI & Intra-VPC (`RUN-PERF-STAGING-01` .. `04`)
 
 | Case ID                      | Loại test                        | Tải & vị trí chạy                      |               `p95` đo được |  Ngưỡng `p95` | Throughput (pha đo / tổng)   |                              Error rate |       Checks pass | Kết luận                                        | File minh chứng JSON                   |
 | ---------------------------- | -------------------------------- | -------------------------------------- | --------------------------: | ------------: | ---------------------------- | --------------------------------------: | ----------------: | ----------------------------------------------- | -------------------------------------- |
@@ -32,50 +34,130 @@
 | **`PERF-EDGE-AI-001`**       | Load Edge AI (M3+M2a+M1)         | 2/3/2 fps × 25s (VPC `m7i-flex.large`) |               **434.80 ms** | `<= 2,000 ms` | **2.21 frames/s**            |                               **0.00%** |       `178 / 178` | **Pass**                                        | `k6-summary-edge-ai-staging.json`      |
 | **`PERF-INTERNAL-001`**      | Load Internal & Intra-VPC        | 15 VUs, 45s hold (VPC `t3.small`)      |               **122.25 ms** |   `<= 500 ms` | **39.41 req/s** (`41.02`)    | **5.58%** (`155` lỗi `/internal/smoke`) |   `2,618 / 2,773` | **Fail — phát hiện lỗi thật `BUG-02`**          | `k6-summary-internal-vpc-staging.json` |
 
-> **Tổng khối lượng kiểm thử thật trên AWS Staging:** hơn **56,000+ HTTP requests, sự kiện MQTT/SSE và lượt suy luận AI**, **0 lỗi `5xx` trên toàn bộ API người dùng**, tìm ra **đúng điểm bão hòa CPU 94.51% ở 80 VUs** và phát hiện **1 lỗi concurrency thật trong code (`BUG-02`)**!
+### 2.2. Giai đoạn 2 — 5 kịch bản Browser UI Reload, Media Concurrency & Multi-Event Alert E2E (`RUN-PERF-STAGING-05`)
+
+| Case ID                  | Loại test                               | Tải & vị trí chạy                              | Chỉ số chính (`p95` / thực đo)                                                                                               | Ngưỡng nghiệm thu                                          | Lỗi / Bất thường phát hiện                                                                                                                                     | Kết luận                                                    | File minh chứng JSON                                                       |
+| ------------------------ | --------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **`PERF-UI-CAM-001`**    | Browser UX (`k6/browser` Chromium thật) | 1 VU, idle 10s + 5 chu kỳ chuyển tab→Dashboard | Tab-return reload **`p95 = 7,243.4 ms`** (`max 7,315 ms`), idle **`7.2 req/s`**, CLS `0.256`                                 | Reload `p95 <= 2,000 ms`, idle `<= 2 req/s`, `0` lỗi HTTP  | `4/4` tab khác unmount camera; **`9/9` lỗi WHEP 404** (H.264 B-frames); `avg = 72.4` req/lần về                                                                | **Fail — phát hiện `BUG-03`, `BUG-04`, `BUG-06`, `BUG-08`** | `k6-summary-ui-camera-reload-staging.json`                                 |
+| **`PERF-UI-PB-001`**     | Browser UX (`k6/browser` Chromium thật) | 1 VU, tải lịch sử ngày + 5 chu kỳ chuyển tab   | Video reload **`p95 = 15,626.6 ms`** (`max 18,770 ms`), Timeline `1,029.6 ms`, CLS `0.406`                                   | Video reload `p95 <= 3,000 ms`, không tải lặp MP4          | **`5/5`** chuyển tab xóa sạch Blob, tải lại full `3.92 MB` MP4 → lãng phí **`19.58 MB`** (`Accept-Ranges: none`)                                               | **Fail — phát hiện `BUG-04`, `BUG-05`, `BUG-08`**           | `k6-summary-ui-playback-reload-staging.json`                               |
+| **`PERF-UI-ALERT-001`**  | Browser UX (`k6/browser` Chromium thật) | 1 VU, P0 FireAttention + EventDetailModal + S3 | Modal P0 **`1,618 ms`**, EventDetail **`174 ms`**, ảnh S3 **`379 ms`**, `0` console error                                    | Detail `p95 <= 2,500 ms`, `100%` ảnh S3, `0` lỗi console   | SSE đã mở (`1`) nhưng vẫn poll P0 `3 req/9s` (`3000ms`); **`CLS = 0.178`** (> `0.10` Good)                                                                     | **Pass (ghi nhận cảnh báo `BUG-06`, `BUG-08`)**             | `k6-summary-ui-alert-ux-staging.json`                                      |
+| **`PERF-MEDIA-001`**     | Load Media (`k6` HTTP HTTPS)            | 10 VUs `debug-stream` (35ms) + 3 VUs MP4 (30s) | Clip 11.1s (`3.92 MB`) **`p95 = 10.80 s`** (`max 10.92 s`); `debug-stream` `p95 = 111.1 ms`                                  | Clip download `p95 <= 3.0 s`, `debug-stream p95 <= 300 ms` | `debug-stream` bắn `104 req/s` (`max = 3.77 s`); tải full clip không Range 206 vượt ngưỡng 3.6×                                                                | **Fail — phát hiện `BUG-05`, `BUG-06`**                     | `k6-summary-media-playback-staging.json`                                   |
+| **`PERF-ALERT-E2E-001`** | E2E Multi-Event (Node VPC qua SSM)      | 5 loại sự kiện × 3 mẫu (`15/15` + dọn sạch DB) | E2E MQTT→AI→SSE: Person **`41.0 ms`**, Zone **`102.3 ms`**, Fire **`133.3 ms`**, Unknown **`163.8 ms`**, Fall **`170.5 ms`** | E2E nội bộ `p95 <= 3,000 ms`, đúng Priority & `100%` SSE   | In-app SSE cực nhanh (`<= 171 ms`), nhưng **audit 294 sự kiện thật** lộ SQS/Lambda nghẽn (`BUG-07`) & `zoneId` không validate UUID gây **HTTP 500** (`BUG-09`) | **Pass E2E SSE (audit lộ `BUG-07`, `BUG-09`)**              | `k6-summary-alert-e2e-staging.json` & `staging-alert-telemetry-audit.json` |
+
+> **Tổng khối lượng kiểm thử thật trên AWS Staging (17/17 kịch bản):** hơn **60,000+ HTTP/media requests, sự kiện MQTT/SSE, phiên trình duyệt Chromium thật và lượt suy luận AI**, tìm ra **đúng điểm bão hòa CPU `94.51%` ở 80 VUs** và phát hiện **8 lỗi thật có đầy đủ bằng chứng định lượng + dòng code (`BUG-02` .. `BUG-09`)**!
 
 ---
 
-## 3. Phân tích chuyên sâu & AWS CloudWatch Telemetry
+## 3. Phân tích chuyên sâu Giai đoạn 1 & AWS CloudWatch Telemetry
 
 ### 3.1. Đối chiếu CloudWatch CPU (`argusai-staging` — `t3.small`) với từng kịch bản
 
 - **Idle baseline (`09:30–10:30`):** CPU `6.3% – 6.7%`, RAM ~`806 MiB / 1.9 GiB`.
 - **`PERF-API-001` (`20 VUs`, `08:50`):** CPU Avg `44.92%`, Peak `85.81%`, `p95 = 254.89–282.25 ms`, `0%` lỗi.
 - **`PERF-WEB` / `DASH` / `PLAYBACK` / `AUTH` / `SSE` (`08:55–09:00`):** CPU Avg `17.3% – 26.5%`, Peak `39.55%`, tất cả `p95 < 200 ms`, `0%` lỗi.
-- **`PERF-SPIKE-001` (60 VUs) + `PERF-API-002` (Stress 80 VUs, `09:05`):** CPU Avg `64.34%`, **Peak `94.51%`** → **đây là nguyên nhân gốc** khiến `p95` của `GET /events` (~46.5 KB/response, tải `389 MB`) vượt nhẹ mốc `1.50s` lên `1.56s` tại 80 VUs dù vẫn đạt `0.00%` lỗi (`0` mã `429/5xx`).
+- **`PERF-SPIKE-001` (60 VUs) + `PERF-API-002` (Stress 80 VUs, `09:05`):** CPU Avg `64.34%`, **Peak `94.51%`** → **nguyên nhân gốc** khiến `p95` của `GET /events` (~46.5 KB/response, tải `389 MB`) vượt nhẹ mốc `1.50s` lên `1.56s` tại 80 VUs dù vẫn đạt `0.00%` lỗi (`0` mã `429/5xx`).
 - **`PERF-PIPE-001` (`10:45–10:50`, `25 events/s`):** `argusai-staging` CPU Peak chỉ `37.31%`, `p95 đầu-cuối = 0.0921 s`, `1,964/1,964` sự kiện qua SSE, AWS SQS backlog = `0` (`109` mẫu).
 
 ### 3.2. Hiệu năng 3 model AI thật trên `argusai-staging-edge` (`PERF-EDGE-AI-001`, `m7i-flex.large`)
 
-Chạy trực tiếp `grafana/k6` trên `i-06db3145c0a19ed98` (khi `frigate:0.18` vẫn đang hoạt động song song ở `25–26%` CPU):
+Chạy trực tiếp `grafana/k6` trên `i-06db3145c0a19ed98` (khi `frigate:0.18` vẫn hoạt động song song ở `25–26%` CPU):
 
 - **M2a Pose/Fall (`POST /pose/fall`, 3 req/s × 25s):** `p95 = 48.82 ms` (`avg = 23.57 ms`, `max = 53.51 ms`)
 - **M3 Fire/Smoke (`POST /fire/detect`, 2 req/s × 25s):** `p95 = 117.78 ms` (`avg = 77.62 ms`, `max = 142.05 ms`)
 - **M1 Face Quality + Embedding (`POST /face/assess`, 2 req/s × 25s, ảnh mặt thật):** `p95 = 463.34 ms` (`avg = 404.13 ms`, `max = 521.41 ms`)
 - **Tài nguyên `argusai-edge-ai-service-1` (`docker stats`):** CPU `35.73% → 47.42%`, RAM `671.4 MiB → 802.1 MiB` (`10.31%` / 7.59 GiB), CloudWatch Edge CPU trung bình `41.25%` (Peak `44.46%`). **178/178 checks pass (`0.00%` lỗi).**
 
-### 3.3. Tách độ trễ Intra-VPC vs WAN Internet & Phát hiện lỗi thật **`BUG-02`** (`PERF-INTERNAL-001`)
+### 3.3. Tách độ trễ Intra-VPC vs WAN Internet & Lỗi concurrency **`BUG-02`** (`PERF-INTERNAL-001`)
 
 Chạy trực tiếp `grafana/k6` trong cùng container network với `camerai-staging-orchestrator-1`:
 
 - **`GET /api/v1/health` (Intra-VPC):** `p95 = 12.67 ms` (`med = 1.82 ms`, `100%` pass) so với `p95 = 58.50 ms` từ Internet Việt Nam → chứng minh độ trễ mạng WAN Việt Nam ↔ AWS Singapore + TLS là **`~45–55 ms`**.
-- **`GET /api/v1/auth/config` (Intra-VPC):** `p95 = 15.74 ms` (`100%` pass).
-- **`GET /api/v1/internal/fire/health` (Orchestrator → Staging Edge AI):** `p95 = 45.85 ms` (`100%` pass).
-- **Phát hiện lỗi concurrency thật — `BUG-02` trên `GET /api/v1/internal/smoke` (`442` pass / `155` fail trong pha đo, tổng `157` lỗi `HTTP 503`):**
-  - **Bằng chứng log thật trên `camerai-staging-orchestrator-1`:** xuất hiện chính xác **`157`** dòng `WARN [SmokeService] Smoke check failed for storage: AccessDenied` (khớp 1-1 với `157` request fail trong k6).
-  - **Nguyên nhân gốc trong [smoke.service.ts](../../../apps/orchestrator/src/health/smoke.service.ts#L28-L127):** `SmokeService.checkStorage()` dùng chung một S3 key tĩnh `SMOKE_OBJECT_KEY = '_smoke/orchestrator-smoke.txt'` để upload → download → delete. Khi nhiều request `/internal/smoke` chạy đồng thời, Request A xóa key đúng lúc Request B chuẩn bị download; vì IAM role tối thiểu không cấp `s3:ListBucket`, AWS S3 trả `403 AccessDenied` thay vì `404 NoSuchKey` → endpoint trả `503`.
-  - **Khuyến nghị sửa:** Đổi thành key duy nhất cho mỗi request `_smoke/orchestrator-smoke-${randomUUID()}.txt` để loại bỏ hoàn toàn race condition.
-
-### 3.4. Ghi nhận vận hành AWS SQS Staging
-
-- `argusai-staging-face-jobs`: `0` visible (DLQ `0`).
-- `argusai-staging-results`: `0` visible (DLQ `0`).
-- `argusai-staging-notification-jobs`: tồn `52` message visible (DLQ `0`) do Lambda `argusai-staging-sender` hiện chưa gắn Event Source Mapping trên Staging (khuyến nghị kiểm tra cấu hình trigger SQS cho Staging nếu cần gửi notification tự động qua Lambda).
+- **`GET /api/v1/auth/config` (Intra-VPC):** `p95 = 15.74 ms` (`100%` pass); **`GET /api/v1/internal/fire/health` (Orchestrator → Edge AI):** `p95 = 45.85 ms` (`100%` pass).
+- **`BUG-02` trên `GET /api/v1/internal/smoke` (`442` pass / `155` fail trong pha đo, tổng `157` lỗi `HTTP 503`):** log `camerai-staging-orchestrator-1` ghi chính xác **`157`** dòng `WARN [SmokeService] Smoke check failed for storage: AccessDenied` do [smoke.service.ts](../../../apps/orchestrator/src/health/smoke.service.ts#L28-L127) dùng chung một key tĩnh `_smoke/orchestrator-smoke.txt`.
 
 ---
 
-## 4. Gợi ý trả lời câu hỏi bảo vệ ("p95 khác trung bình thế nào?")
+## 4. Phân tích chuyên sâu Giai đoạn 2 — "Vạch lá tìm sâu" UI/Media Reload & Chuỗi cảnh báo đa sự kiện
 
-- Trên `PERF-API-001` (`20 VUs`): `avg = 158.66 ms` nhưng **`p95 = 254.89 ms`** (95% người dùng nhận phản hồi trong ≤ 255 ms, 5% chậm hơn tới `940 ms`).
-- Rõ rệt hơn ở `PERF-API-002` (`80 VUs`): `avg = 819 ms` (nhìn qua tưởng vẫn dưới 1 giây), nhưng **`p95 = 1,560 ms`** — phản ánh đúng thực tế `t3.small` đã chạm đỉnh CPU **`94.51%`** và 5% người dùng bị trễ trên 1.5 giây. Vì vậy luôn nghiệm thu theo **`p95`** thay vì trung bình.
+### 4.1. Hiển thị Camera Dashboard khi chuyển trang & quay lại (`PERF-UI-CAM-001`)
+
+Đo trực tiếp trên trình duyệt **Chromium thật (`k6/browser`)** truy cập `https://argusai-staging.duckdns.org` với camera thật `cam_1_nhan` đang chạy nguồn video cháy `bucket11.mp4` (`1280×720`, 5.1 FPS):
+
+| Bước đo trong `PERF-UI-CAM-001`                     | Kết quả đo thực tế trên Staging                                                                        | Đánh giá & nguyên nhân gốc                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| **Tải lần đầu (Dashboard DOM → Camera settle)**     | DOM ready `498 ms`, Camera settle **`8,697 ms`** (`77` API/media reqs)                                 | Quá chậm do MediaMTX ngắt luồng WebRTC ngay lập tức (`BUG-03`)                                      |
+| **Idle Audit 10 giây (1 user, 1 camera)**           | **`72 reqs / 10s = 7.2 req/s`** (`60 debug_stream`, `5 /cameras`, `4 whep`, `3 /events`)               | **Polling storm `35 ms`** + `2s` `/cameras` + `3s` P0 `/events` không pause (`BUG-06`)              |
+| **5 chu kỳ rời trang → quay lại Dashboard**         | DOM `p95 = 320.8 ms`, nhưng Camera reload **`p50 = 6,905 ms` / `p95 = 7,243.4 ms` / `max = 7,315 ms`** | **FAIL** (`> 2,000 ms`). `4/4` tab khác **unmount** toàn bộ cây `<main key={activeNav}>` (`BUG-04`) |
+| **Số request phát sinh mỗi lần quay lại Dashboard** | `avg = 72.4` reqs, `med = 91`, **`p95 = 99.2`**, `max = 101` reqs                                      | Toàn bộ phiên 60s sinh **`612` reqs** (`4.91 MB` tải về, `1.14 MB` gửi đi) chỉ cho 1 user           |
+| **Lỗi WebRTC WHEP (`argusai-staging-media`)**       | **`10` WHEP POST**, **`9` WHEP DELETE** → **`9/9` lỗi HTTP 404**                                       | Log `argusai-edge-mediamtx-1`: `WebRTC doesn't support H264 streams with B-frames` (`BUG-03`)       |
+| **Đổi chế độ xem Danh sách ↔ Lưới (`CameraView`)**  | Mất `1,563 ms`, sinh `24` reqs, gọi lại `GET /cameras` **`2` lần thừa**                                | `handleSetViewMode` trong `CameraView.tsx` ép `loadCameras()` mỗi khi đổi layout (`BUG-04`)         |
+| **Core Web Vitals**                                 | `TTFB = 55.7 ms`, `FCP = 480 ms`, nhưng **`CLS = 0.256`** (`p95 = 0.243`)                              | **POOR** (vượt >2.5× chuẩn Good `<= 0.10` của Google, `BUG-08`)                                     |
+
+### 4.2. Xem lại lịch sử camera (Playback) khi chuyển trang & tải đồng thời (`PERF-UI-PB-001` & `PERF-MEDIA-001`)
+
+Đo thực tế clip ghi hình ngày `2026-12-05` (`15:01:34`, `1280×720`, dài **`11.06s`**, dung lượng **`4,106,646 bytes = 3.92 MB`**):
+
+- **Phản hồi HTTP từ backend (`playback.controller.ts`):** `HTTP 200`, **`Accept-Ranges: none`**, **`Cache-Control: private, no-store`**, frontend dùng `apiFetchBlob()` tải toàn bộ MP4 rồi gắn `blob:...` vào `<video>`.
+- **Hiệu ứng khi chuyển trang & quay lại Playback (`PERF-UI-PB-001` — 5 chu kỳ):**
+  - **`5/5` lần rời tab đều unmount** `PlaybackView`, thu hồi (`URL.revokeObjectURL`) toàn bộ Blob vừa tải, và **tải lại trọn vẹn `3.92 MB` MP4 từ đầu** khi quay lại!
+  - **Băng thông lãng phí:** `5 × 4,106,646 bytes` = **`20,533,230 bytes (19.58 MB)`** tải trùng trên cùng 1 clip 11 giây (tổng phiên 42s tốn **`28.46 MB`**!).
+  - **Độ trễ video sẵn sàng khi quay lại (`ui_pb_tab_return_video_ready_ms`):** `min = 2,579 ms`, `p50 = 3,012 ms`, `avg = 6,056.6 ms`, **`p95 = 15,626.6 ms`**, **`max = 18,770 ms`**! (`ui_pb_clip_download_ms p95 = 13,524.25 ms`, `max = 17,166 ms`).
+  - **Timeline API (`ui_pb_tab_return_timeline_ms`):** `p50 = 364 ms`, `p95 = 1,029.6 ms` (vẫn pass `<= 1,500 ms`), nhưng **`CLS = 0.406`** (`> 4×` chuẩn Good `<= 0.10`!).
+- **Dưới tải đồng thời nhiều người xem (`PERF-MEDIA-001`):**
+  - **`debug_stream_35ms_storm` (10 VUs = 5 user × 2 cam, 30s):** `3,121` reqs (`~104 req/s` trong cửa sổ 30s), `0%` lỗi, `p50 = 44.45 ms`, `p95 = 111.08 ms`, nhưng **đỉnh đuôi `max = 3,770.47 ms`** (nhịp giật 3.77s trên `t3.small`).
+  - **`playback_clip_mp4_download` (chỉ 3 VUs đồng thời, 30s):** `14` lượt tải (`66.7 MB`), `0%` lỗi, `TTFB p95 = 1.09 s`, nhưng **thời gian tải trọn clip 11.1s lên tới `avg = 6.83 s`, `p95 = 10.80 s`, `max = 10.92 s`** — **FAIL vượt 3.6× ngưỡng `<= 3.0 s`**! Nguyên nhân gốc là `FrigateRecordingAdapter` đệm toàn bộ MP4 vào RAM Node (`Buffer.concat`, `BUG-05`) và không hỗ trợ HTTP Range `206 Partial Content`.
+
+### 4.3. Giao diện thông báo khẩn cấp P0 & ảnh bằng chứng S3 (`PERF-UI-ALERT-001`)
+
+Chạy Chromium thật ngay khi camera `cam_1_nhan` đang phát hiện cháy (`FIRE_SMOKE_DETECTED`, mức `P0`):
+
+- **Cảnh báo khóa màn hình `FireAttention` (`role="alertdialog"`, `"Phát hiện lửa"`):** hiển thị đầy đủ ảnh bằng chứng (`1/1` ảnh tải xong) trong **`1,618 ms`**, khóa đúng nút chuông `NotificationBell` (`bellDisabled: true`) để buộc Caregiver xử lý.
+- **Nhấn `"Kiểm tra & xử lý ngay"` → `EventDetailModal`:** mở modal trong **`174 ms`** (`<< 2,500 ms`), ảnh bằng chứng presigned S3 tải xong `1/1` (`0` ảnh gãy) trong **`379 ms`**, **`0` console/page/HTTP error**.
+- **2 điểm bất cập ghi nhận:** (1) dù kết nối SSE `/events/stream` đã mở thành công (`sseConnectionsOpened: 1`), `useFireAttention` vẫn liên tục poll `GET /events` mỗi **`3,000 ms`** (`3 req / 9s`, tổng `6` req trong 12s — `BUG-06`); (2) **`CLS = 0.178`** (`p95 = 0.169`, vượt mức Good `<= 0.10` — `BUG-08`).
+
+### 4.4. Luồng thời gian nhận thông báo theo đủ 5 loại sự kiện (`PERF-ALERT-E2E-001` + Audit 294 sự kiện thật)
+
+#### A. Đo trực tiếp E2E nội bộ VPC (`MQTT → Orchestrator DB → AI Callback → Outbox → SSE`) — `15/15 PASS`, 100% dọn sạch
+
+| Loại sự kiện (`event_type`)           | Priority | Module AI  | Trạng thái cuối | MQTT → SSE `created` (`p50` / `p95`) | AI Submit API (`p50` / `p95`) | AI → SSE Alert (`p50` / `p95`) | **Tổng E2E → SSE (`p50` / `p95`)** | Ghi chú vận hành Staging                                                       |
+| ------------------------------------- | -------- | ---------- | --------------- | -----------------------------------: | ----------------------------: | -----------------------------: | ---------------------------------: | ------------------------------------------------------------------------------ |
+| **`PERSON_DETECTED`** (Người)         | `P3`     | Frigate    | `DETECTED`      |                   `27.75 / 41.02 ms` |                           `—` |                            `—` |             **`27.75 / 41.02 ms`** | Không đẩy cảnh báo ngoài (đúng rule `t_wait = 0`)                              |
+| **`RESTRICTED_ZONE`** (Vùng cấm)      | `P1`     | `M4_ZONE`  | `NOTIFIED`      |                   `24.65 / 25.76 ms` |            `18.64 / 19.12 ms` |             `69.55 / 76.39 ms` |            **`93.42 / 102.28 ms`** | Phát hiện `BUG-09` khi `zoneId` sai định dạng UUID                             |
+| **`FIRE_SMOKE_DETECTED`** (Cháy/Khói) | `P0`     | `M3_FIRE`  | `NOTIFIED`      |                   `25.72 / 36.07 ms` |            `12.66 / 16.49 ms` |             `65.94 / 96.68 ms` |            **`90.08 / 133.26 ms`** | `FIRE_CONFIDENCE_THRESHOLD = 0.50`, `t_wait = 30s`                             |
+| **`UNKNOWN_PERSON`** (Người lạ)       | `P2`     | `M1_FACE`  | `NOTIFIED`      |                   `26.12 / 36.34 ms` |            `20.94 / 21.65 ms` |           `108.54 / 136.79 ms` |           **`145.07 / 163.81 ms`** | Cộng thêm inference M1 Edge thật `p95 = 463.3 ms`                              |
+| **`FALL_DETECTED`** (Té ngã)          | `P1`     | `M2A_FALL` | `NOTIFIED`      |                   `33.80 / 44.82 ms` |            `12.58 / 19.71 ms` |           `111.23 / 125.61 ms` |           **`145.25 / 170.54 ms`** | Staging cấu hình thêm **`FALL_IMMOBILITY_SECONDS = 5s`** trước khi AI xác nhận |
+
+#### B. Kiểm toán lịch sử 294 sự kiện thật & 166 thông báo trên DB Staging (`staging-alert-telemetry-audit.json`)
+
+- **Độ trễ phát hiện → ghi DB (`detectToDbByType`):** `FIRE_SMOKE_DETECTED` (`p50 0.37s / p95 0.41s`), `UNKNOWN_PERSON` (`p50 0.78s / p95 1.04s`), `FALL_DETECTED` (`p50 0.71s / p95 1.12s`), `RESTRICTED_ZONE` (`p50 0.42s / p95 3.72s`), nhưng **`PERSON_DETECTED` có đuôi `max = 51.56 s`** (`p95 = 2.50s`).
+- **Độ trễ phát hiện → có ảnh bằng chứng S3 (`detectToMediaByType` — 298 bản ghi):** `FIRE_SMOKE_DETECTED` **`p50 = 4.41 s / p95 = 9.72 s / max = 14.18 s`**; đặc biệt **`RESTRICTED_ZONE` có `p95 = 259.51 s` (~4.3 phút) và `max = 601.43 s` (~10 phút)**!
+- **Outbox nội bộ (`399` bản ghi):** `evaluate-escalation` `p95 = 0.57 s`, `event.updated` `p95 = 0.66 s`, `wellness.identity` `p95 = 1.42 s` (tốt, phù hợp `AI_RESULT_OUTBOX_POLL_MS = 1000`).
+- **Kênh thông báo ra ngoài (`166` bản ghi `notifications`) — ĐỨT GÃY NGHIÊM TRỌNG (`BUG-07`):**
+  - **`53` cảnh báo khẩn cấp bị treo vĩnh viễn ở `PENDING`** (`44` `CONNECT_CALL` + `9` `SNS_SMS` cho `FALL_DETECTED` & `FIRE_SMOKE_DETECTED`), khớp với **`52` message kẹt trong SQS `argusai-staging-notification-jobs`** vì Lambda `argusai-staging-sender` hiện có **`0` SQS Event Source Mapping**!
+  - **`61` thông báo `TELEGRAM` bị `FAILED`** (`TELEGRAM_LINK_NOT_VERIFIED`), chỉ `3` bản ghi `SENT/CONFIRMED` (`4.09s – 6.20s`), `2` `SNS_EMAIL` `SENT` (`16.66s – 18.01s`).
+  - Log `EscalationDeadlineWorkerService` cho thấy cảnh báo cháy `P0` leo thang trễ **`2,290 – 4,481 ms`** so với hạn `t_wait = 30s`, đồng thời ghi nhận chuỗi lỗi Telegram `DELIVERY_UNCERTAIN` thất bại `3/3` lần thử lại.
+
+---
+
+## 5. Tổng hợp 8 lỗi thật phát hiện trên AWS Staging (`BUG-02` .. `BUG-09`)
+
+| Mã lỗi       | Mức độ              | Thành phần                                            | Bằng chứng định lượng thật trên Staging                                                                                                                                                                                                   | Vị trí code gốc & Khuyến nghị sửa                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------ | ------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`BUG-02`** | Medium (`P2`)       | Orchestrator / `SmokeService` (S3)                    | `155/597` (`5.58%`) lỗi `HTTP 503` khi 15 VUs gọi `/internal/smoke`; khớp `157/157` log `AccessDenied`                                                                                                                                    | [smoke.service.ts](../../../apps/orchestrator/src/health/smoke.service.ts#L28-L127): đổi key tĩnh thành `_smoke/orchestrator-smoke-${randomUUID()}.txt`                                                                                                                                                                                                                                                                                                                                                     |
+| **`BUG-03`** | **Critical (`P0`)** | Orchestrator / Edge FFmpeg + MediaMTX                 | `VIDEO_FILE` H.264 720p có B-frames bị MediaMTX đóng ngay (`WebRTC doesn't support H264 streams with B-frames`); trình duyệt kẹt `6.7–8.7s`, lặp vô hạn & sinh **`9/9` lỗi WHEP 404**                                                     | [ffmpeg-source-runner.service.ts](../../../apps/orchestrator/src/camera-sources/ffmpeg-source-runner.service.ts#L241-L290): đọc `has_b_frames` qua `ffprobe`; chỉ `-c:v copy` khi `has_b_frames === 0`, ngược lại transcode `-bf 0 -profile:v baseline`                                                                                                                                                                                                                                                     |
+| **`BUG-04`** | **High (`P1`)**     | Web Dashboard & Playback Navigation                   | `4/4` tab unmount camera (`p95 = 7,243.4 ms`, `avg = 72.4` req/lần về); `5/5` tab xóa Blob Playback → tải lại **`19.58 MB`** thừa (`p95 = 15,626.6 ms`); đổi List↔Grid gọi lại `/cameras` 2×                                              | [DashboardView.tsx](../../../apps/web/src/components/dashboard/DashboardView.tsx#L484-L551), [camera-reader.ts](../../../apps/web/src/components/cameras/live/camera-reader.ts#L201-L207), [useCameras.ts](../../../apps/web/src/hooks/useCameras.ts#L90-L118), [CameraView.tsx](../../../apps/web/src/components/cameras/CameraView.tsx#L189-L195), [usePlaybackArchive.ts](../../../apps/web/src/hooks/usePlaybackArchive.ts#L82-L108): giữ trạng thái/cache & thêm grace TTL WebRTC 15–30s               |
+| **`BUG-05`** | **High (`P1`)**     | Orchestrator Playback + Web Blob                      | Clip `11.1s` (`3.92 MB`) trả `Accept-Ranges: none`, `Cache-Control: no-store`; chỉ `3 VUs` đã kéo `p95` tải clip lên **`10.80 s`** (`max 10.92 s`, gấp 3.6× ngưỡng `3.0s`)                                                                | [frigate-recording.adapter.ts](../../../apps/orchestrator/src/playback/frigate-recording.adapter.ts#L79-L117), [playback.controller.ts](../../../apps/orchestrator/src/playback/playback.controller.ts#L56-L68), [usePlaybackArchive.ts](../../../apps/web/src/hooks/usePlaybackArchive.ts#L92-L95): stream trực tiếp hỗ trợ HTTP Range `206` & bỏ `Buffer.concat` toàn bộ file vào RAM                                                                                                                     |
+| **`BUG-06`** | **High (`P1`)**     | Web Polling (`debug-stream`/Cameras/P0)               | `1` tab Caregiver idle sinh **`7.2 req/s`** (`60 debug_stream`, `5 /cameras`, `3 P0 /events` trong 10s); `10 VUs` đẩy tải lên `104 req/s` làm `debug-stream` giật đuôi `3.77 s`                                                           | [use-camera-debug-stream.ts](../../../apps/web/src/components/cameras/live/use-camera-debug-stream.ts#L6) (`35ms`), [useCameras.ts](../../../apps/web/src/hooks/useCameras.ts#L116) (`2s`), [useFireAttention.ts](../../../apps/web/src/hooks/useFireAttention.ts#L21) (`3s`), [NotificationInbox.tsx](../../../apps/web/src/components/events/NotificationInbox.tsx#L85-L110): chuyển `debug-stream` sang SSE/WS hoặc bật chỉ khi debug, pause khi `document.hidden`, dựa vào SSE thay vì poll 3s liên tục |
+| **`BUG-07`** | **High (`P1`)**     | Staging Notification Pipeline (SQS/Lambda/Escalation) | **`53`** cảnh báo `CONNECT_CALL`/`SNS_SMS` kẹt `PENDING` (khớp `52` msg trong SQS do Lambda `argusai-staging-sender` có `0` SQS trigger); `61` Telegram `FAILED`; P0 leo thang trễ `2.3–4.5s`; media `RESTRICTED_ZONE` trễ `p95 = 259.5s` | Bật SQS Event Source Mapping cho `argusai-staging-sender`, giám sát DLQ/Telegram retry, hạ chu kỳ quét `EscalationDeadlineWorkerService` cho P0 và tách worker tải media ưu tiên theo Priority                                                                                                                                                                                                                                                                                                              |
+| **`BUG-08`** | Medium (`P2`)       | Orchestrator Camera Status + Edge Frigate + Web CLS   | Camera `BROWSER_WEBCAM`/`VIDEO_FILE` ngừng phát vẫn kẹt `ONLINE` khiến Frigate lặp **`3,575` kết nối RTSP/giờ**; Web `CLS` đạt `0.256` (Dashboard), **`0.406`** (Playback), `0.178` (Alert)                                               | [cameras.service.ts](../../../apps/orchestrator/src/cameras/cameras.service.ts#L1047-L1062): bổ sung downgrade `ONLINE → OFFLINE` khi mất stream; giữ khung cố định (`aspect-video`) tránh nhảy bố cục CLS                                                                                                                                                                                                                                                                                                  |
+| **`BUG-09`** | Medium (`P2`)       | Orchestrator AI Result Validation (`M4_ZONE`)         | `POST /api/v1/internal/events/:id/ai-result` trả **`HTTP 500 Internal Server Error`** (`PG 22P02: invalid input syntax for type uuid`) thay vì `400 Bad Request` khi `metadata.zoneId` không phải UUID hợp lệ                             | [ai-result.validator.ts](../../../apps/orchestrator/src/ai-results/ai-result.validator.ts#L258-L275) & [ai-results.repository.ts](../../../apps/orchestrator/src/ai-results/ai-results.repository.ts#L388-L411): kiểm tra định dạng UUID cho `metadata.zoneId` ngay tại `validateZonePayload()` để trả `400 INVALID_ZONE_RESULT`                                                                                                                                                                            |
+
+---
+
+## 6. Gợi ý trả lời câu hỏi bảo vệ
+
+1. **"`p95` khác trung bình (`avg`) thế nào?"**
+   - Trên `PERF-API-002` (`80 VUs`): `avg = 819 ms` (tưởng dưới 1 giây), nhưng **`p95 = 1,560 ms`** — phản ánh đúng thực tế `t3.small` chạm đỉnh CPU **`94.51%`** và 5% người dùng bị trễ trên 1.5s.
+   - Trên `PERF-UI-PB-001`: thời gian tải lại clip sau chuyển tab có `med = 3.01 s`, nhưng **`p95 = 15.63 s`** (`max = 18.77 s`). Vì vậy luôn nghiệm thu theo **`p95`**.
+2. **"Vì sao 11/12 kịch bản API Pass (`p95 <= 255 ms`) mà trải nghiệm xem Camera/Playback vẫn chậm 7–18 giây?"**
+   - API CRUD chỉ kiểm tra từng endpoint đơn lẻ; khi kiểm thử trình duyệt thật (`k6/browser`) và media concurrency mới lộ ra chuỗi nguyên nhân ở tầng client + media: (1) unmount phá hủy WebRTC/Blob trên mỗi lần đổi tab (`BUG-04`), (2) FFmpeg copy nguyên H.264 có B-frames làm MediaMTX ngắt WebRTC (`BUG-03`), (3) Playback tải nguyên file MP4 qua `Buffer.concat` không có HTTP Range `206` (`BUG-05`), và (4) polling `35ms` tạo bão request ngầm (`BUG-06`).
