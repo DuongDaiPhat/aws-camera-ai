@@ -1,6 +1,7 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
+import { TOKEN_SERVICE, type TokenClaims } from '../src/auth/auth.types';
 import { CamerasService } from '../src/cameras/cameras.service';
 import { CamerasRepository } from '../src/cameras/cameras.repository';
 import { STORAGE_SERVICE } from '../src/storage/storage.interface';
@@ -893,6 +894,246 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       const res = await service.getCameraZones(mockCamera.id);
       expect(res).toEqual(mockZones);
       expect(repository.findZonesByCameraId).toHaveBeenCalledWith(mockCamera.id);
+    });
+  });
+
+  describe('ONLINE to OFFLINE runtime status reconciliation (BUG-08)', () => {
+    let reconcileService: CamerasService;
+    let probeCameraReceivingFrames: jest.Mock;
+    let markCameraOffline: jest.Mock;
+    let isSourceRunning: jest.Mock;
+    let hasActiveBrowserSession: jest.Mock;
+
+    beforeEach(async () => {
+      probeCameraReceivingFrames = jest.fn();
+      markCameraOffline = jest.fn().mockResolvedValue(undefined);
+      isSourceRunning = jest.fn().mockReturnValue(true);
+      hasActiveBrowserSession = jest.fn().mockReturnValue(true);
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          CamerasService,
+          { provide: CamerasRepository, useValue: repository },
+          { provide: STORAGE_SERVICE, useValue: storageService },
+          {
+            provide: CameraSourcesService,
+            useValue: {
+              ...mockCameraSourcesService,
+              markCameraOffline,
+              isSourceRunning,
+              hasActiveBrowserSession,
+            },
+          },
+          {
+            provide: FrigateSyncService,
+            useValue: {
+              ...mockFrigateSyncService,
+              probeCameraReceivingFrames,
+            },
+          },
+          { provide: FrigateDetectionTrackerService, useValue: mockDetectionTracker },
+          {
+            provide: ConfigService,
+            useValue: {
+              get: jest.fn((key: string, defaultVal: unknown) => {
+                if (key === 'CAMERA_OFFLINE_GRACE_MS') return 15_000;
+                return defaultVal;
+              }),
+            },
+          },
+        ],
+      }).compile();
+
+      reconcileService = module.get(CamerasService);
+    });
+
+    it('immediately downgrades VIDEO_FILE camera from ONLINE to OFFLINE when runner is stopped and Frigate has 0 FPS', async () => {
+      const deadVideoCam: CameraAggregateRecord = {
+        ...mockCamera,
+        source_type_val: 'VIDEO_FILE',
+        source_status: 'ONLINE',
+        source_started_at: new Date(Date.now() - 60_000),
+      };
+      repository.findAll.mockResolvedValueOnce([deadVideoCam]);
+      probeCameraReceivingFrames.mockResolvedValueOnce(false);
+      isSourceRunning.mockReturnValueOnce(false);
+
+      const result = await reconcileService.listCameras({}, 'ADMIN');
+      expect(markCameraOffline).toHaveBeenCalledWith(deadVideoCam.id);
+      expect(result.data[0].runtimeStatus).toBe('OFFLINE');
+    });
+
+    it('immediately downgrades BROWSER_WEBCAM camera when no browser publish session is active and Frigate has 0 FPS', async () => {
+      const deadWebcam: CameraAggregateRecord = {
+        ...mockCamera,
+        source_type_val: 'BROWSER_WEBCAM',
+        source_status: 'ONLINE',
+        source_started_at: new Date(Date.now() - 60_000),
+      };
+      repository.findAll.mockResolvedValueOnce([deadWebcam]);
+      probeCameraReceivingFrames.mockResolvedValueOnce(false);
+      hasActiveBrowserSession.mockReturnValueOnce(false);
+
+      const result = await reconcileService.listCameras({}, 'ADMIN');
+      expect(markCameraOffline).toHaveBeenCalledWith(deadWebcam.id);
+      expect(result.data[0].runtimeStatus).toBe('OFFLINE');
+    });
+
+    it('downgrades RTSP camera only after sustained 0 FPS past CAMERA_OFFLINE_GRACE_MS', async () => {
+      const baseTime = 1_750_000_000_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(baseTime);
+      const rtspCam: CameraAggregateRecord = {
+        ...mockCamera,
+        source_type_val: 'RTSP',
+        source_status: 'ONLINE',
+        source_started_at: new Date(baseTime - 60_000),
+      };
+
+      try {
+        repository.findAll.mockResolvedValue([rtspCam]);
+        probeCameraReceivingFrames.mockResolvedValue(false);
+
+        const firstCheck = await reconcileService.listCameras({}, 'ADMIN');
+        expect(firstCheck.data[0].runtimeStatus).toBe('ONLINE');
+        expect(markCameraOffline).not.toHaveBeenCalled();
+
+        nowSpy.mockReturnValue(baseTime + 10_000);
+        const withinGrace = await reconcileService.listCameras({}, 'ADMIN');
+        expect(withinGrace.data[0].runtimeStatus).toBe('ONLINE');
+        expect(markCameraOffline).not.toHaveBeenCalled();
+
+        nowSpy.mockReturnValue(baseTime + 15_000);
+        const afterGrace = await reconcileService.listCameras({}, 'ADMIN');
+        expect(afterGrace.data[0].runtimeStatus).toBe('OFFLINE');
+        expect(markCameraOffline).toHaveBeenCalledWith(rtspCam.id);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('keeps ONLINE status during startup grace and when Frigate is unreachable', async () => {
+      const freshlyStarted: CameraAggregateRecord = {
+        ...mockCamera,
+        source_type_val: 'VIDEO_FILE',
+        source_status: 'ONLINE',
+        source_started_at: new Date(Date.now() - 3_000),
+      };
+      repository.findAll.mockResolvedValueOnce([freshlyStarted]);
+      probeCameraReceivingFrames.mockResolvedValueOnce(false);
+      isSourceRunning.mockReturnValueOnce(false);
+
+      const duringGrace = await reconcileService.listCameras({}, 'ADMIN');
+      expect(duringGrace.data[0].runtimeStatus).toBe('ONLINE');
+      expect(markCameraOffline).not.toHaveBeenCalled();
+
+      const oldCam: CameraAggregateRecord = {
+        ...mockCamera,
+        source_started_at: new Date(Date.now() - 120_000),
+      };
+      repository.findAll.mockResolvedValueOnce([oldCam]);
+      probeCameraReceivingFrames.mockResolvedValueOnce(null);
+
+      const frigateDown = await reconcileService.listCameras({}, 'ADMIN');
+      expect(frigateDown.data[0].runtimeStatus).toBe('ONLINE');
+      expect(markCameraOffline).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('streamCameraDebug SSE (BUG-06)', () => {
+    let sseService: CamerasService;
+    let verifyAccessToken: jest.Mock;
+    let checkCameraAccess: jest.Mock;
+
+    beforeEach(async () => {
+      verifyAccessToken = jest.fn();
+      checkCameraAccess = jest.fn().mockResolvedValue('ALLOWED');
+      Object.assign(repository, { checkCameraAccess });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          CamerasService,
+          { provide: CamerasRepository, useValue: repository },
+          { provide: STORAGE_SERVICE, useValue: storageService },
+          { provide: CameraSourcesService, useValue: mockCameraSourcesService },
+          { provide: FrigateSyncService, useValue: mockFrigateSyncService },
+          { provide: FrigateDetectionTrackerService, useValue: mockDetectionTracker },
+          { provide: ConfigService, useValue: { get: jest.fn((_k: string, d: unknown) => d) } },
+          { provide: TOKEN_SERVICE, useValue: { verifyAccessToken } },
+        ],
+      }).compile();
+
+      sseService = module.get(CamerasService);
+    });
+
+    it('rejects missing token with 401 and unauthorized user with 403', async () => {
+      await expect(sseService.streamCameraDebug(mockCamera.id, undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      verifyAccessToken.mockResolvedValueOnce({
+        sub: 'other-user',
+        role: 'CAREGIVER',
+        email: 'other@example.test',
+      } as TokenClaims);
+      checkCameraAccess.mockResolvedValueOnce('FORBIDDEN');
+
+      await expect(sseService.streamCameraDebug(mockCamera.id, 'valid-token')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('emits initial frame immediately and skips duplicate idle ticks until change or heartbeat', async () => {
+      jest.useFakeTimers();
+      try {
+        verifyAccessToken.mockResolvedValue({
+          sub: 'owner-user',
+          role: 'CAREGIVER',
+          email: 'owner@example.test',
+        } as TokenClaims);
+        checkCameraAccess.mockResolvedValue('ALLOWED');
+        repository.findById.mockResolvedValue(mockCamera);
+        repository.findLatestSnapshotKey.mockResolvedValue(null);
+
+        const stream$ = await sseService.streamCameraDebug(mockCamera.id, 'valid-token', 250);
+        const received: Array<{ type?: string; data: unknown }> = [];
+        const sub = stream$.subscribe((msg) => received.push({ type: msg.type, data: msg.data }));
+
+        expect(received).toHaveLength(1);
+        expect(received[0].type).toBe('debug.frame');
+
+        // Unchanged ticks before 2000ms heartbeat produce zero extra SSE emissions.
+        await jest.advanceTimersByTimeAsync(1_000);
+        expect(received).toHaveLength(1);
+
+        // Heartbeat at 2000ms emits once.
+        await jest.advanceTimersByTimeAsync(1_000);
+        expect(received).toHaveLength(2);
+
+        // A new detection frame triggers an immediate emission on the next tick.
+        const now = Date.now();
+        mockDetectionTracker.frames.accept(
+          {
+            camera: mockCamera.slug,
+            frameTime: now / 1000,
+            objects: [
+              {
+                id: 'person-1',
+                label: 'person',
+                score: 0.9,
+                box: [100, 100, 300, 400],
+                observedAt: now / 1000,
+              },
+            ],
+          },
+          now,
+        );
+        await jest.advanceTimersByTimeAsync(250);
+        expect(received).toHaveLength(3);
+
+        sub.unsubscribe();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

@@ -39,16 +39,24 @@ export class FrigateClientService {
     }
   }
 
-  async isCameraReceivingFrames(slug: string): Promise<boolean> {
-    const response = await fetch(`${this.frigateUrl}/api/stats`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!response.ok) return false;
+  async probeCameraReceivingFrames(slug: string): Promise<boolean | null> {
+    try {
+      const response = await fetch(`${this.frigateUrl}/api/stats`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!response.ok) return null;
 
-    const payload = (await response.json()) as {
-      cameras?: Record<string, { camera_fps?: number }>;
-    };
-    return (payload.cameras?.[slug]?.camera_fps ?? 0) > 0;
+      const payload = (await response.json()) as {
+        cameras?: Record<string, { camera_fps?: number }>;
+      };
+      return (payload.cameras?.[slug]?.camera_fps ?? 0) > 0;
+    } catch {
+      return null;
+    }
+  }
+
+  async isCameraReceivingFrames(slug: string): Promise<boolean> {
+    return (await this.probeCameraReceivingFrames(slug)) === true;
   }
 
   async getRuntimeState(): Promise<FrigateRuntimeState> {

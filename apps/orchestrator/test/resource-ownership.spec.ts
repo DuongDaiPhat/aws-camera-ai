@@ -1,6 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { of } from 'rxjs';
 import type { Pool } from 'pg';
 import { TOKEN_SERVICE } from '../src/auth/auth.types';
 import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
@@ -117,6 +119,11 @@ describe('resource access over HTTP', () => {
   const getPreview = jest.fn().mockResolvedValue({ url: privateUrl });
   const listEventMediaWithUrls = jest.fn().mockResolvedValue([{ url: privateUrl }]);
   const listCameras = jest.fn().mockResolvedValue({ data: [] });
+  const streamCameraDebug = jest.fn(async (_id: string, token?: string) => {
+    if (!token) throw new UnauthorizedException();
+    if (token === other) throw new ForbiddenException();
+    return of({ type: 'debug.frame', data: JSON.stringify({ cameraId }) });
+  });
   const query = jest.fn(async (_sql: string, [id, actor]: [string, string]) => ({
     rows: [cameraId, eventId].includes(id)
       ? [{ allowed: actor === owner || actor === member }]
@@ -130,7 +137,7 @@ describe('resource access over HTTP', () => {
     const module = await Test.createTestingModule({
       controllers: [CamerasController, MediaController],
       providers: [
-        { provide: CamerasService, useValue: { getPreview, listCameras } },
+        { provide: CamerasService, useValue: { getPreview, listCameras, streamCameraDebug } },
         { provide: MediaService, useValue: { listEventMediaWithUrls } },
         { provide: DatabaseService, useValue: { query } },
         {
@@ -187,5 +194,14 @@ describe('resource access over HTTP', () => {
     expect((await get(snapshot, 'admin')).status).toBe(200);
     expect((await get(media, 'admin')).status).toBe(200);
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('routes debug-stream SSE through handler token/ownership checks instead of Bearer-only guards', async () => {
+    const sseBase = `/cameras/${cameraId}/debug-stream/sse`;
+    expect((await get(sseBase)).status).toBe(401);
+    expect((await get(`${sseBase}?token=${other}`)).status).toBe(403);
+    const allowed = await get(`${sseBase}?token=${owner}&intervalMs=250`);
+    expect(allowed.status).toBe(200);
+    expect(streamCameraDebug).toHaveBeenLastCalledWith(cameraId, owner, 250);
   });
 });

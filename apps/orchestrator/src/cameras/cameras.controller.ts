@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  MessageEvent,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -11,11 +12,13 @@ import {
   Put,
   Query,
   Req,
+  Sse,
   UnauthorizedException,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Observable } from 'rxjs';
 import {
   ApiBearerAuth,
   ApiConsumes,
@@ -25,7 +28,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
-import { CheckResourceAccess } from '../auth/resource-access.guard';
+import { Public } from '../auth/public.decorator';
+import { CheckResourceAccess, SkipResourceAccess } from '../auth/resource-access.guard';
 import { isSystemAdmin } from '../auth/system-admin';
 import type { UserRole } from '../auth/auth.types';
 import { CamerasService } from './cameras.service';
@@ -329,6 +333,26 @@ export class CamerasController {
   ): Promise<CameraDebugStream> {
     if (!request.auth) throw new UnauthorizedException();
     return await this.camerasService.getCameraDebugStream(cameraId, request.auth.sub);
+  }
+
+  @Public()
+  @SkipResourceAccess()
+  @Sse(':cameraId/debug-stream/sse')
+  @ApiOperation({
+    summary: 'Luồng SSE thông tin debug và dữ liệu detection thời gian thực của camera',
+  })
+  @ApiParam({ name: 'cameraId', type: 'string', format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Luồng SSE debug-stream' })
+  @ApiResponse({ status: 401, description: 'Token không hợp lệ hoặc thiếu' })
+  @ApiResponse({ status: 403, description: 'Không có quyền truy cập camera' })
+  @ApiResponse({ status: 404, description: 'Không tìm thấy camera' })
+  streamCameraDebug(
+    @Param('cameraId', ParseUUIDPipe) cameraId: string,
+    @Query('token') token?: string,
+    @Query('intervalMs') intervalMs?: string,
+  ): Promise<Observable<MessageEvent>> {
+    const parsedIntervalMs = intervalMs !== undefined ? Number(intervalMs) : undefined;
+    return this.camerasService.streamCameraDebug(cameraId, token, parsedIntervalMs);
   }
 
   @Post(':cameraId/frigate-sync/retry')

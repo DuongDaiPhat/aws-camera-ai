@@ -5,10 +5,14 @@ import {
   Inject,
   Injectable,
   Logger,
+  MessageEvent,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Observable } from 'rxjs';
 import { randomUUID } from 'crypto';
 import path from 'path';
 import fs from 'fs';
@@ -29,7 +33,13 @@ import type {
   UploadedVideoFile,
 } from './cameras.types';
 import type { BrowserSessionResult } from '../camera-sources/media-mtx.service';
-import type { UserRole } from '../auth/auth.types';
+import {
+  TOKEN_SERVICE,
+  type TokenClaims,
+  type TokenService,
+  type UserRole,
+} from '../auth/auth.types';
+import { isSystemAdmin } from '../auth/system-admin';
 import type {
   ApplyFrigateConfigCommandV1,
   ApplyFrigateConfigResultV1,
@@ -50,6 +60,11 @@ import { FrigateDetectionTrackerService } from '../frigate/frigate-detection-tra
 const DEFAULT_PREVIEW_WIDTH = 1280;
 const DEFAULT_PREVIEW_HEIGHT = 720;
 const PRESIGNED_URL_TTL_SECONDS = 900;
+const DEBUG_SSE_DEFAULT_INTERVAL_MS = 250;
+const DEBUG_SSE_MIN_INTERVAL_MS = 125;
+const DEBUG_SSE_MAX_INTERVAL_MS = 5_000;
+const DEBUG_SSE_HEARTBEAT_MS = 2_000;
+const DEFAULT_CAMERA_OFFLINE_GRACE_MS = 15_000;
 
 function valueOr<T>(value: T | null | undefined, fallback: T): T {
   return value ?? fallback;
@@ -69,6 +84,7 @@ export class CamerasService implements CameraConfigPortV1 {
   >();
   private readonly debugRefreshInFlight = new Map<string, number>();
   private readonly debugCacheGeneration = new Map<string, number>();
+  private readonly staleOnlineSince = new Map<string, number>();
 
   constructor(
     private readonly camerasRepository: CamerasRepository,
@@ -77,6 +93,7 @@ export class CamerasService implements CameraConfigPortV1 {
     private readonly frigateSyncService: FrigateSyncService,
     private readonly detectionTracker: FrigateDetectionTrackerService,
     private readonly configService: ConfigService,
+    @Optional() @Inject(TOKEN_SERVICE) private readonly tokenService?: TokenService,
   ) {}
 
   // -------------------------------------------------------------------
@@ -824,6 +841,7 @@ export class CamerasService implements CameraConfigPortV1 {
     this.debugCacheGeneration.set(cameraId, this.getDebugCacheGeneration(cameraId) + 1);
     this.debugCameraCache.delete(cameraId);
     this.debugSnapshotCache.delete(cameraId);
+    this.staleOnlineSince.delete(cameraId);
   }
 
   private async refreshDebugCamera(cameraId: string): Promise<CameraAggregateRecord | null> {
@@ -962,6 +980,112 @@ export class CamerasService implements CameraConfigPortV1 {
     };
   }
 
+  async streamCameraDebug(
+    cameraId: string,
+    token?: string,
+    intervalMs?: number,
+  ): Promise<Observable<MessageEvent>> {
+    const actor = await this.verifyDebugStreamActor(token);
+    await this.assertCameraStreamAccess(actor, cameraId);
+
+    const tickMs =
+      typeof intervalMs === 'number' && Number.isFinite(intervalMs)
+        ? Math.min(
+            DEBUG_SSE_MAX_INTERVAL_MS,
+            Math.max(DEBUG_SSE_MIN_INTERVAL_MS, Math.round(intervalMs)),
+          )
+        : DEBUG_SSE_DEFAULT_INTERVAL_MS;
+
+    const initialSnapshot = await this.getCameraDebugStream(cameraId, actor.sub);
+
+    return new Observable<MessageEvent>((subscriber) => {
+      let closed = false;
+      let inFlight = false;
+      let lastSignature = this.debugFrameSignature(initialSnapshot);
+      let lastEmitAt = Date.now();
+
+      subscriber.next({ type: 'debug.frame', data: JSON.stringify(initialSnapshot) });
+
+      const timer = setInterval(() => {
+        if (closed || inFlight) return;
+        inFlight = true;
+        void this.getCameraDebugStream(cameraId, actor.sub)
+          .then((snapshot) => {
+            if (closed) return;
+            const signature = this.debugFrameSignature(snapshot);
+            const now = Date.now();
+            if (signature !== lastSignature || now - lastEmitAt >= DEBUG_SSE_HEARTBEAT_MS) {
+              lastSignature = signature;
+              lastEmitAt = now;
+              subscriber.next({ type: 'debug.frame', data: JSON.stringify(snapshot) });
+            }
+          })
+          .catch((error: unknown) => {
+            if (closed) return;
+            if (
+              error instanceof NotFoundException ||
+              error instanceof ForbiddenException ||
+              error instanceof UnauthorizedException
+            ) {
+              closed = true;
+              clearInterval(timer);
+              subscriber.complete();
+            }
+          })
+          .finally(() => {
+            inFlight = false;
+          });
+      }, tickMs);
+
+      return () => {
+        closed = true;
+        clearInterval(timer);
+      };
+    });
+  }
+
+  private async verifyDebugStreamActor(token?: string): Promise<TokenClaims> {
+    if (!token || !this.tokenService) {
+      throw new UnauthorizedException({
+        error: { code: 'UNAUTHORIZED', message: 'Thiếu token xác thực cho SSE debug-stream.' },
+      });
+    }
+    try {
+      return await this.tokenService.verifyAccessToken(token);
+    } catch (error: unknown) {
+      if (error instanceof ForbiddenException) throw error;
+      throw new UnauthorizedException({
+        error: {
+          code: 'INVALID_TOKEN',
+          message: 'Token cho SSE debug-stream không hợp lệ hoặc đã hết hạn.',
+        },
+      });
+    }
+  }
+
+  private async assertCameraStreamAccess(actor: TokenClaims, cameraId: string): Promise<void> {
+    if (isSystemAdmin(actor)) return;
+    const access = await this.camerasRepository.checkCameraAccess(actor.sub, cameraId);
+    if (access === 'NOT_FOUND') {
+      throw new NotFoundException({
+        error: { code: 'CAMERA_NOT_FOUND', message: `Không tìm thấy camera với ID: ${cameraId}` },
+      });
+    }
+    if (access === 'FORBIDDEN') {
+      throw new ForbiddenException('Bạn không có quyền truy cập dữ liệu này.');
+    }
+  }
+
+  private debugFrameSignature(snapshot: CameraDebugStream): string {
+    return JSON.stringify({
+      streamUrl: snapshot.streamUrl,
+      snapshotUrl: snapshot.snapshotUrl,
+      detectionFrames: snapshot.detectionFrames,
+      detections: snapshot.detections,
+      activeZones: snapshot.activeZones,
+    });
+  }
+
   async retryFrigateSync(
     cameraId: string,
     role: UserRole,
@@ -1044,10 +1168,18 @@ export class CamerasService implements CameraConfigPortV1 {
   private async reconcileRuntimeStatus(
     camera: CameraAggregateRecord,
   ): Promise<CameraAggregateRecord> {
-    if (!camera.is_enabled || camera.source_status === 'ONLINE') return camera;
+    if (!camera.is_enabled) {
+      this.staleOnlineSince.delete(camera.id);
+      return camera;
+    }
+
+    if (camera.source_status === 'ONLINE') {
+      return await this.reconcileOnlineCamera(camera);
+    }
 
     try {
       if (!(await this.frigateSyncService.isCameraReceivingFrames(camera.slug))) return camera;
+      this.staleOnlineSince.delete(camera.id);
       await this.cameraSourcesService.markCameraOnline(camera.id);
       return { ...camera, source_status: 'ONLINE' };
     } catch (error) {
@@ -1056,6 +1188,79 @@ export class CamerasService implements CameraConfigPortV1 {
       );
       return camera;
     }
+  }
+
+  private async reconcileOnlineCamera(
+    camera: CameraAggregateRecord,
+  ): Promise<CameraAggregateRecord> {
+    if (
+      typeof this.frigateSyncService.probeCameraReceivingFrames !== 'function' ||
+      typeof this.cameraSourcesService.markCameraOffline !== 'function'
+    ) {
+      return camera;
+    }
+
+    try {
+      const receiving = await this.frigateSyncService.probeCameraReceivingFrames(camera.slug);
+      if (receiving === true || receiving === null) {
+        this.staleOnlineSince.delete(camera.id);
+        return camera;
+      }
+
+      const offlineGraceMs = readPositiveConfigNumber(
+        this.configService,
+        'CAMERA_OFFLINE_GRACE_MS',
+        DEFAULT_CAMERA_OFFLINE_GRACE_MS,
+      );
+      const now = Date.now();
+      const startedAtMs = this.parseTimestampMs(camera.source_started_at);
+      if (startedAtMs !== null && now - startedAtMs < offlineGraceMs) {
+        return camera;
+      }
+
+      const sourceStoppedLocally = this.isLocalSourceInactive(camera);
+      if (!sourceStoppedLocally) {
+        const firstZeroAt = this.staleOnlineSince.get(camera.id);
+        if (firstZeroAt === undefined) {
+          this.staleOnlineSince.set(camera.id, now);
+          return camera;
+        }
+        if (now - firstZeroAt < offlineGraceMs) {
+          return camera;
+        }
+      }
+
+      this.staleOnlineSince.delete(camera.id);
+      await this.cameraSourcesService.markCameraOffline(camera.id);
+      return { ...camera, source_status: 'OFFLINE' };
+    } catch (error) {
+      this.logger.warn(
+        `Khong the doi soat trang thai offline Frigate cho camera ${camera.slug}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return camera;
+    }
+  }
+
+  private isLocalSourceInactive(camera: CameraAggregateRecord): boolean {
+    if (
+      camera.source_type_val === 'VIDEO_FILE' &&
+      typeof this.cameraSourcesService.isSourceRunning === 'function'
+    ) {
+      return !this.cameraSourcesService.isSourceRunning(camera.id);
+    }
+    if (
+      camera.source_type_val === 'BROWSER_WEBCAM' &&
+      typeof this.cameraSourcesService.hasActiveBrowserSession === 'function'
+    ) {
+      return !this.cameraSourcesService.hasActiveBrowserSession(camera.id);
+    }
+    return false;
+  }
+
+  private parseTimestampMs(value?: Date | string | null): number | null {
+    if (!value) return null;
+    const ms = value instanceof Date ? value.getTime() : Date.parse(value);
+    return Number.isFinite(ms) ? ms : null;
   }
 
   private mapDebugDetection(

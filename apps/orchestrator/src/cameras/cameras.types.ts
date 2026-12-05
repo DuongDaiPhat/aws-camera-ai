@@ -92,6 +92,7 @@ export interface CameraAggregateRecord extends CameraRecord {
   source_video_loop: boolean | null;
   source_transport: 'TCP' | 'UDP' | null;
   source_status: CameraSourceRuntimeStatus | null;
+  source_started_at?: Date | null;
   source_error_code: string | null;
   source_error_msg: string | null;
   frigate_detect_width?: number | null;

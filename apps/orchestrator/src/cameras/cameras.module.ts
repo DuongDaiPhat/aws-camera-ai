@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { CameraSourcesModule } from '../camera-sources/camera-sources.module';
 import { FrigateModule } from '../frigate/frigate.module';
 import { StorageModule } from '../storage/storage.module';
@@ -8,7 +9,7 @@ import { CamerasService } from './cameras.service';
 import { CAMERA_CONFIG_PORT_V1 } from '../contracts/vertical-slice.ports';
 
 @Module({
-  imports: [StorageModule, CameraSourcesModule, FrigateModule],
+  imports: [AuthModule, StorageModule, CameraSourcesModule, FrigateModule],
   controllers: [CamerasController],
   providers: [
     CamerasRepository,
