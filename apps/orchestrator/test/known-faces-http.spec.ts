@@ -125,6 +125,43 @@ describe('KnownFacesFilter', () => {
       },
     });
   });
+
+  it('normalizes HttpException responses when body.error is null or body is null', () => {
+    const filter = new KnownFacesFilter();
+
+    const nullErrorBadRequest = hostWithResponse();
+    filter.catch(new HttpException({ error: null }, 400), nullErrorBadRequest.host);
+    expect(nullErrorBadRequest.status).toHaveBeenCalledWith(400);
+    expect(nullErrorBadRequest.json).toHaveBeenCalledWith({
+      error: {
+        code: 'INVALID_IMAGE',
+        message: 'Dữ liệu đăng ký không hợp lệ.',
+        traceId: expect.any(String),
+      },
+    });
+
+    const nullErrorTooLarge = hostWithResponse();
+    filter.catch(new HttpException({ error: null }, 413), nullErrorTooLarge.host);
+    expect(nullErrorTooLarge.status).toHaveBeenCalledWith(413);
+    expect(nullErrorTooLarge.json).toHaveBeenCalledWith({
+      error: {
+        code: 'IMAGE_TOO_LARGE',
+        message: 'Ảnh vượt giới hạn dung lượng.',
+        traceId: expect.any(String),
+      },
+    });
+
+    const nullBody = hostWithResponse();
+    filter.catch(new HttpException(null as unknown as object, 400), nullBody.host);
+    expect(nullBody.status).toHaveBeenCalledWith(400);
+    expect(nullBody.json).toHaveBeenCalledWith({
+      error: {
+        code: 'INVALID_IMAGE',
+        message: 'Dữ liệu đăng ký không hợp lệ.',
+        traceId: expect.any(String),
+      },
+    });
+  });
 });
 
 describe('KnownFacesGuard full branches', () => {

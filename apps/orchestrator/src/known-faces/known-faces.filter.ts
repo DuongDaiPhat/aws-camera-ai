@@ -7,7 +7,13 @@ export class KnownFacesFilter implements ExceptionFilter {
   catch(exception: HttpException, host: ArgumentsHost): void {
     const status = exception.getStatus();
     const body = exception.getResponse();
-    if (typeof body === 'object' && 'error' in body && typeof body.error === 'object') {
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'error' in body &&
+      typeof body.error === 'object' &&
+      body.error !== null
+    ) {
       host.switchToHttp().getResponse<Response>().status(status).json(body);
       return;
     }
