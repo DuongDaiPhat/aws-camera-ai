@@ -243,4 +243,137 @@ describe('WellnessSchedulerService (US-20)', () => {
       );
     });
   });
+
+  describe('Lifecycle, tick(), edge decisions, and computeScheduleOccurrence', () => {
+    it('onModuleInit starts interval and onModuleDestroy clears it', () => {
+      jest.useFakeTimers();
+      try {
+        const tickSpy = jest.spyOn(scheduler, 'tick').mockResolvedValue();
+        scheduler.onModuleInit();
+        expect(tickSpy).toHaveBeenCalledTimes(1);
+        scheduler.onModuleDestroy();
+        scheduler.onModuleDestroy();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('tick runs full pipeline when M5_ENABLED=true and logs errors safely', async () => {
+      (repository as unknown as { materializeOccurrences: jest.Mock }).materializeOccurrences = jest
+        .fn()
+        .mockResolvedValue(1);
+      const mockClient = {
+        query: jest.fn().mockResolvedValue({ rows: [] }),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValue(mockClient as any);
+      repository.claimPendingRuns.mockResolvedValue([]);
+      configService.get.mockImplementation((key: string, fallback?: unknown) =>
+        key === 'M5_ENABLED' ? 'true' : fallback,
+      );
+
+      await scheduler.tick();
+      expect(repository.reclaimExpiredLeases).toHaveBeenCalledTimes(1);
+      expect(
+        (repository as unknown as { materializeOccurrences: jest.Mock }).materializeOccurrences,
+      ).toHaveBeenCalledTimes(1);
+      expect(repository.claimPendingRuns).toHaveBeenCalledTimes(1);
+
+      // Error inside processTimeouts is caught and logged
+      (
+        repository as unknown as { processWellnessTimeouts: jest.Mock }
+      ).processWellnessTimeouts.mockRejectedValueOnce(new Error('db timeout'));
+      await expect(scheduler.tick()).resolves.toBeUndefined();
+    });
+
+    it('marks SKIPPED_DISABLED, SKIPPED_SUPERSEDED, MISSED, active-event superseded, and retries on link failure', async () => {
+      const mockClient = { query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() };
+      repository.getPoolClient.mockResolvedValue(mockClient as any);
+
+      // Disabled schedule
+      repository.getScheduleById.mockResolvedValueOnce({ ...mockSchedule, is_enabled: false });
+      await scheduler.evaluateSingleRun(mockRun);
+      expect(repository.updateRunDecision).toHaveBeenLastCalledWith(
+        mockRun.id,
+        mockRun.lease_token,
+        'SKIPPED_DISABLED',
+        expect.any(Object),
+        mockClient,
+      );
+
+      // Superseded schedule version (schedule.version=2 !== run.schedule_version=1)
+      repository.getScheduleById.mockResolvedValueOnce({ ...mockSchedule, version: 2 });
+      await scheduler.evaluateSingleRun(mockRun);
+      expect(repository.updateRunDecision).toHaveBeenLastCalledWith(
+        mockRun.id,
+        mockRun.lease_token,
+        'SKIPPED_SUPERSEDED',
+        expect.objectContaining({ decisionReason: 'Schedule configuration changed' }),
+        mockClient,
+      );
+
+      // Catch-up window exceeded -> MISSED
+      await scheduler.evaluateSingleRun({
+        ...mockRun,
+        scheduled_for: new Date(Date.now() - 3600_000),
+      });
+      expect(repository.updateRunDecision).toHaveBeenLastCalledWith(
+        mockRun.id,
+        mockRun.lease_token,
+        'MISSED',
+        expect.objectContaining({ decisionReason: 'Scheduler catch-up window exceeded' }),
+        mockClient,
+      );
+
+      // Active unresolved wellness event -> SKIPPED_SUPERSEDED
+      repository.hasActiveUnresolvedWellnessEvent.mockResolvedValueOnce('evt-active');
+      await scheduler.evaluateSingleRun(mockRun);
+      expect(repository.updateRunDecision).toHaveBeenLastCalledWith(
+        mockRun.id,
+        mockRun.lease_token,
+        'SKIPPED_SUPERSEDED',
+        expect.objectContaining({ decisionReason: 'An active resident request already exists' }),
+        mockClient,
+      );
+
+      // Invalid household link -> throws -> calls retryRun
+      (
+        repository as unknown as { verifyResidentHouseholdLink: jest.Mock }
+      ).verifyResidentHouseholdLink.mockResolvedValueOnce(false);
+      await scheduler.evaluateSingleRun(mockRun);
+      expect((repository as unknown as { retryRun: jest.Mock }).retryRun).toHaveBeenCalledWith(
+        mockRun.id,
+        mockRun.lease_token,
+        'Resident household link is no longer valid',
+      );
+    });
+
+    it('computeScheduleOccurrence calculates civil time, skips non-matching weekdays, and returns null on invalid timezone', () => {
+      // 2026-12-07 is Monday (isodow = 1)
+      const monday = new Date('2026-12-07T02:00:00.000Z');
+      const occ = scheduler.computeScheduleOccurrence(
+        { ...mockSchedule, days_of_week: [1], check_at: '09:00', timezone: 'Asia/Ho_Chi_Minh' },
+        monday,
+      );
+      expect(occ).not.toBeNull();
+      expect(occ!.localDate).toBe('2026-12-07');
+      expect(occ!.scheduledFor.toISOString()).toBe('2026-12-07T02:00:00.000Z');
+
+      // Non-matching weekday
+      expect(
+        scheduler.computeScheduleOccurrence(
+          { ...mockSchedule, days_of_week: [2], timezone: 'Asia/Ho_Chi_Minh' },
+          monday,
+        ),
+      ).toBeNull();
+
+      // Invalid timezone -> null
+      expect(
+        scheduler.computeScheduleOccurrence(
+          { ...mockSchedule, timezone: 'Invalid/Timezone' },
+          monday,
+        ),
+      ).toBeNull();
+    });
+  });
 });

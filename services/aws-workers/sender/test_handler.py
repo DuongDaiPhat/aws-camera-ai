@@ -154,6 +154,33 @@ class SenderTests(unittest.TestCase):
         self.sns.list_subscriptions_by_topic.assert_not_called()
         self.sns.publish.assert_not_called()
 
+    def test_personal_email_rejects_missing_destination(self):
+        self.personal_email()
+        self.delivery["destination"] = ""
+        self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
+        self.sns.list_subscriptions_by_topic.assert_not_called()
+        self.sns.publish.assert_not_called()
+
+    def test_personal_email_respects_lambda_time_budget_before_subscription_check(self):
+        self.personal_email()
+        context = MagicMock()
+        context.get_remaining_time_in_millis.side_effect = [
+            30_000,
+            26_000,
+            15_000,
+            11_000,
+            9_000,
+        ]
+        self.assertEqual(
+            self.run_batch(self.job, context=context), {"batchItemFailures": []}
+        )
+        self.assertEqual(self.trace, ["GET", "POST", "PUT", "SQS"])
+        self.sns.list_subscriptions_by_topic.assert_not_called()
+        self.sns.publish.assert_not_called()
+        self.assertEqual(self.cached["payload"]["status"], "FAILED")
+        self.assertFalse(self.cached["payload"]["providerCalled"])
+        self.assertEqual(self.cached["payload"]["reason"], "LAMBDA_TIME_BUDGET")
+
     def run_batch(self, *messages, context=None):
         records = [
             {"messageId": str(i), "body": json.dumps(m)} for i, m in enumerate(messages)

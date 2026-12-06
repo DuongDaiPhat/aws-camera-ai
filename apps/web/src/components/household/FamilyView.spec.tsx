@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   create: vi.fn(),
   createMemberTelegramLink: vi.fn(),
+  saveContact: vi.fn(),
+  removeContact: vi.fn(),
   reload: vi.fn(),
   run: vi.fn(),
   use: vi.fn(),
@@ -18,8 +20,8 @@ vi.mock('@/lib/household-client', () => ({
   removeMember: mocks.remove,
   createMember: mocks.create,
   createMemberTelegramLink: mocks.createMemberTelegramLink,
-  saveContact: vi.fn(),
-  removeContact: vi.fn(),
+  saveContact: mocks.saveContact,
+  removeContact: mocks.removeContact,
 }));
 let root: Root, host: HTMLDivElement;
 function button(label: string) {
@@ -181,5 +183,100 @@ describe('Caregiver family access', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('submits member creation, confirms member removal, and adds/edits/removes emergency contacts', async () => {
+    mocks.use.mockReturnValue({
+      loading: false,
+      error: null,
+      notice: null,
+      busy: false,
+      run: mocks.run,
+      reload: mocks.reload,
+      data: {
+        authProvider: 'jwt',
+        members: [
+          {
+            id: 'owner',
+            fullName: 'Owner',
+            email: 'owner@example.test',
+            role: 'CAREGIVER',
+            telegramLinked: false,
+            grants: [],
+          },
+          {
+            id: 'viewer',
+            fullName: 'Resident',
+            email: 'resident@example.test',
+            role: 'VIEWER',
+            telegramLinked: false,
+            grants: [],
+          },
+        ],
+        cameras: [{ id: 'camera', name: 'Living room' }],
+        contacts: [
+          {
+            id: 'ec-1',
+            name: 'Bác sĩ A',
+            phone: '+84901234567',
+            priority: 1,
+            isEnabled: true,
+          },
+        ],
+      },
+    });
+
+    await act(async () => root.render(<FamilyView />));
+
+    // Create member form submission
+    await act(async () => button('Thêm thành viên').click());
+    const memberForm = host.querySelector<HTMLFormElement>(
+      'form[aria-label="Thêm thành viên gia đình"]',
+    )!;
+    memberForm.querySelector<HTMLInputElement>('input[name=fullName]')!.value = 'New Viewer';
+    memberForm.querySelector<HTMLInputElement>('input[name=email]')!.value = 'new@example.test';
+    memberForm.querySelector<HTMLInputElement>('input[name=password]')!.value = 'StrongPass123!';
+    await act(async () =>
+      memberForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(mocks.create).toHaveBeenCalledWith({
+      fullName: 'New Viewer',
+      email: 'new@example.test',
+      password: 'StrongPass123!',
+    });
+
+    // Confirm removing viewer
+    await act(async () => button('Xóa khỏi hộ').click());
+    await act(async () => button('Xác nhận xóa').click());
+    expect(mocks.remove).toHaveBeenCalledWith('viewer');
+
+    // Add emergency contact
+    await act(async () => button('Thêm liên hệ').click());
+    const contactForm = host.querySelector<HTMLFormElement>('form[aria-label="Liên hệ khẩn cấp"]')!;
+    contactForm.querySelector<HTMLInputElement>('input[name=name]')!.value = 'Con trai';
+    contactForm.querySelector<HTMLInputElement>('input[name=phone]')!.value = '0909888777';
+    await act(async () =>
+      contactForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(mocks.saveContact).toHaveBeenCalledWith(
+      { name: 'Con trai', phone: '0909888777', priority: 1, isEnabled: true },
+      undefined,
+    );
+
+    // Edit existing emergency contact
+    await act(async () => button('Sửa').click());
+    const editForm = host.querySelector<HTMLFormElement>('form[aria-label="Liên hệ khẩn cấp"]')!;
+    await act(async () =>
+      editForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(mocks.saveContact).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Bác sĩ A', phone: '+84901234567' }),
+      'ec-1',
+    );
+
+    // Remove existing emergency contact
+    await act(async () => button('Xóa').click());
+    await act(async () => button('Xác nhận xóa').click());
+    expect(mocks.removeContact).toHaveBeenCalledWith('ec-1');
   });
 });

@@ -587,4 +587,54 @@ describe('Telegram delivery PostgreSQL integration', () => {
     });
     await assertDecision('NOTIFIED', 0);
   });
+
+  it('cho phép thành viên cùng hộ xác nhận (group ACK) từ nhóm Telegram gia đình và chặn người ngoài hộ', async () => {
+    const groupChatId = '-10099887766';
+    await pool.query(
+      `INSERT INTO household_settings (owner_user_id, telegram_group_chat_id, telegram_group_title, telegram_group_linked_at, telegram_group_alerts_enabled)
+       VALUES ($1, $2, 'Gia đình A', now(), TRUE)
+       ON CONFLICT (owner_user_id) DO UPDATE
+       SET telegram_group_chat_id = EXCLUDED.telegram_group_chat_id,
+           telegram_group_title = EXCLUDED.telegram_group_title,
+           telegram_group_linked_at = EXCLUDED.telegram_group_linked_at,
+           telegram_group_alerts_enabled = TRUE`,
+      [userId, groupChatId],
+    );
+    const householdMember = await pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, full_name, role, household_owner_id,
+        telegram_user_id, telegram_chat_id, telegram_linked_at)
+       VALUES ('caregiver2@test.local', 'hash', 'Caregiver 2', 'CAREGIVER', $1,
+        '77777', '77777', now()) RETURNING id`,
+      [userId],
+    );
+    const outsider = await pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, full_name, role,
+        telegram_user_id, telegram_chat_id, telegram_linked_at)
+       VALUES ('stranger-grp@test.local', 'hash', 'Stranger', 'CAREGIVER',
+        '88888', '88888', now()) RETURNING id`,
+    );
+    expect(householdMember.rows[0].id).toBeDefined();
+    expect(outsider.rows[0].id).toBeDefined();
+
+    // Notification gửi vào nhóm gia đình (provider_chat_id = groupChatId)
+    const notifId = await sentNotification(userId, groupChatId, '99');
+
+    // Người ngoài hộ bấm nút trong nhóm -> bị từ chối, sự kiện giữ nguyên NOTIFIED
+    await callbacks.confirm({
+      ...callback(notifId, 90001, 'ok'),
+      actorId: '88888',
+      chatId: groupChatId,
+      messageId: '99',
+    });
+    await assertDecision('NOTIFIED', 0);
+
+    // Thành viên cùng hộ (Caregiver 2) bấm nút IM_OK trong nhóm -> xác nhận thành công -> RESOLVED
+    await callbacks.confirm({
+      ...callback(notifId, 90002, 'ok'),
+      actorId: '77777',
+      chatId: groupChatId,
+      messageId: '99',
+    });
+    await assertDecision('RESOLVED', 1);
+  });
 });
