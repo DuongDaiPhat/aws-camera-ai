@@ -2412,4 +2412,595 @@ describe('FaceRecognitionCoordinatorService (Layers 1-4 E2E Orchestration)', () 
       jest.useRealTimers();
     }
   });
+
+  it('rejects ineligible/ambiguous samples, caps in-flight and sampleInputs, and handles locks/ends during sampling', async () => {
+    let now = 200_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const tracker = {
+      getCanonicalTrackId: (_cam: string, id: string) => id,
+      getActiveDetections: () => [
+        { id: 't-ambig', box: [0.1, 0.1, 0.4, 0.8] },
+        { id: 'other-person', box: [0.5, 0.1, 0.8, 0.8] },
+      ],
+      frames: { get: () => [] },
+    } as unknown as FrigateDetectionTrackerService;
+    const h = buildHarness(
+      {
+        FACE_BEST_SHOT_EARLY_DISPATCH_ENABLED: 'false',
+        FACE_BEST_SHOT_WINDOW_MS: '1000',
+        FACE_BEST_SHOT_MAX_SAMPLES: '1',
+        FACE_MIN_SAMPLE_INTERVAL_MS: '100',
+        FACE_REQUIRE_TIMESTAMPED_FRAME: 'false',
+      },
+      tracker,
+    );
+    const camera = makeCamera();
+
+    // Ineligible events: RESOLVED status & non-person isCreated event
+    await h.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ status: 'RESOLVED' }),
+      after: { id: 't-res', camera: 'cam_front', frame_time: 200, label: 'person', score: 0.9 },
+      isCreated: true,
+      camera,
+    });
+    await h.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ event_type: 'FALL_DETECTED' }),
+      after: { id: 't-fall', camera: 'cam_front', frame_time: 200, label: 'person', score: 0.9 },
+      isCreated: true,
+      camera,
+    });
+    expect(h.assess).not.toHaveBeenCalled();
+
+    // sampleAvailableFrame removes stale expired tracks from sampleInputs
+    await h.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111601', track_id: 't-exp' }),
+      after: { id: 't-exp', camera: 'cam_front', frame_time: 200, label: 'person', score: 0.9 },
+      isCreated: true,
+      camera,
+    });
+    now += 200_000;
+    await expect(
+      h.coordinator.sampleAvailableFrame('cam_front', ['t-exp', 't-exp']),
+    ).resolves.toBeUndefined();
+
+    // AMBIGUOUS_FACE_OWNER rejection on sampleTrack
+    const getTimestampedPersonContext = jest.fn(() => ({
+      capturedAt: now,
+      trackId: 't-ambig',
+      cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+      persons: [
+        { trackId: 't-ambig', boundingBox: { x: 0.05, y: 0.1, width: 0.3, height: 0.8 } },
+        { trackId: 'bystander', boundingBox: { x: 0.5, y: 0.1, width: 0.3, height: 0.8 } },
+      ],
+    }));
+    const getRecognitionHead = jest.fn(async (buf: Buffer) => ({
+      imageBuffer: buf,
+      heightFraction: 0.5,
+    }));
+    Object.assign(
+      (h.coordinator as unknown as { frigateMedia: Record<string, unknown> }).frigateMedia,
+      { getTimestampedPersonContext, getRecognitionHead },
+    );
+    h.getTimestampedPersonCrop.mockResolvedValueOnce(Buffer.from('ambig-crop'));
+    h.assess.mockResolvedValueOnce(
+      makeGateResult({ boundingBox: { x: 0.6, y: 0.2, width: 0.1, height: 0.2 } }),
+    );
+    await h.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({
+        id: '11111111-1111-4111-8111-111111111602',
+        track_id: 't-ambig',
+        dedup_key: undefined,
+      }),
+      after: {
+        id: 't-ambig',
+        camera: 'cam_front',
+        frame_time: 400,
+        start_time: 400,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: true,
+      camera,
+    });
+    expect(h.stateService.getMetrics().gateRejected).toBeGreaterThanOrEqual(1);
+
+    // Advance past minSampleIntervalMs (100ms), start in-flight assess, verify concurrent track is capped,
+    // and lock t-ambig as KNOWN before assess resolves.
+    now += 200;
+    let resolveLockAssess!: (val: FaceQualityGateResult) => void;
+    let enteredAssess!: () => void;
+    const assessEntered = new Promise<void>((resolve) => {
+      enteredAssess = resolve;
+    });
+    h.getTimestampedPersonCrop.mockResolvedValueOnce(Buffer.from('lock-crop'));
+    h.assess.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLockAssess = resolve;
+          enteredAssess();
+        }),
+    );
+    const inFlightSample = h.coordinator.handleTrackEvent({
+      messageType: 'update',
+      event: makeEvent({
+        id: '11111111-1111-4111-8111-111111111603',
+        track_id: 't-ambig',
+        dedup_key: 'frigate:cam_front:t-ambig',
+      }),
+      after: { id: 't-ambig', camera: 'cam_front', frame_time: 401, label: 'person', score: 0.9 },
+      isCreated: false,
+      camera,
+    });
+    await assessEntered;
+
+    // While t-ambig is in flight (cap=1), another track on the same camera does not start assess
+    await h.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111604', track_id: 't-blocked' }),
+      after: { id: 't-blocked', camera: 'cam_front', frame_time: 401, label: 'person', score: 0.9 },
+      isCreated: true,
+      camera,
+    });
+    expect(h.assess).toHaveBeenCalledTimes(2);
+
+    const recAmbig = h.stateService.get('cam_front', 't-ambig', now)!;
+    recAmbig.state = 'KNOWN';
+    resolveLockAssess(
+      makeGateResult({ boundingBox: { x: 0.15, y: 0.2, width: 0.1, height: 0.2 } }),
+    );
+    await inFlightSample;
+
+    // STALE onRecognitionResult is ignored
+    await h.coordinator.onRecognitionResult({
+      eventId: '11111111-1111-4111-8111-111111111603',
+      cameraSlug: 'cam_front',
+      ownerScopeId: camera.owner_user_id!,
+      trackId: 't-ambig',
+      collectionVersion: 1,
+      revision: 1,
+      personStatus: 'KNOWN',
+      disposition: 'STALE',
+    });
+
+    // bestShotMaxSamples cap & handleTrackEnd during PENDING_RECOGNITION
+    const recBlocked = h.stateService.get('cam_front', 't-blocked', now)!;
+    recBlocked.bestShot = {
+      imageBuffer: Buffer.from('shot'),
+      qualityScore: 0.7,
+      embedding: null,
+      embeddingBase64: null,
+      appearanceSignature: null,
+      faceBoundingBox: null,
+      personBox: null,
+      capturedAt: now,
+    };
+    recBlocked.samplesCollected = 1;
+    now += 200;
+    await h.coordinator.handleTrackEvent({
+      messageType: 'update',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111604', track_id: 't-blocked' }),
+      after: { id: 't-blocked', camera: 'cam_front', frame_time: 402, label: 'person', score: 0.9 },
+      isCreated: false,
+      camera,
+    });
+    recBlocked.state = 'PENDING_RECOGNITION';
+    await h.coordinator.handleTrackEvent({
+      messageType: 'end',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111604', track_id: 't-blocked' }),
+      after: { id: 't-blocked', camera: 'cam_front', frame_time: 403, label: 'person', score: 0.9 },
+      isCreated: false,
+      camera,
+    });
+    expect(h.stateService.getMetrics().pendingSkips).toBeGreaterThanOrEqual(1);
+
+    // sampleInputs LRU bound (> 5000 entries)
+    for (let i = 0; i < 5002; i++) {
+      await h.coordinator.handleTrackEvent({
+        messageType: 'end',
+        event: makeEvent({ id: `evt-lru-${i}`, status: 'RESOLVED' }),
+        after: {
+          id: `t-lru-${i}`,
+          camera: 'cam_front',
+          frame_time: 403,
+          label: 'person',
+          score: 0.9,
+        },
+        isCreated: false,
+        camera,
+      });
+    }
+    const sampleInputsMap = (h.coordinator as unknown as { sampleInputs: Map<string, unknown> })
+      .sampleInputs;
+    for (let i = 0; i < 5005; i++) {
+      sampleInputsMap.set(`cam_front:k-${i}`, {});
+    }
+    h.getCroppedSnapshot.mockResolvedValueOnce(null);
+    await h.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111699', track_id: 't-trim' }),
+      after: { id: 't-trim', camera: 'cam_front', frame_time: 404, label: 'person', score: 0.9 },
+      isCreated: true,
+      camera,
+    });
+    expect(sampleInputsMap.size).toBeLessThanOrEqual(5000);
+    h.coordinator.onModuleDestroy();
+  });
+
+  it('covers continuation/spatial-reid guards and window timer reschedule while sampling', async () => {
+    jest.useFakeTimers();
+    try {
+      const now = 500_000;
+      jest.setSystemTime(now);
+      const box = [100, 100, 220, 340];
+      const liveObjects = [
+        { id: 't-new', box, observedAt: now },
+        { id: 'bystander', box: [400, 100, 500, 340], observedAt: now },
+      ];
+      const tracker = {
+        getCanonicalTrackId: (_cam: string, id: string) =>
+          id === 't-canon-match' || id === 't-ended-v1' ? 'canon-shared' : id,
+        frames: { get: () => [{ frameTime: now, objects: liveObjects }] },
+      } as unknown as FrigateDetectionTrackerService;
+      const h = buildHarness(
+        {
+          FACE_BEST_SHOT_EARLY_DISPATCH_ENABLED: 'false',
+          FACE_BEST_SHOT_WINDOW_MS: '500',
+          FACE_REQUIRE_TIMESTAMPED_FRAME: 'false',
+        },
+        tracker,
+      );
+      const camera = makeCamera();
+
+      // Invalid box & disabled spatialReid return null
+      await expect(
+        h.coordinator.resolveContinuationDedupKey(
+          { id: 't-bad', camera: 'cam_front', frame_time: 500, label: 'person', score: 0.9 },
+          camera,
+        ),
+      ).resolves.toBeNull();
+
+      // Seed ended KNOWN track at collectionVersion 1
+      const sig = await computeAppearanceSignature(Buffer.from('same-clothes'));
+      const { record: endedRec } = h.stateService.getOrCreate(
+        {
+          cameraSlug: 'cam_front',
+          trackId: 't-ended-v1',
+          eventId: '11111111-1111-4111-8111-111111111605',
+          cameraId: camera.id,
+          ownerScopeId: camera.owner_user_id!,
+          collectionVersion: 1,
+          sourceSessionId: 's1',
+          canonicalTrackId: 'canon-shared',
+        },
+        now,
+      );
+      h.stateService.markKnownFromLocalCache(endedRec, aliceId, 'Alice', 1, box, now);
+      endedRec.endedAt = now;
+      h.sessionCache.upsertKnown(
+        { ownerScopeId: camera.owner_user_id!, cameraSlug: 'cam_front', collectionVersion: 1 },
+        {
+          knownFaceId: aliceId,
+          personName: 'Alice',
+          trackId: 't-ended-v1',
+          appearanceSignature: sig,
+          lastBox: box,
+          endedAt: now,
+        },
+        now,
+      );
+
+      // Stale collectionVersion -> null
+      h.setCollectionVersion(2);
+      await expect(
+        h.coordinator.resolveContinuationDedupKey(
+          { id: 't-next', camera: 'cam_front', frame_time: 500, label: 'person', score: 0.9, box },
+          camera,
+        ),
+      ).resolves.toBeNull();
+      h.setCollectionVersion(1);
+
+      // assessContinuationHead ambiguous face rejection
+      const getTimestampedPersonContext = jest.fn(() => ({
+        capturedAt: now,
+        trackId: 't-next',
+        cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+        persons: [
+          { trackId: 't-next', boundingBox: { x: 0.05, y: 0.1, width: 0.3, height: 0.8 } },
+          { trackId: 'other', boundingBox: { x: 0.5, y: 0.1, width: 0.3, height: 0.8 } },
+        ],
+      }));
+      Object.assign(
+        (h.coordinator as unknown as { frigateMedia: Record<string, unknown> }).frigateMedia,
+        { getTimestampedPersonContext },
+      );
+      h.getTimestampedPersonCrop.mockResolvedValueOnce(Buffer.from('same-clothes'));
+      h.assess.mockResolvedValueOnce(
+        makeGateResult({ boundingBox: { x: 0.6, y: 0.2, width: 0.1, height: 0.2 } }),
+      );
+      await expect(
+        h.coordinator.resolveContinuationDedupKey(
+          { id: 't-next', camera: 'cam_front', frame_time: 500, label: 'person', score: 0.9, box },
+          camera,
+        ),
+      ).resolves.toBeNull();
+
+      // trySpatialAppearanceReid: !passed && faceCount > 0 rejected for non-matching canonical, accepted for matching canonical
+      Object.assign(
+        (h.coordinator as unknown as { frigateMedia: Record<string, unknown> }).frigateMedia,
+        { getTimestampedPersonContext: undefined },
+      );
+      h.getTimestampedPersonCrop.mockResolvedValueOnce(Buffer.from('same-clothes'));
+      h.assess.mockResolvedValueOnce(
+        makeGateResult({
+          passed: false,
+          faceCount: 1,
+          rejectionReason: 'FACE_TOO_SMALL',
+          embeddingBase64: null,
+          embeddingDim: null,
+        }),
+      );
+      await h.coordinator.handleTrackEvent({
+        messageType: 'new',
+        event: makeEvent({ id: '11111111-1111-4111-8111-111111111611', track_id: 't-no-canon' }),
+        after: {
+          id: 't-no-canon',
+          camera: 'cam_front',
+          frame_time: 500,
+          label: 'person',
+          score: 0.9,
+          box,
+        },
+        isCreated: true,
+        camera,
+      });
+      expect(h.stateService.getMetrics().spatialReidHits).toBe(0);
+
+      // Active absent track with NO_FACE_DETECTED but bystander in live frame -> rejected by isSinglePersonInLiveFrame
+      endedRec.endedAt = null;
+      h.sessionCache.upsertKnown(
+        { ownerScopeId: camera.owner_user_id!, cameraSlug: 'cam_front', collectionVersion: 1 },
+        {
+          knownFaceId: aliceId,
+          personName: 'Alice',
+          trackId: 't-ended-v1',
+          appearanceSignature: sig,
+          lastBox: box,
+          endedAt: null,
+        },
+        now,
+      );
+      h.getTimestampedPersonCrop.mockResolvedValueOnce(Buffer.from('same-clothes'));
+      h.assess.mockResolvedValueOnce(
+        makeGateResult({
+          passed: false,
+          faceCount: 0,
+          rejectionReason: 'NO_FACE_DETECTED',
+          embeddingBase64: null,
+          embeddingDim: null,
+        }),
+      );
+      await h.coordinator.handleTrackEvent({
+        messageType: 'new',
+        event: makeEvent({ id: '11111111-1111-4111-8111-111111111612', track_id: 't-byst' }),
+        after: {
+          id: 't-byst',
+          camera: 'cam_front',
+          frame_time: 500,
+          label: 'person',
+          score: 0.9,
+          box,
+        },
+        isCreated: true,
+        camera,
+      });
+      expect(h.stateService.getMetrics().spatialReidHits).toBe(0);
+
+      // Window timer reschedules when samplingTracks has record.key at timer deadline
+      h.getTimestampedPersonCrop.mockResolvedValueOnce(Buffer.from('timer-crop'));
+      h.assess.mockResolvedValueOnce(makeGateResult({ qualityScore: 0.65 }));
+      await h.coordinator.handleTrackEvent({
+        messageType: 'new',
+        event: makeEvent({ id: '11111111-1111-4111-8111-111111111613', track_id: 't-timer' }),
+        after: { id: 't-timer', camera: 'cam_front', frame_time: 500, label: 'person', score: 0.9 },
+        isCreated: true,
+        camera,
+      });
+      const samplingTracks = (h.coordinator as unknown as { samplingTracks: Set<string> })
+        .samplingTracks;
+      samplingTracks.add('cam_front:t-timer');
+      await jest.advanceTimersByTimeAsync(500);
+      expect(h.enqueueFaceJob).not.toHaveBeenCalled();
+      samplingTracks.delete('cam_front:t-timer');
+      await jest.advanceTimersByTimeAsync(60);
+      expect(h.enqueueFaceJob).toHaveBeenCalledTimes(1);
+
+      h.coordinator.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('covers BullMQ/SQS dispatch, revertFailedDispatch, legacy SQS, and DB/repository error fallbacks', async () => {
+    let now = 600_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const camera = makeCamera();
+
+    const bullH = buildHarness({
+      FACE_JOB_TRANSPORT: 'bullmq',
+      FACE_BEST_SHOT_EARLY_DISPATCH_ENABLED: 'true',
+      FACE_BEST_SHOT_EARLY_DISPATCH_SCORE: '0.8',
+      FACE_REQUIRE_TIMESTAMPED_FRAME: 'false',
+    });
+    bullH.getCroppedSnapshot.mockResolvedValue(Buffer.from('bull-crop'));
+    bullH.assess.mockResolvedValue(makeGateResult({ qualityScore: 0.95 }));
+    await bullH.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111606', track_id: 't-bull' }),
+      after: {
+        id: 't-bull',
+        camera: 'cam_front',
+        frame_time: 600,
+        start_time: 600,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: true,
+      camera,
+    });
+    expect(bullH.faceQueueAdd).toHaveBeenCalledTimes(1);
+
+    // BullMQ add throws -> revertFailedDispatch -> UNDETERMINED
+    bullH.faceQueueAdd.mockRejectedValueOnce(new Error('redis down'));
+    await bullH.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111607', track_id: 't-bull-fail' }),
+      after: {
+        id: 't-bull-fail',
+        camera: 'cam_front',
+        frame_time: 600,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: true,
+      camera,
+    });
+    expect(bullH.stateService.get('cam_front', 't-bull-fail', now)?.state).toBe('UNDETERMINED');
+
+    // Non-improving UNDETERMINED candidate is ignored
+    bullH.assess.mockResolvedValueOnce(makeGateResult({ qualityScore: 0.7 }));
+    now += 5_000;
+    await bullH.coordinator.handleTrackEvent({
+      messageType: 'update',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111607', track_id: 't-bull-fail' }),
+      after: {
+        id: 't-bull-fail',
+        camera: 'cam_front',
+        frame_time: 605,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: false,
+      camera,
+    });
+    expect(bullH.faceQueueAdd).toHaveBeenCalledTimes(2);
+
+    // submitLocalCacheHit catches submit error gracefully
+    bullH.submitAiResult.mockRejectedValueOnce(new Error('ai-results down'));
+    bullH.sessionCache.upsertKnown(
+      { ownerScopeId: camera.owner_user_id!, cameraSlug: 'cam_front', collectionVersion: 1 },
+      {
+        knownFaceId: aliceId,
+        personName: 'Alice',
+        trackId: 't-ended-ok',
+        embedding: new Float32Array([1, 0, 0, 0]),
+        endedAt: now - 1000,
+      },
+      now,
+    );
+    await bullH.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111608', track_id: 't-cache-err' }),
+      after: {
+        id: 't-cache-err',
+        camera: 'cam_front',
+        frame_time: 606,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: true,
+      camera,
+    });
+    expect(bullH.submitAiResult).toHaveBeenCalledTimes(1);
+
+    // Legacy SQS dispatch & non-person skip
+    const legacySqs = buildHarness({
+      FACE_TRACK_OPTIMIZATION_ENABLED: 'false',
+      FACE_JOB_TRANSPORT: 'sqs',
+    });
+    await legacySqs.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ event_type: 'FIRE_SMOKE_DETECTED' }),
+      after: {
+        id: 't-leg-fire',
+        camera: 'cam_front',
+        frame_time: 610,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: true,
+      camera,
+    });
+    await legacySqs.coordinator.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({ id: '11111111-1111-4111-8111-111111111609', track_id: 't-leg-sqs' }),
+      after: { id: 't-leg-sqs', camera: 'cam_front', frame_time: 610, label: 'person', score: 0.9 },
+      isCreated: true,
+      camera,
+    });
+    expect(legacySqs.enqueueFaceJob).toHaveBeenCalledWith(
+      expect.objectContaining({ trackId: 't-leg-sqs', revision: 1 }),
+    );
+
+    // Missing optional dependencies & DB/repo query errors fall back safely
+    const minimalCoord = new FaceRecognitionCoordinatorService(
+      new ConfigService({
+        FACE_JOB_TRANSPORT: 'sqs',
+        FACE_BEST_SHOT_EARLY_DISPATCH_ENABLED: 'true',
+        FACE_BEST_SHOT_EARLY_DISPATCH_SCORE: '0.5',
+        FACE_REQUIRE_TIMESTAMPED_FRAME: 'false',
+      }),
+      new TrackIdentityStateService(),
+      new FaceSessionCacheService(),
+      {
+        assess: jest.fn().mockResolvedValue(makeGateResult({ qualityScore: 0.9 })),
+      } as unknown as FaceQualityGateClient,
+      {
+        getCroppedSnapshot: jest.fn().mockResolvedValue(Buffer.from('c')),
+        getTimestampedPersonCrop: jest.fn().mockResolvedValue(null),
+      } as unknown as FrigateMediaAdapter,
+      { submit: jest.fn() } as unknown as AiResultsService,
+      {
+        getSyncedFaceCollectionVersion: jest.fn().mockRejectedValue(new Error('repo err')),
+      } as unknown as EventsRepository,
+      {
+        query: jest.fn().mockRejectedValue(new Error('db err')),
+      } as unknown as DatabaseService,
+    );
+    await minimalCoord.handleTrackEvent({
+      messageType: 'new',
+      event: makeEvent({
+        id: '11111111-1111-4111-8111-111111111610',
+        track_id: 't-no-queue',
+        camera_id: null,
+      }),
+      after: {
+        id: 't-no-queue',
+        camera: 'cam_front',
+        frame_time: 615,
+        label: 'person',
+        score: 0.9,
+      },
+      isCreated: true,
+      camera: makeCamera({ id: undefined as unknown as string }),
+    });
+    await minimalCoord.onRecognitionResult({
+      eventId: '11111111-1111-4111-8111-111111111610',
+      cameraSlug: 'cam_front',
+      ownerScopeId: camera.owner_user_id!,
+      trackId: 't-no-queue',
+      collectionVersion: 1,
+      revision: 1,
+      personStatus: 'KNOWN',
+      matchedKnownFaceId: aliceId,
+      disposition: 'ACCEPTED',
+    });
+
+    bullH.coordinator.onModuleDestroy();
+    legacySqs.coordinator.onModuleDestroy();
+    minimalCoord.onModuleDestroy();
+  });
 });

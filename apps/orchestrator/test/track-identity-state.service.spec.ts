@@ -183,4 +183,126 @@ describe('TrackIdentityStateService (Layer 1 State Machine)', () => {
     expect(svc.get(baseInput.cameraSlug, baseInput.trackId, 7_000)).toBeNull();
     expect(svc.findByEventId(baseInput.eventId, 7_000)).toBeNull();
   });
+
+  it('covers prototype bank dedup/overflow, revertFailedDispatch, stale/error applyRecognitionResult, capacity eviction, and clear', () => {
+    const svc = new TrackIdentityStateService();
+    const { record } = svc.getOrCreate(baseInput, 1_000);
+
+    // Existing COLLECTING record updates canonicalTrackId, eventDedupKey, and collectionVersion
+    const updated = svc.getOrCreate(
+      {
+        ...baseInput,
+        canonicalTrackId: 'canon-1',
+        eventDedupKey: 'frigate:cam_front:track-1',
+        collectionVersion: 3,
+      },
+      1_100,
+    );
+    expect(updated.created).toBe(false);
+    expect(updated.record.canonicalTrackId).toBe('canon-1');
+    expect(updated.record.eventDedupKey).toBe('frigate:cam_front:track-1');
+    expect(updated.record.collectionVersion).toBe(3);
+
+    // Non-failOpen shot overrides failOpen shot even with lower score
+    svc.updateBestShot(
+      record,
+      {
+        imageBuffer: Buffer.from('failopen'),
+        qualityScore: 0.99,
+        embedding: null,
+        embeddingBase64: null,
+        appearanceSignature: null,
+        faceBoundingBox: null,
+        personBox: null,
+        capturedAt: 1_100,
+        failOpenApplied: true,
+      },
+      1_100,
+    );
+    svc.updateBestShot(
+      record,
+      {
+        imageBuffer: Buffer.from('clean'),
+        qualityScore: 0.5,
+        embedding: null,
+        embeddingBase64: null,
+        appearanceSignature: null,
+        faceBoundingBox: null,
+        personBox: null,
+        capturedAt: 1_200,
+        failOpenApplied: false,
+      },
+      1_200,
+    );
+    expect(record.bestShot?.imageBuffer.toString()).toBe('clean');
+
+    // recordPrototypeSample overflow keeps top qualityScore samples
+    const vec1 = new Float32Array([1, 0, 0]);
+    const vec2 = new Float32Array([0, 1, 0]);
+    const vec3 = new Float32Array([0.99, 0.05, 0]);
+    svc.recordPrototypeSample(record, vec1, 0.5, 2);
+    svc.recordPrototypeSample(record, vec2, 0.9, 2);
+    svc.recordPrototypeSample(record, vec3, 0.7, 2);
+    expect(record.collectedEmbeddings).toHaveLength(2);
+    expect(record.collectedEmbeddings[0]?.qualityScore).toBe(0.9);
+
+    const bank = svc.buildPrototypeBank(vec1, record.collectedEmbeddings, 2, 0.92);
+    expect(bank).toHaveLength(2);
+
+    // markDispatched -> revertFailedDispatch -> applyRecognitionResult stale/error/missing
+    const rev1 = svc.markDispatched(
+      record,
+      {
+        qualityScore: 0.8,
+        embedding: vec1,
+        embeddings: bank,
+        appearanceSignature: null,
+        box: [1, 2, 3, 4],
+      },
+      true,
+      1_300,
+    );
+    expect(rev1).toBe(1);
+    svc.revertFailedDispatch(record, 1_400);
+    expect(record.state).toBe('UNDETERMINED');
+    expect(record.pendingRevision).toBeNull();
+
+    // Revision older than currentRevision is ignored
+    svc.applyRecognitionResult(
+      { eventId: baseInput.eventId, revision: 0, personStatus: 'KNOWN', matchedKnownFaceId: 'k1' },
+      1_500,
+    );
+    expect(record.state).toBe('UNDETERMINED');
+
+    // STALE / errorCode resets to UNDETERMINED
+    svc.applyRecognitionResult(
+      { eventId: baseInput.eventId, revision: 1, personStatus: 'KNOWN', disposition: 'STALE' },
+      1_600,
+    );
+    expect(record.state).toBe('UNDETERMINED');
+
+    // Unknown event returns null
+    expect(
+      svc.applyRecognitionResult(
+        { eventId: 'missing-evt', revision: 1, personStatus: 'UNKNOWN' },
+        1_600,
+      ),
+    ).toBeNull();
+
+    // Enforce max capacity eviction (> 5000) and clear()
+    for (let i = 0; i < 5002; i++) {
+      svc.getOrCreate(
+        {
+          ...baseInput,
+          trackId: `bulk-${i}`,
+          eventId: `evt-${i}`,
+        },
+        2_000,
+      );
+    }
+    expect(svc.get('cam_front', 'bulk-0', 2_000)).toBeNull();
+    expect(svc.get('cam_front', 'bulk-5001', 2_000)).not.toBeNull();
+    svc.clear();
+    expect(svc.get('cam_front', 'bulk-5001', 2_000)).toBeNull();
+  });
 });
