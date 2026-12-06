@@ -10,11 +10,12 @@ import { Test } from '@nestjs/testing';
 import type { TokenClaims } from '../src/auth/auth.types';
 import { RolesGuard } from '../src/auth/roles.guard';
 import type { CamerasRepository } from '../src/cameras/cameras.repository';
-import type { DatabaseService } from '../src/database/database.service';
+import type { Pool } from 'pg';
+import { DatabaseService } from '../src/database/database.service';
 import { PoseFrameConsumer } from '../src/fall-detection/consumer/pose-frame.consumer';
 import type { FallIncidentCoordinator } from '../src/fall-detection/coordinator/fall-incident.coordinator';
 import { FireIncidentsRepository } from '../src/fire/fire-incidents.repository';
-import type { HouseholdAccessService } from '../src/household/household-access.service';
+import { HouseholdAccessService } from '../src/household/household-access.service';
 import { HouseholdAiModulesController } from '../src/household/household-ai-modules.controller';
 import { HouseholdAiModulesService } from '../src/household/household-ai-modules.service';
 import { confirmedFire } from './fire-fixtures';
@@ -151,6 +152,42 @@ describe('HouseholdAiModulesService', () => {
 
     await expect(service.get(caregiver)).rejects.toThrow(ForbiddenException);
     expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back household AI settings when the audit insert fails', async () => {
+    const failure = new Error('audit write failed');
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ m1_face_enabled: false }] })
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({ rows: [] });
+    const release = jest.fn();
+    const db = new DatabaseService({
+      query: jest.fn().mockResolvedValue({ rows: [{ owner: 'household-owner-1' }] }),
+      connect: jest.fn().mockResolvedValue({ query, release }),
+    } as unknown as Pool);
+    const service = new HouseholdAiModulesService(
+      db,
+      new HouseholdAccessService(db),
+      new ConfigService({}),
+    );
+    const input = { m1Face: false, m2aFall: true, m3Fire: false, m4Zone: true, m5Wellness: false };
+
+    await expect(service.update(caregiver, input)).rejects.toBe(failure);
+    expect(query.mock.calls).toEqual([
+      ['BEGIN'],
+      [
+        expect.stringContaining('INSERT INTO household_ai_module_settings'),
+        ['household-owner-1', false, true, false, true, false, caregiver.sub],
+      ],
+      [
+        expect.stringContaining('INSERT INTO audit_logs'),
+        [caregiver.sub, 'HOUSEHOLD_AI_MODULES_UPDATED', 'household-owner-1', JSON.stringify(input)],
+      ],
+      ['ROLLBACK'],
+    ]);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });
 
