@@ -9,6 +9,7 @@ import {
   fetchCameraSnapshot,
   fetchCameraSource,
   retryFrigateSync,
+  subscribeCameraDebugStream,
   testRtspConnection,
   uploadCameraVideo,
   updateCamera,
@@ -341,6 +342,169 @@ describe('cameras-client (Slice CAM)', () => {
         expect.stringContaining(`/cameras/${mockCamera.id}/source/video`),
         expect.objectContaining({ method: 'DELETE' }),
       );
+    });
+  });
+
+  describe('subscribeCameraDebugStream', () => {
+    it('returns a no-op cleanup when EventSource is unavailable', () => {
+      const stop = subscribeCameraDebugStream(mockCamera.id, 250, { onFrame: vi.fn() });
+      expect(() => stop()).not.toThrow();
+    });
+
+    it('connects to SSE, parses debug.frame payloads, handles token changes, errors and cleanup', async () => {
+      const created: Array<{
+        url: string;
+        listeners: Map<string, (event: MessageEvent) => void>;
+        close: ReturnType<typeof vi.fn>;
+      }> = [];
+
+      class MockEventSource {
+        listeners = new Map<string, (event: MessageEvent) => void>();
+        close = vi.fn();
+        constructor(public url: string) {
+          created.push({ url, listeners: this.listeners, close: this.close });
+        }
+        addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+          this.listeners.set(type, listener);
+        }
+      }
+
+      vi.stubGlobal('window', Object.assign(new EventTarget(), { EventSource: MockEventSource }));
+      vi.stubGlobal('EventSource', MockEventSource);
+
+      const onErrorMissing = vi.fn();
+      const stopMissing = subscribeCameraDebugStream(mockCamera.id, 250, {
+        onFrame: vi.fn(),
+        onError: onErrorMissing,
+      });
+      expect(onErrorMissing).toHaveBeenCalledOnce();
+      expect(created).toHaveLength(0);
+      stopMissing();
+
+      setAccessToken('tok-1');
+      const onFrame = vi.fn();
+      const onOpen = vi.fn();
+      const onError = vi.fn();
+      const stop = subscribeCameraDebugStream(mockCamera.id, 125, { onFrame, onOpen, onError });
+
+      expect(created).toHaveLength(1);
+      expect(created[0].url).toContain(`/cameras/${mockCamera.id}/debug-stream/sse?`);
+      expect(created[0].url).toContain('token=tok-1');
+      expect(created[0].url).toContain('intervalMs=125');
+
+      created[0].listeners.get('open')?.({} as MessageEvent);
+      expect(onOpen).toHaveBeenCalledOnce();
+
+      created[0].listeners.get('debug.frame')?.({
+        data: JSON.stringify({ cameraId: mockCamera.id, streamUrl: '/s1', detections: [] }),
+      } as MessageEvent);
+      expect(onFrame).toHaveBeenCalledWith(expect.objectContaining({ cameraId: mockCamera.id }));
+
+      // Malformed JSON is ignored safely.
+      created[0].listeners.get('debug.frame')?.({ data: '{bad json' } as MessageEvent);
+      expect(onFrame).toHaveBeenCalledTimes(1);
+
+      // Token refresh reconnects seamlessly.
+      setAccessToken('tok-2');
+      expect(created[0].close).toHaveBeenCalledOnce();
+      expect(created).toHaveLength(2);
+      expect(created[1].url).toContain('token=tok-2');
+
+      // Transient error refreshes session token and reconnects with bounded backoff
+      // before invoking onError fallback after exhausting retry attempts.
+      vi.useFakeTimers();
+      try {
+        vi.stubGlobal(
+          'fetch',
+          vi.fn().mockImplementation(async (input: string) => {
+            if (input.includes('/auth/config')) {
+              return jsonResponse({ provider: 'jwt' });
+            }
+            return jsonResponse({ accessToken: 'tok-refreshed' });
+          }),
+        );
+
+        created[1].listeners.get('error')?.({} as MessageEvent);
+        expect(created[1].close).toHaveBeenCalledOnce();
+        expect(onError).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(created).toHaveLength(3);
+        expect(created[2].url).toContain('token=tok-refreshed');
+
+        // Second consecutive error backs off to 2000ms and retries once more.
+        created[2].listeners.get('error')?.({} as MessageEvent);
+        expect(onError).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(created).toHaveLength(4);
+
+        // Third consecutive error exhausts retries and triggers HTTP fallback.
+        created[3].listeners.get('error')?.({} as MessageEvent);
+        expect(onError).toHaveBeenCalledOnce();
+
+        // Token cleared cancels pending reconnect timer cleanly.
+        setAccessToken('tok-3');
+        expect(created).toHaveLength(5);
+        setAccessToken(null);
+        expect(created[4].close).toHaveBeenCalledOnce();
+
+        setAccessToken('tok-4');
+        expect(created).toHaveLength(6);
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+        created[5].listeners.get('error')?.({} as MessageEvent);
+        setAccessToken(null);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(onError).toHaveBeenCalledOnce();
+      } finally {
+        stop();
+        vi.useRealTimers();
+      }
+    });
+
+    it('invokes onError when session refresh returns null during reconnect', async () => {
+      const created: Array<{
+        url: string;
+        listeners: Map<string, (event: MessageEvent) => void>;
+        close: ReturnType<typeof vi.fn>;
+      }> = [];
+
+      class MockEventSource {
+        listeners = new Map<string, (event: MessageEvent) => void>();
+        close = vi.fn();
+        constructor(public url: string) {
+          created.push({ url, listeners: this.listeners, close: this.close });
+        }
+        addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+          this.listeners.set(type, listener);
+        }
+      }
+
+      vi.stubGlobal('window', Object.assign(new EventTarget(), { EventSource: MockEventSource }));
+      vi.stubGlobal('EventSource', MockEventSource);
+      vi.useFakeTimers();
+      setAccessToken('tok-initial');
+      const onError = vi.fn();
+      const stop = subscribeCameraDebugStream(mockCamera.id, 125, {
+        onFrame: vi.fn(),
+        onError,
+      });
+      try {
+        expect(created).toHaveLength(1);
+
+        vi.stubGlobal(
+          'fetch',
+          vi.fn().mockImplementation(async () => {
+            setAccessToken(null);
+            return new Response(null, { status: 401 });
+          }),
+        );
+        created[0].listeners.get('error')?.({} as MessageEvent);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(onError).toHaveBeenCalledOnce();
+      } finally {
+        stop();
+        vi.useRealTimers();
+      }
     });
   });
 });

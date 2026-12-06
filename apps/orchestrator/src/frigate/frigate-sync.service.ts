@@ -97,6 +97,14 @@ export class FrigateSyncService {
     }
   }
 
+  async probeCameraReceivingFrames(slug: string): Promise<boolean | null> {
+    try {
+      return await this.frigateClient.probeCameraReceivingFrames(slug);
+    } catch {
+      return null;
+    }
+  }
+
   private async executeSync(
     cameraId: string,
     expectedVersion?: number,

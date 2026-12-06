@@ -196,6 +196,7 @@ export interface EventsStreamHandlers {
   onCreated: (event: UIEventItem) => void;
   onUpdated: (event: UIEventItem) => void;
   onResume?: () => void;
+  onConnectionChange?: (connected: boolean) => void;
 }
 
 const SSE_RECONNECT_BASE_MS = 2000;
@@ -211,9 +212,16 @@ export function subscribeEventsStream(handlers: EventsStreamHandlers): () => voi
   }
 
   let closed = false;
+  let isConnected = false;
   let eventSource: EventSource | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempts = 0;
+
+  function setConnected(nextConnected: boolean): void {
+    if (isConnected === nextConnected) return;
+    isConnected = nextConnected;
+    handlers.onConnectionChange?.(nextConnected);
+  }
 
   function forward(handle: (event: UIEventItem) => void) {
     return (message: MessageEvent) => {
@@ -231,6 +239,7 @@ export function subscribeEventsStream(handlers: EventsStreamHandlers): () => voi
       eventSource.close();
       eventSource = null;
     }
+    setConnected(false);
   }
 
   function clearReconnect(): void {
@@ -262,6 +271,7 @@ export function subscribeEventsStream(handlers: EventsStreamHandlers): () => voi
     next.addEventListener('event.updated', forward(handlers.onUpdated));
     next.addEventListener('open', () => {
       reconnectAttempts = 0;
+      setConnected(true);
     });
     next.addEventListener('error', () => {
       if (closed || eventSource !== next) return;

@@ -205,6 +205,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-height: 39px;
   font-size: 10px;
   color: #9a85ab;
   padding-top: 12px;
@@ -329,6 +330,9 @@
   .cameraPanel {
     min-height: 440px;
   }
+  .placeholder {
+    min-height: 399px;
+  }
   .noSignal > span {
     display: none;
   }
@@ -348,6 +352,13 @@
     padding: 12px;
     border-radius: 18px;
     min-height: 0;
+  }
+  .placeholder {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+    margin-bottom: 39px;
   }
   .sectionHeading > .selectWrap {
     flex: 1;

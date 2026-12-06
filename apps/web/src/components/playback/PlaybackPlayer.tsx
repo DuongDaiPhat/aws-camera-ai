@@ -38,7 +38,7 @@ export function PlaybackPlayer({
   onPosition,
   onPlaybackError,
 }: Props) {
-  const clip = usePlaybackClip(cameraId, segment);
+  const clip = usePlaybackClip(cameraId, segment, { keepCached: true });
   const video = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 1280, height: 720 });

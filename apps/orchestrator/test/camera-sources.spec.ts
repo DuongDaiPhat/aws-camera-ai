@@ -48,10 +48,12 @@ describe('CameraSourcesService', () => {
   const runner = {
     start: jest.fn(),
     stop: jest.fn(),
+    isRunning: jest.fn(),
   };
   const mediaMtx = {
     isOwnRtspPath: jest.fn(),
     revokeBrowserSession: jest.fn(),
+    hasActiveSession: jest.fn(),
   };
   const repository = {
     updateRuntimeStatus: jest.fn(),
@@ -146,5 +148,18 @@ describe('CameraSourcesService', () => {
     } finally {
       logError.mockRestore();
     }
+  });
+
+  it('marks cameras offline and exposes local runner and browser session activity', async () => {
+    runner.isRunning.mockReturnValue(false);
+    mediaMtx.hasActiveSession.mockReturnValue(true);
+
+    await service.markCameraOffline('camera-1');
+
+    expect(repository.updateRuntimeStatus).toHaveBeenCalledWith('camera-1', 'OFFLINE');
+    expect(service.isSourceRunning('camera-1')).toBe(false);
+    expect(service.hasActiveBrowserSession('camera-1')).toBe(true);
+    expect(runner.isRunning).toHaveBeenCalledWith('camera-1');
+    expect(mediaMtx.hasActiveSession).toHaveBeenCalledWith('camera-1');
   });
 });
