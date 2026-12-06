@@ -177,25 +177,118 @@ describe('useLivePersonDetections', () => {
     await renderHarness({ data: noServerTime, cameraId: 'cam-2', enabled: true });
     expect(latestOutput).toEqual([]);
 
-    // Switch back and simulate >2s stream rewind (exercises clockRef & lastTime rewind branches).
-    // Note: useLivePersonDetections does not call tracker.clear() on rewind, so LivePersonTracker
-    // keeps frameTime=6000 (x=0.25) and ignores frameTime=1000 until frameTime > 6000 (reported defect).
+    // Switch back and simulate >2s stream rewind: tracker and clock must reset so
+    // post-rewind detections at smaller frameTimes are tracked instead of dropped.
     await renderHarness({
-      data: buildStream('cam-1', 6000, 0.25, 6500),
+      data: buildStream('cam-1', 6000, 0.25, 6500, 'pre-rewind'),
       cameraId: 'cam-1',
       enabled: true,
     });
     await flushRaf(16);
     expect(latestOutput).toHaveLength(1);
+    expect(latestOutput[0].id).toBe('pre-rewind');
     expect(latestOutput[0].x).toBeCloseTo(0.25, 4);
 
     await renderHarness({
-      data: buildStream('cam-1', 1000, 0.5, 1000),
+      data: buildStream('cam-1', 1000, 0.5, 1000, 'post-rewind'),
       cameraId: 'cam-1',
       enabled: true,
     });
     await flushRaf(16);
     expect(latestOutput).toHaveLength(1);
+    expect(latestOutput[0].id).toBe('post-rewind');
+    expect(latestOutput[0].x).toBeCloseTo(0.5, 4);
+  });
+
+  it('tracks rewound detections across delayed RAF and mixed pre/post-rewind batches while ignoring <=2s jitter', async () => {
+    await renderHarness({
+      data: buildStream('cam-1', 6000, 0.2, 6000, 'initial'),
+      cameraId: 'cam-1',
+      enabled: true,
+      sourceType: 'VIDEO_FILE',
+    });
+    await flushRaf(16);
+    expect(latestOutput).toHaveLength(1);
+    expect(latestOutput[0].x).toBeCloseTo(0.2, 4);
+
+    // Out-of-order poll within 2000ms must not clear tracker or overwrite clock
+    await renderHarness({
+      data: buildStream('cam-1', 4500, 0.8, 4500, 'minor-jitter'),
+      cameraId: 'cam-1',
+      enabled: true,
+      sourceType: 'VIDEO_FILE',
+    });
+    await flushRaf(16);
+    expect(latestOutput).toHaveLength(1);
+    expect(latestOutput[0].id).toBe('initial');
+    expect(latestOutput[0].x).toBeCloseTo(0.2, 4);
+
+    // Boundary rewind (>2000ms) with delayed RAF (>16ms) must still reset lastTime cleanly
+    await renderHarness({
+      data: buildStream('cam-1', 3999, 0.55, 4050, 'boundary-rewind'),
+      cameraId: 'cam-1',
+      enabled: true,
+      sourceType: 'VIDEO_FILE',
+    });
+    await flushRaf(50);
+    expect(latestOutput).toHaveLength(1);
+    expect(latestOutput[0].id).toBe('boundary-rewind');
+    expect(latestOutput[0].x).toBeCloseTo(0.55, 4);
+
+    // Batch spanning a loop boundary keeps only post-rewind frames
+    const mixedBatch = {
+      cameraId: 'cam-1',
+      serverTime: 1120,
+      detectionFrames: [
+        {
+          frameTime: 6100,
+          detections: [
+            {
+              id: 'stale-tail',
+              label: 'person',
+              confidence: 0.9,
+              box: [0.1, 0.1, 0.8, 0.3],
+              observedAt: 6100,
+            },
+          ],
+        },
+        {
+          frameTime: 1000,
+          detections: [
+            {
+              id: 'loop-1',
+              label: 'person',
+              confidence: 0.95,
+              box: [0.1, 0.7, 0.8, 0.9],
+              observedAt: 1000,
+            },
+          ],
+        },
+        {
+          frameTime: 1080,
+          detections: [
+            {
+              id: 'loop-1',
+              label: 'person',
+              confidence: 0.95,
+              box: [0.1, 0.72, 0.8, 0.92],
+              observedAt: 1080,
+            },
+          ],
+        },
+      ],
+    } as unknown as CameraDebugStream;
+
+    await renderHarness({
+      data: mixedBatch,
+      cameraId: 'cam-1',
+      enabled: true,
+      sourceType: 'VIDEO_FILE',
+    });
+    await flushRaf(16);
+    expect(latestOutput).toHaveLength(1);
+    expect(latestOutput[0].id).toBe('loop-1');
+    expect(latestOutput[0].x).toBeGreaterThanOrEqual(0.7);
   });
 
   it('cancels scheduled requestAnimationFrame on unmount', async () => {
