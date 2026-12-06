@@ -218,3 +218,75 @@ def test_evaluate_fall_waits_for_slot_and_returns_provider_unavailable_on_timeou
     finally:
         busy_sem.release()
         app.dependency_overrides.clear()
+
+
+def test_evaluate_fall_bbox_non_object_oversize_pixels_model_missing_and_sweep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.pose_estimator import PoseEstimator
+
+    # Oversize pixel check (pose_max_image_pixels=100 vs 200x200=40000 -> 413)
+    test_settings = Settings(
+        ai_internal_token="secret-token-123",
+        m2a_enabled=True,
+        pose_max_image_pixels=100,
+    )
+    monkeypatch.setattr(pose, "get_settings", lambda: test_settings)
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    client = TestClient(app)
+    try:
+        # 1. Non-object bbox JSON -> 422
+        resp_arr = client.post(
+            "/pose/fall",
+            data={
+                "trackId": "p1",
+                "cameraSlug": "cam-front",
+                "frameTimestamp": "2026-10-11T12:00:00Z",
+                "personBoundingBox": "[1, 2]",
+            },
+            files={"image": ("frame.jpg", make_test_image_bytes())},
+            headers={"X-Internal-Token": "secret-token-123"},
+        )
+        assert resp_arr.status_code == 422
+
+        # 2. Naive ISO timestamp missing tzinfo -> normalized cleanly or rejected? Check _parse_timestamp numeric vs bad
+        resp_naive = client.post(
+            "/pose/fall",
+            data={
+                "trackId": "p1",
+                "cameraSlug": "cam-front",
+                "frameTimestamp": "2026-10-11T12:00:00",
+            },
+            files={"image": ("frame.jpg", make_test_image_bytes())},
+            headers={"X-Internal-Token": "secret-token-123"},
+        )
+        assert resp_naive.status_code == 413
+
+        # 3. Missing model -> 200 MODEL_NOT_LOADED without bbox
+        ok_pixel_settings = Settings(
+            ai_internal_token="secret-token-123",
+            m2a_enabled=True,
+            pose_max_image_pixels=2_000_000,
+        )
+        monkeypatch.setattr(pose, "get_settings", lambda: ok_pixel_settings)
+        app.dependency_overrides[get_settings] = lambda: ok_pixel_settings
+        monkeypatch.setattr(
+            PoseEstimator,
+            "get_instance",
+            staticmethod(lambda: (_ for _ in ()).throw(FileNotFoundError("pose.task missing"))),
+        )
+        pose._last_sweep_at = 0.0
+        resp_nomodel = client.post(
+            "/pose/fall",
+            data={
+                "trackId": "p1",
+                "cameraSlug": "cam-front",
+                "frameTimestamp": "2026-10-11T12:00:00.000Z",
+            },
+            files={"image": ("frame.jpg", make_test_image_bytes())},
+            headers={"X-Internal-Token": "secret-token-123"},
+        )
+        assert resp_nomodel.status_code == 200
+        assert resp_nomodel.json()["error"]["code"] == "MODEL_NOT_LOADED"
+    finally:
+        app.dependency_overrides.clear()

@@ -129,8 +129,132 @@ def test_pose_estimator_close_closes_both_landmarkers_and_handles_error() -> Non
     full_lm = FakeClosable(should_fail=False)
     estimator._landmarker = roi_lm
     estimator._full_frame_landmarker = full_lm
-
     estimator.close()
-
     assert roi_lm.closed is True
     assert full_lm.closed is True
+
+
+def test_pose_estimator_init_singleton_and_crop_edge_cases(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import pose_estimator as pe
+
+    with pytest.raises(FileNotFoundError):
+        PoseEstimator(model_path=tmp_path / "missing_pose.task")
+
+    fake_model = tmp_path / "pose_landmarker_lite.task"
+    fake_model.write_bytes(b"fake-tflite")
+
+    class FakeLandmarker:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def detect(self, _img):
+            return SimpleNamespace(pose_landmarks=[])
+
+        def close(self) -> None:
+            self.closed = True
+
+    created: list[FakeLandmarker] = []
+
+    def fake_create(_options):
+        lm = FakeLandmarker()
+        created.append(lm)
+        return lm
+
+    monkeypatch.setattr(pe.vision.PoseLandmarker, "create_from_options", staticmethod(fake_create))
+    PoseEstimator.reset_instance()
+    try:
+        from app.config import get_settings
+
+        monkeypatch.setenv("POSE_MODEL_PATH", str(fake_model))
+        get_settings.cache_clear()
+        inst = PoseEstimator.get_instance()
+        assert inst is PoseEstimator.get_instance()
+        assert len(created) == 2
+
+        blank = np.zeros((100, 100, 3), dtype=np.uint8)
+        # None bbox uses full image dimensions cleanly
+        assert inst._crop_roi(blank, None, 100, 100)[1:] == (100, 100, 0, 0, 1.0, 1.0)
+        # Degenerate zero-width bbox returns DEGENERATE_BBOX
+        _, _, ok, reason = inst.estimate(
+            blank, person_bbox={"x": 0.5, "y": 0.5, "width": 0.0, "height": 0.0}
+        )
+        assert ok is False and reason == "DEGENERATE_BBOX"
+    finally:
+        PoseEstimator.reset_instance()
+        monkeypatch.delenv("POSE_MODEL_PATH", raising=False)
+        get_settings.cache_clear()
+
+
+def test_pose_estimator_select_and_estimate_geometry_branches() -> None:
+    import threading
+
+    estimator = PoseEstimator.__new__(PoseEstimator)
+    estimator._min_visibility = 0.6
+    estimator._min_association_iou = 0.3
+    estimator._padding_ratio = 0.1
+    estimator._infer_lock = threading.Lock()
+
+    short_pose = [SimpleNamespace(x=0.5, y=0.5, z=0.0, visibility=0.9) for _ in range(10)]
+    selected, reason = estimator._select_pose([short_pose], None, 100, 100, 100, 100, 0, 0)
+    assert selected is None and reason == "INCOMPLETE_KEYPOINTS"
+
+    nan_pose = [SimpleNamespace(x=0.5, y=0.5, z=0.0, visibility=0.9) for _ in range(33)]
+    nan_pose[11].visibility = float("nan")
+    selected, reason = estimator._select_pose([nan_pose], None, 100, 100, 100, 100, 0, 0)
+    assert selected is None and reason == "LOW_VISIBILITY"
+
+    valid_roi_standing = [
+        SimpleNamespace(
+            x=0.1 if i % 2 == 0 else 0.9, y=0.1 if i < 20 else 0.9, z=0.0, visibility=0.95
+        )
+        for i in range(33)
+    ]
+    valid_full_standing = [
+        SimpleNamespace(
+            x=0.3 if i % 2 == 0 else 0.7, y=0.1 if i < 20 else 0.9, z=0.0, visibility=0.95
+        )
+        for i in range(33)
+    ]
+    degenerate_pose = [SimpleNamespace(x=0.5, y=0.5, z=0.0, visibility=0.95) for _ in range(33)]
+
+    class FakeLandmarker:
+        def __init__(self, poses):
+            self._poses = poses
+
+        def detect(self, _img):
+            return SimpleNamespace(pose_landmarks=self._poses)
+
+    blank = np.zeros((200, 200, 3), dtype=np.uint8)
+    # 1. Valid ROI estimation succeeds directly
+    estimator._landmarker = FakeLandmarker([valid_roi_standing])
+    estimator._full_frame_landmarker = FakeLandmarker([])
+    kps, geom, ok, reason = estimator.estimate(
+        blank, person_bbox={"x": 0.2, "y": 0.1, "width": 0.6, "height": 0.8}
+    )
+    assert ok is True and reason == "NORMAL_POSTURE" and kps is not None and geom is not None
+
+    # 2. ROI yields degenerate geometry -> fallback full-frame recovers valid pose
+    degenerate_roi = [
+        SimpleNamespace(x=0.1 if i % 2 == 0 else 0.9, y=0.5, z=0.0, visibility=0.95)
+        for i in range(33)
+    ]
+    estimator._landmarker = FakeLandmarker([degenerate_roi])
+    estimator._full_frame_landmarker = FakeLandmarker([valid_full_standing])
+    kps, geom, ok, reason = estimator.estimate(
+        blank, person_bbox={"x": 0.3, "y": 0.1, "width": 0.4, "height": 0.8}
+    )
+    assert ok is True and reason == "NORMAL_POSTURE" and geom is not None
+
+    # 3. ROI yields degenerate geometry with full frame & empty fallback -> LOW_VISIBILITY
+    estimator._landmarker = FakeLandmarker([degenerate_pose])
+    estimator._full_frame_landmarker = FakeLandmarker([degenerate_pose])
+    kps, geom, ok, reason = estimator.estimate(blank, person_bbox=None)
+    assert ok is False and reason == "LOW_VISIBILITY" and kps is not None and geom is None
+    assert (
+        estimator._fallback_full_frame(
+            blank, 200, 200, 1.0, 1.0, {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}
+        )
+        is None
+    )

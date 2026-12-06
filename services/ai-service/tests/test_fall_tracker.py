@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from app.services.fall_tracker import FallTracker
 from app.services.fall_tracker_registry import FallTrackerRegistry
 from app.services.pose_geometry import NormalizedKeypoint, PoseGeometry
@@ -502,3 +504,35 @@ def test_fall_tracker_candidate_cancelled_by_rest_area_and_timeouts() -> None:
     assert should_evict is False
     assert tracker_sweep_timeout.state == "CANCELLED"
     assert tracker_sweep_timeout.reason == "CANDIDATE_TIMEOUT"
+
+
+def test_fall_tracker_registry_eviction_and_ttl_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import get_settings
+    from app.services.fall_tracker_registry import FallTrackerRegistry
+
+    FallTrackerRegistry.reset_instance()
+    monkeypatch.setenv("POSE_MAX_TRACKS", "2")
+    monkeypatch.setenv("POSE_TRACK_TTL_SECONDS", "10")
+    get_settings.cache_clear()
+    try:
+        reg = FallTrackerRegistry.get_instance()
+        t1 = reg.get_tracker("cam", "s1", "t1")
+        t2 = reg.get_tracker("cam", "s1", "t2")
+        assert len(reg._trackers) == 2
+        # Adding t3 exceeds POSE_MAX_TRACKS=2 -> evicts oldest t1
+        t3 = reg.get_tracker("cam", "s1", "t3")
+        assert ("cam", "s1", "t1") not in reg._trackers
+        assert reg.get_tracker("cam", "s1", "t2") is t2
+        assert reg.get_tracker("cam", "s1", "t3") is t3
+
+        # Make t2 stale beyond POSE_TRACK_TTL_SECONDS=10 -> sweep_all removes t2
+        t2.last_valid_pose_at = datetime.now(UTC) - timedelta(seconds=30)
+        removed = reg.sweep_all()
+        assert removed >= 1
+        assert ("cam", "s1", "t2") not in reg._trackers
+        assert t1 is not t3
+    finally:
+        FallTrackerRegistry.reset_instance()
+        monkeypatch.delenv("POSE_MAX_TRACKS", raising=False)
+        monkeypatch.delenv("POSE_TRACK_TTL_SECONDS", raising=False)
+        get_settings.cache_clear()

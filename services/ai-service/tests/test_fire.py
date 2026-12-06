@@ -63,9 +63,19 @@ def test_invalid_timezone_and_oversize_rejected(fire_client) -> None:
 
 
 def test_three_real_http_observations_confirm_and_duplicate_replays(
-    fire_client, monkeypatch
+    monkeypatch,
 ) -> None:
-    client, service = fire_client
+    service = FireService(
+        Settings(
+            _env_file=None,
+            m3_enabled=True,
+            fire_frame_max_age_seconds=5.0,
+            fire_max_frame_gap_seconds=5.0,
+        )
+    )
+    app.dependency_overrides[authenticate] = lambda: None
+    monkeypatch.setattr("app.routers.fire.get_fire_service", lambda: service)
+    client = TestClient(app)
     monkeypatch.setattr(
         service.detector,
         "detect",
@@ -77,15 +87,34 @@ def test_three_real_http_observations_confirm_and_duplicate_replays(
             )
         ],
     )
-    # Numeric detector fixtures exercise HTTP/temporal integration, not model quality.
-    for index in range(3):
-        response = request(client, jpeg(), frameId=f"frame-{index}")
-        assert response.status_code == 200
-        result = response.json()
-        assert result["confirmed"] == (index == 2)
-    assert result["incidentConfidence"] == 0.9
-    replay = request(client, jpeg(), frameId="frame-2", frameTimestamp=result["observedAt"])
-    assert replay.json()["isReplay"]
+    try:
+        # Numeric detector fixtures exercise HTTP/temporal integration, not model quality.
+        payload = jpeg()
+        for index in range(3):
+            response = request(client, payload, frameId=f"frame-{index}")
+            assert response.status_code == 200
+            result = response.json()
+            assert result["confirmed"] == (index == 2), f"idx={index} res={result}"
+        assert result["incidentConfidence"] == 0.9
+        replay = request(client, payload, frameId="frame-2", frameTimestamp=result["observedAt"])
+        assert replay.json()["isReplay"]
+    finally:
+        app.dependency_overrides.clear()
+        get_fire_service.cache_clear()
+
+
+def test_fire_health_and_factory_endpoint(fire_client, monkeypatch) -> None:
+    client, _ = fire_client
+    health_res = client.get("/fire/health")
+    assert health_res.status_code == 200
+    assert health_res.json()["status"] == "STARTING"
+    assert health_res.json()["modelLoaded"] is False
+
+    get_fire_service.cache_clear()
+    monkeypatch.undo()
+    created = get_fire_service()
+    assert isinstance(created, FireService)
+    get_fire_service.cache_clear()
 
 
 def test_smoke_only_frames_never_confirm_through_http(fire_client, monkeypatch) -> None:

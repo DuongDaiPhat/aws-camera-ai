@@ -147,3 +147,111 @@ def test_sidecar_cannot_be_reused_for_a_different_artifact(
 def test_historical_nms_free_export_remains_loadable_without_a_sidecar(tmp_path: Path) -> None:
     detector = FireDetector(Settings(_env_file=None, fire_model_path=str(tmp_path / "legacy.onnx")))
     detector._validate_model_contract({"end2end": "True"})
+
+
+def test_fire_detector_load_decode_and_postprocess_edge_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    from app.services import fire_detector as fd
+    from app.services.fire_detector import CLASS_LABELS, INPUT_SIZE, MAX_DETECTIONS
+
+    # 1. Decode edges: > bytes, non-JPEG/PNG format (GIF), DecompressionBombError, corrupt bytes
+    small_byte_detector = FireDetector(Settings(_env_file=None, fire_max_image_bytes=10))
+    with pytest.raises(FireImageTooLargeError):
+        small_byte_detector.decode(b"x" * 11)
+
+    gif_stream = BytesIO()
+    Image.new("RGB", (32, 32), color="red").save(gif_stream, format="GIF")
+    detector = FireDetector(Settings(_env_file=None))
+    with pytest.raises(FireDetectorError) as err_fmt:
+        detector.decode(gif_stream.getvalue())
+    assert err_fmt.value.code == "IMAGE_DECODE_FAILED"
+
+    monkeypatch.setattr(fd.cv2, "imdecode", lambda *_a, **_kw: None)
+    with pytest.raises(FireDetectorError):
+        detector.decode(encoded(32, 32))
+    monkeypatch.undo()
+
+    monkeypatch.setattr(
+        fd.Image,
+        "open",
+        lambda *_a, **_kw: (_ for _ in ()).throw(Image.DecompressionBombError("bomb")),
+    )
+    with pytest.raises(FireImageTooLargeError):
+        detector.decode(encoded(32, 32))
+    monkeypatch.undo()
+
+    # 2. _load validation failures and cached session
+    bad_sha_det = FireDetector(Settings(_env_file=None, fire_model_sha256="bad"))
+    assert bad_sha_det.is_loaded is False
+    with pytest.raises(FireDetectorError):
+        bad_sha_det._load()
+
+    model_file = tmp_path / "fire.onnx"
+    model_file.write_bytes(b"fire-model-bytes")
+    digest = hashlib.sha256(b"fire-model-bytes").hexdigest()
+    write_contract(model_file, modelSha256=digest)
+
+    def make_sess(
+        in_count=1,
+        out_count=1,
+        in_shape=None,
+        out_shape=None,
+        in_type="tensor(float)",
+        names=None,
+        end2end="False",
+    ):
+        in_shape = [1, 3, INPUT_SIZE, INPUT_SIZE] if in_shape is None else in_shape
+        out_shape = [1, 300, 6] if out_shape is None else out_shape
+        names = CLASS_LABELS if names is None else names
+        meta = SimpleNamespace(custom_metadata_map={"names": repr(names), "end2end": end2end})
+        return SimpleNamespace(
+            get_inputs=lambda: [
+                SimpleNamespace(name="images", shape=in_shape, type=in_type)
+                for _ in range(in_count)
+            ],
+            get_outputs=lambda: [
+                SimpleNamespace(name="output0", shape=out_shape, type="tensor(float)")
+                for _ in range(out_count)
+            ],
+            get_modelmeta=lambda: meta,
+            run=lambda _o, _i: [np.zeros((1, 300, 6), dtype=np.float32)],
+        )
+
+    for invalid_sess in [
+        make_sess(in_count=2),
+        make_sess(in_shape=[1, 3, 320, 320]),
+        make_sess(in_type="tensor(uint8)"),
+        make_sess(names={0: "other"}),
+        make_sess(end2end="maybe"),
+    ]:
+        monkeypatch.setattr(fd.ort, "InferenceSession", lambda *a, _s=invalid_sess, **kw: _s)
+        d = FireDetector(
+            Settings(_env_file=None, fire_model_path=str(model_file), fire_model_sha256=digest)
+        )
+        with pytest.raises(FireDetectorError):
+            d._load()
+
+    good_sess = make_sess()
+    monkeypatch.setattr(fd.ort, "InferenceSession", lambda *a, **kw: good_sess)
+    ok_det = FireDetector(
+        Settings(_env_file=None, fire_model_path=str(model_file), fire_model_sha256=digest)
+    )
+    assert ok_det._load() is good_sess
+    assert ok_det.is_loaded is True
+    assert ok_det._load() is good_sess
+
+    # 3. _postprocess: score > 1 / invalid class, zero-area clipped box, MAX_DETECTIONS cap
+    bad_score = np.zeros((1, 300, 6), dtype=np.float32)
+    bad_score[0, 0] = [10, 10, 50, 50, 1.5, 0]
+    with pytest.raises(ValueError, match="Invalid inference score or class"):
+        ok_det._postprocess(bad_score, 640, 640, 1.0, 0, 0)
+
+    clipped_and_many = np.zeros((1, 300, 6), dtype=np.float32)
+    clipped_and_many[0, 0] = [100, 100, 50, 50, 0.99, 0]  # x2 < x1 -> zero-area skipped
+    for i in range(1, MAX_DETECTIONS + 5):
+        clipped_and_many[0, i] = [10, 10, 100, 100, 0.9 - i * 0.001, 0]
+    res = ok_det._postprocess(clipped_and_many, 640, 640, 1.0, 0, 0)
+    assert len(res) == MAX_DETECTIONS
