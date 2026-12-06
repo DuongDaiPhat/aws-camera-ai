@@ -121,4 +121,83 @@ describe('FaceQualityGateClient (Layer 2 Client)', () => {
       failOpenApplied: false,
     });
   });
+
+  it('handles HTTP non-ok, invalid payload, HTTP DISABLED status, invalid box/metrics, normalizedSharpness, and network errors', async () => {
+    const client = new FaceQualityGateClient(); // optional ConfigService omitted
+
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 502 } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ bad: true }) } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          passed: false,
+          qualityScore: 0,
+          faceCount: 1,
+          rejectionReason: 'ignored',
+          metrics: {
+            faceWidthPx: 100,
+            faceHeightPx: 100,
+            detectionScore: 0.9,
+            sharpness: 80,
+            normalizedSharpness: 0.85,
+            poseYawRatio: 0.1,
+            posePitchRatio: 0.1,
+          },
+          boundingBox: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+          embeddingBase64: 'AAAA',
+          embeddingDim: 1,
+          modelVersion: 'disabled-by-ai',
+          gateStatus: 'DISABLED',
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          passed: true,
+          qualityScore: 1.5, // clamped to 1
+          faceCount: 1,
+          rejectionReason: null,
+          metrics: { faceWidthPx: 'bad' }, // invalid metrics -> null
+          boundingBox: { x: 0.9, y: 0.1, width: 0.2, height: 0.2 }, // x+w > 1 -> null
+          embeddingBase64: null,
+          embeddingDim: null,
+          modelVersion: 'v1',
+          gateStatus: 'READY',
+        }),
+      } as Response)
+      .mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    expect(await client.assess(Buffer.from('jpg'))).toMatchObject({
+      passed: false,
+      rejectionReason: 'HTTP_502',
+      gateStatus: 'UNAVAILABLE',
+    });
+    expect(await client.assess(Buffer.from('jpg'))).toMatchObject({
+      passed: false,
+      rejectionReason: 'INVALID_GATE_RESPONSE',
+      gateStatus: 'UNAVAILABLE',
+    });
+    expect(await client.assess(Buffer.from('jpg'))).toMatchObject({
+      passed: true,
+      qualityScore: 1,
+      gateStatus: 'DISABLED',
+      metrics: expect.objectContaining({ normalizedSharpness: 0.85 }),
+      boundingBox: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+    });
+    expect(await client.assess(Buffer.from('jpg'))).toMatchObject({
+      passed: true,
+      qualityScore: 1,
+      metrics: null,
+      boundingBox: null,
+      embeddingBase64: null,
+      embeddingDim: null,
+    });
+    expect(await client.assess(Buffer.from('jpg'))).toMatchObject({
+      passed: false,
+      rejectionReason: 'QUALITY_GATE_ERROR',
+      gateStatus: 'UNAVAILABLE',
+    });
+  });
 });

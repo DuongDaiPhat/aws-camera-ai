@@ -205,4 +205,43 @@ describe('aggregateAiResult (US-11)', () => {
       'UNKNOWN_PERSON',
     ]);
   });
+
+  it('handles empty incomingResults, tie-breaking between equal-priority candidates, ERROR results, and latestFaceResult sorting', () => {
+    // Empty incomingResults keeps existing aiResults
+    const existingFace = result('M1_FACE', 'KNOWN', 0.9, 'face-old');
+    const emptyIncoming = aggregateAiResult(state({ aiResults: [existingFace] }), [], RULES);
+    expect(emptyIncoming.aiResults).toEqual([existingFace]);
+
+    // Equal priority tie-breaking when neither matches currentEventType
+    const fall = result('M2A_FALL', 'FALL_DETECTED', 0.88, 'fall-1');
+    const zone = result('M4_ZONE', 'RESTRICTED_ZONE', 0.72, 'zone-1');
+    const tie = aggregateAiResult(state({ eventType: 'PERSON_DETECTED' }), [zone, fall], RULES);
+    expect(tie.eventType).toBe('FALL_DETECTED'); // 'FALL_DETECTED:M2A_FALL:fall-1' < 'RESTRICTED_ZONE:M4_ZONE:zone-1'
+
+    // ERROR status ignored as candidate, latestFaceResult picks newer processedAt then higher revision
+    const faceOld = {
+      ...result('M1_FACE', 'KNOWN', 0.8, 'face-1'),
+      processedAt: '2026-09-23T10:00:00.000Z',
+      revision: 1,
+    };
+    const faceSameTimeHigherRev = {
+      ...result('M1_FACE', 'KNOWN', 0.93, 'face-2'),
+      processedAt: '2026-09-23T10:00:00.000Z',
+      revision: 2,
+    };
+    const errItem = {
+      ...result('M2A_FALL', 'FALL_DETECTED', 0.99, 'fall-err'),
+      status: 'ERROR' as const,
+      label: null,
+      confidence: null,
+    };
+    const projection = aggregateAiResult(
+      state({ aiResults: [faceOld] }),
+      [faceSameTimeHigherRev, errItem],
+      RULES,
+    );
+    expect(projection.eventType).toBe('PERSON_DETECTED');
+    expect(projection.confidence).toBe(0.93);
+    expect(projection.candidates).toEqual([]);
+  });
 });

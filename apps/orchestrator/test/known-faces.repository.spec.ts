@@ -430,6 +430,53 @@ describe('KnownFacesRepository', () => {
       previousCollectionId: 'old-col',
       previousFaceIds: ['old-1', 'old-primary'],
     });
+
+    // replaceRekognitionFaces fallback when rekognition_face_id and rekognition_collection_id are null and actorId omitted
+    clientQuery
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            provider: 'REKOGNITION',
+            rekognition_face_id: null,
+            rekognition_collection_id: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValue({ rows: [] });
+    await expect(
+      repo.replaceRekognitionFaces(OWNER, FACE_ID, {
+        collectionId: 'fallback-col',
+        faceIds: ['new-2'],
+        modelVersion: 'r7',
+        sourceImageCount: 1,
+      }),
+    ).resolves.toEqual({
+      previousCollectionId: 'fallback-col',
+      previousFaceIds: [],
+    });
+
+    // findRekognitionTarget when rekognition_collection_id is set and rekognition_face_id is null
+    dbQuery
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: FACE_ID,
+            provider: 'REKOGNITION',
+            rekognition_face_id: null,
+            rekognition_collection_id: 'explicit-col',
+            collection_id: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    await expect(repo.findRekognitionTarget(OWNER, FACE_ID)).resolves.toEqual({
+      id: FACE_ID,
+      provider: 'REKOGNITION',
+      collectionId: 'explicit-col',
+      faceIds: [],
+    });
   });
 
   it('handles snapshots, markSynced, and isReady', async () => {

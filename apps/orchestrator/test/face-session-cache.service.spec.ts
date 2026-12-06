@@ -390,4 +390,53 @@ describe('FaceSessionCacheService (Layer 4 Tailgating-Safe Cache & Re-ID)', () =
       }),
     ).toBeNull();
   });
+
+  it('handles disabled cache/reid flags, invalid embeddings/boxes, byte-histogram fallback, and updateTrackBox guards', async () => {
+    const disabledCache = new FaceSessionCacheService(
+      new ConfigService({
+        FACE_SESSION_CACHE_ENABLED: 'false',
+        FACE_SPATIAL_REID_ENABLED: 'false',
+      }),
+    );
+    const emb = new Float32Array([1, 0]);
+    const sig = await computeAppearanceSignature(Buffer.from('synthetic-clothes-bytes'));
+    expect(sig).not.toBeNull();
+    expect(await computeAppearanceSignature(Buffer.alloc(0))).toBeNull();
+
+    expect(
+      disabledCache.upsertKnown(
+        scopeV1,
+        { knownFaceId: 'f1', personName: null, trackId: 't1', embedding: emb },
+        1000,
+      ),
+    ).toBeNull();
+    expect(disabledCache.matchByEmbedding(scopeV1, emb, 1000)).toBeNull();
+    expect(disabledCache.matchBySpatialAppearance(scopeV1, [0, 0, 10, 10], sig, 1000)).toBeNull();
+
+    // decodeEmbeddingBase64 & cosineSimilarity & computeBoxProximity guards
+    expect(decodeEmbeddingBase64('')).toBeNull();
+    expect(decodeEmbeddingBase64(Buffer.from([1, 2, 3]).toString('base64'))).toBeNull();
+    expect(decodeEmbeddingBase64(encodeVector([1, 0]), 4)).toBeNull();
+    expect(decodeEmbeddingBase64(encodeVector([NaN, 1]))).toBeNull();
+    expect(decodeEmbeddingBase64(encodeVector([0, 0]))).toBeNull();
+
+    expect(cosineSimilarity(new Float32Array([]), new Float32Array([]))).toBe(0);
+    expect(cosineSimilarity(new Float32Array([1]), new Float32Array([1, 0]))).toBe(0);
+    expect(cosineSimilarity(new Float32Array([NaN, 1]), new Float32Array([1, 0]))).toBe(0);
+    expect(cosineSimilarity(new Float32Array([0, 0]), new Float32Array([1, 0]))).toBe(0);
+
+    expect(computeBoxProximity([0, 0], [0, 0, 10, 10])).toBe(0);
+    expect(computeBoxProximity([0, 0, 0, 10], [0, 0, 10, 10])).toBe(0);
+
+    // updateTrackBox ignores invalid box, missing bucket, and ended track
+    const cache = new FaceSessionCacheService();
+    cache.updateTrackBox(scopeV1, 't1', [1, 2], 1000);
+    cache.updateTrackBox(scopeV1, 't1', [1, 2, 10, 10], 1000);
+    cache.upsertKnown(
+      scopeV1,
+      { knownFaceId: 'f1', personName: 'Alice', trackId: 't1', embedding: emb, endedAt: 900 },
+      1000,
+    );
+    expect(cache.matchByEmbedding(scopeV1, emb, 1000)?.entry.lastBox).toBeNull();
+  });
 });

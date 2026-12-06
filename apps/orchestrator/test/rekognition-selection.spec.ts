@@ -95,4 +95,22 @@ describe('Rekognition face selection regression', () => {
     });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('maps AWS DetectFaces error on the cropped selected face to mapped HTTP error', async () => {
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce({
+        FaceDetails: [{ BoundingBox: { Left: 0.1, Top: 0.2, Width: 0.3, Height: 0.4 } }],
+      })
+      .mockRejectedValueOnce(
+        Object.assign(new Error('throttled'), { name: 'ThrottlingException' }),
+      );
+    const service = new RekognitionFaceEnrollmentService(config, {
+      send,
+    } as unknown as RekognitionClient);
+    await expect(service.validateSingleFaces([await image()], [0])).rejects.toMatchObject({
+      status: 503,
+      response: { error: { code: 'FACE_PROVIDER_UNAVAILABLE' } },
+    });
+  });
 });
