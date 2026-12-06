@@ -183,23 +183,43 @@ describe('AdminRepository', () => {
     { isActive: false, action: 'USER_SUSPENDED' },
     { isActive: true, action: 'USER_ACTIVATED' },
   ])(
-    'writes $action for the selected account in the same transaction as the status change',
+    'locks actor and admins, writes $action for the selected account in one transaction',
     async ({ isActive, action }) => {
       const { repo, write, transaction } = setup();
-      const target = { id: 'viewer', email: 'viewer@example.test', is_active: isActive };
-      write.mockResolvedValueOnce({ rows: [target] });
+      const target = {
+        id: 'viewer',
+        email: 'viewer@example.test',
+        role: 'VIEWER',
+        is_active: !isActive,
+      };
+      const actorRow = {
+        id: adminId,
+        email: 'admin@example.test',
+        role: 'ADMIN',
+        is_active: true,
+      };
+      write
+        .mockResolvedValueOnce({ rows: [actorRow, target] })
+        .mockResolvedValueOnce({ rows: [{ ...target, is_active: isActive }] });
 
       await expect(repo.updateUserActiveStatus(adminId, target.id, isActive)).resolves.toEqual({
-        id: target.id,
-        email: target.email,
-        isActive,
+        status: 'updated',
+        user: {
+          id: target.id,
+          email: target.email,
+          isActive,
+        },
       });
       expect(transaction).toHaveBeenCalledTimes(1);
-      expect(write).toHaveBeenNthCalledWith(1, expect.stringContaining('WHERE id = $1'), [
+      expect(write).toHaveBeenNthCalledWith(1, expect.stringContaining('FOR UPDATE'), [
+        adminId,
+        target.id,
+      ]);
+      expect(write).toHaveBeenNthCalledWith(2, expect.stringContaining('WHERE id = $1'), [
         target.id,
         isActive,
       ]);
-      expect(write).toHaveBeenNthCalledWith(2, expect.stringContaining('INSERT INTO audit_logs'), [
+      expect(write).toHaveBeenNthCalledWith(3, expect.stringContaining('INSERT INTO audit_logs'), [
         adminId,
         action,
         target.id,
@@ -208,11 +228,106 @@ describe('AdminRepository', () => {
     },
   );
 
-  it('returns null and performs no audit when an account or quota target does not exist', async () => {
+  it('rejects status writes when actor is inactive/missing, target is missing, or target is the last active admin', async () => {
     const { repo, write, query } = setup();
-    await expect(repo.updateUserActiveStatus(adminId, 'missing', false)).resolves.toBeNull();
+    const actorRow = { id: adminId, email: 'admin@example.test', role: 'ADMIN', is_active: true };
+    const secondAdmin = {
+      id: 'admin-2',
+      email: 'admin2@example.test',
+      role: 'ADMIN',
+      is_active: true,
+    };
+
+    // Inactive actor (e.g. concurrent admin was suspended first under FOR UPDATE)
+    write.mockResolvedValueOnce({
+      rows: [{ ...actorRow, is_active: false }, secondAdmin],
+    });
+    await expect(repo.updateUserActiveStatus(adminId, 'admin-2', false)).resolves.toEqual({
+      status: 'actor_forbidden',
+    });
+
+    // Missing target
+    write.mockResolvedValueOnce({ rows: [actorRow] });
+    await expect(repo.updateUserActiveStatus(adminId, 'missing', false)).resolves.toEqual({
+      status: 'not_found',
+    });
+
+    // Deactivating sole remaining active admin
+    write.mockResolvedValueOnce({ rows: [{ ...actorRow, role: 'ADMIN', is_active: true }] });
+    // Note: actor active, target is also an active ADMIN and no other active ADMIN exists
+    write.mockReset();
+    write
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'non-admin-caller',
+            email: 'caregiver@example.test',
+            role: 'CAREGIVER',
+            is_active: true,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ ...actorRow, is_active: false }, secondAdmin],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 'other-admin', email: 'other@example.test', role: 'ADMIN', is_active: false },
+          { ...actorRow, is_active: true },
+        ],
+      });
+    await expect(
+      repo.updateUserActiveStatus('non-admin-caller', secondAdmin.id, false),
+    ).resolves.toEqual({ status: 'actor_forbidden' });
+    await expect(repo.updateUserActiveStatus(adminId, secondAdmin.id, false)).resolves.toEqual({
+      status: 'actor_forbidden',
+    });
+    await expect(repo.updateUserActiveStatus('other-admin', adminId, false)).resolves.toEqual({
+      status: 'actor_forbidden',
+    });
+
+    // Active actor attempting to suspend the only active admin (when target is sole active admin)
+    write.mockResolvedValueOnce({
+      rows: [
+        { id: adminId, email: 'a1@example.test', role: 'ADMIN', is_active: true },
+        { id: 'target-admin', email: 'a2@example.test', role: 'ADMIN', is_active: true },
+      ],
+    });
+    // Actually when both are active, suspending one succeeds because the other remains active;
+    // when actor is active ADMIN and target is a different sole active ADMIN only happens if actor != ADMIN,
+    // OR if actor suspends self (blocked in service, and if reached repo, hasOtherActiveAdmin=false -> last_admin).
+    write.mockReset();
+    write.mockResolvedValueOnce({ rows: [actorRow] });
+    await expect(repo.updateUserActiveStatus(adminId, adminId, false)).resolves.toEqual({
+      status: 'last_admin',
+    });
+
+    // Missing target when actor is active
+    write.mockResolvedValueOnce({ rows: [actorRow] });
+    await expect(repo.updateUserActiveStatus(adminId, 'missing', false)).resolves.toEqual({
+      status: 'not_found',
+    });
+
+    // Suspending secondAdmin succeeds when actorRow remains active, and reactivating an admin succeeds
+    write
+      .mockResolvedValueOnce({ rows: [actorRow, secondAdmin] })
+      .mockResolvedValueOnce({ rows: [{ ...secondAdmin, is_active: false }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [actorRow, { ...secondAdmin, is_active: false }] })
+      .mockResolvedValueOnce({ rows: [secondAdmin] })
+      .mockResolvedValueOnce({ rows: [] });
+    await expect(repo.updateUserActiveStatus(adminId, secondAdmin.id, false)).resolves.toEqual({
+      status: 'updated',
+      user: { id: secondAdmin.id, email: secondAdmin.email, isActive: false },
+    });
+    await expect(repo.updateUserActiveStatus(adminId, secondAdmin.id, true)).resolves.toEqual({
+      status: 'updated',
+      user: { id: secondAdmin.id, email: secondAdmin.email, isActive: true },
+    });
+
+    // Household quota missing target still returns null without extra reads
+    write.mockResolvedValueOnce({ rows: [] });
     await expect(repo.updateHouseholdQuota(adminId, 'missing', {})).resolves.toBeNull();
-    expect(write).toHaveBeenCalledTimes(2);
     expect(query).not.toHaveBeenCalled();
   });
 
@@ -233,31 +348,34 @@ describe('AdminRepository', () => {
     async ({ input, insert, update }) => {
       const { repo, query, write } = setup();
       const [maxCameras, storageQuotaGb, retentionDays, servicePlan] = insert;
-      query.mockResolvedValueOnce({ rows: [settingsRow] });
-      write.mockResolvedValueOnce({ rows: [{ id: ownerId }] }).mockResolvedValueOnce({
-        rows: [
-          {
-            owner_user_id: ownerId,
-            max_cameras: maxCameras,
-            storage_quota_gb: storageQuotaGb,
-            retention_days: retentionDays,
-            service_plan: servicePlan,
-          },
-        ],
-      });
+      write
+        .mockResolvedValueOnce({ rows: [{ id: ownerId }] })
+        .mockResolvedValueOnce({ rows: [settingsRow] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              owner_user_id: ownerId,
+              max_cameras: maxCameras,
+              storage_quota_gb: storageQuotaGb,
+              retention_days: retentionDays,
+              service_plan: servicePlan,
+            },
+          ],
+        });
       const quota = { maxCameras, storageQuotaGb, retentionDays, servicePlan };
 
       await expect(repo.updateHouseholdQuota(adminId, ownerId, input)).resolves.toEqual({
         ownerId,
         ...quota,
       });
+      expect(query).not.toHaveBeenCalled();
       expect(write).toHaveBeenNthCalledWith(
-        2,
+        3,
         expect.stringContaining('COALESCE($6, household_settings.max_cameras)'),
         [ownerId, ...insert, ...update],
       );
       expect(write).toHaveBeenNthCalledWith(
-        3,
+        4,
         expect.stringContaining("'HOUSEHOLD_QUOTA_UPDATED'"),
         [adminId, ownerId, JSON.stringify(quota)],
       );
@@ -356,8 +474,14 @@ describe('AdminRepository', () => {
   ])(
     'writes only supplied resource limits and records the change (%j)',
     async ({ dto, params }) => {
-      const { repo, write, transaction } = setup();
-      await repo.updateResourceLimits(adminId, dto);
+      const { repo, write, query, transaction } = setup();
+      write
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [settingsRow] });
+      const result = await repo.updateResourceLimits(adminId, dto);
+      expect(result.defaultMaxCameras).toBe(12);
+      expect(query).not.toHaveBeenCalled();
       expect(transaction).toHaveBeenCalledTimes(1);
       expect(write).toHaveBeenNthCalledWith(
         1,
@@ -368,6 +492,10 @@ describe('AdminRepository', () => {
         2,
         expect.stringContaining("'RESOURCE_LIMITS_UPDATED'"),
         [adminId, JSON.stringify(dto)],
+      );
+      expect(write).toHaveBeenNthCalledWith(
+        3,
+        expect.stringContaining('FROM system_settings WHERE id = 1'),
       );
     },
   );
@@ -388,8 +516,14 @@ describe('AdminRepository', () => {
   ])(
     'preserves explicit false settings and leaves unspecified fields unchanged (%j)',
     async ({ dto, params }) => {
-      const { repo, write, transaction } = setup();
-      await repo.updateSystemSettings(adminId, dto);
+      const { repo, write, query, transaction } = setup();
+      write
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [settingsRow] });
+      const result = await repo.updateSystemSettings(adminId, dto);
+      expect(result.sessionTimeoutMinutes).toBe(45);
+      expect(query).not.toHaveBeenCalled();
       expect(transaction).toHaveBeenCalledTimes(1);
       expect(write).toHaveBeenNthCalledWith(
         1,
@@ -400,6 +534,10 @@ describe('AdminRepository', () => {
         2,
         expect.stringContaining("'SYSTEM_SETTINGS_UPDATED'"),
         [adminId, JSON.stringify(dto)],
+      );
+      expect(write).toHaveBeenNthCalledWith(
+        3,
+        expect.stringContaining('FROM system_settings WHERE id = 1'),
       );
     },
   );

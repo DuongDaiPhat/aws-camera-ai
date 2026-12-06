@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import type {
   ListAuditLogsQueryDto,
@@ -99,6 +100,12 @@ export interface AdminAccountSummary {
   isActive: boolean;
   createdAt: string;
 }
+
+export type UpdateUserActiveStatusResult =
+  | { status: 'updated'; user: { id: string; email: string; isActive: boolean } }
+  | { status: 'actor_forbidden' }
+  | { status: 'not_found' }
+  | { status: 'last_admin' };
 
 @Injectable()
 export class AdminRepository {
@@ -347,30 +354,64 @@ export class AdminRepository {
     actorId: string,
     targetUserId: string,
     isActive: boolean,
-  ): Promise<{ id: string; email: string; isActive: boolean } | null> {
+  ): Promise<UpdateUserActiveStatusResult> {
     return this.db.transaction(async (client) => {
+      // Lock actor, target, and all ADMIN rows in deterministic id order so
+      // concurrent admin suspensions cannot cross-lock the last active ADMIN.
+      const locked = await client.query<{
+        id: string;
+        email: string;
+        role: string;
+        is_active: boolean;
+      }>(
+        `SELECT id, email, role::text AS role, is_active
+         FROM users
+         WHERE id = $1 OR id = $2 OR role = 'ADMIN'
+         ORDER BY id
+         FOR UPDATE`,
+        [actorId, targetUserId],
+      );
+      const actor = locked.rows.find((row) => row.id.toLowerCase() === actorId.toLowerCase());
+      if (!actor || !actor.is_active || actor.role !== 'ADMIN') {
+        return { status: 'actor_forbidden' };
+      }
+      const target = locked.rows.find((row) => row.id.toLowerCase() === targetUserId.toLowerCase());
+      if (!target) {
+        return { status: 'not_found' };
+      }
+      if (!isActive && target.role === 'ADMIN' && target.is_active) {
+        const hasOtherActiveAdmin = locked.rows.some(
+          (row) => row.role === 'ADMIN' && row.is_active && row.id !== target.id,
+        );
+        if (!hasOtherActiveAdmin) {
+          return { status: 'last_admin' };
+        }
+      }
+
       const updated = await client.query<{ id: string; email: string; is_active: boolean }>(
         `UPDATE users
          SET is_active = $2, updated_at = now()
          WHERE id = $1
          RETURNING id, email, is_active`,
-        [targetUserId, isActive],
+        [target.id, isActive],
       );
       const row = updated.rows[0];
-      if (!row) return null;
 
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
          VALUES ($1, $2, 'user', $3, $4::jsonb)`,
         [
-          actorId,
+          actor.id,
           isActive ? 'USER_ACTIVATED' : 'USER_SUSPENDED',
-          targetUserId,
+          target.id,
           JSON.stringify({ isActive }),
         ],
       );
 
-      return { id: row.id, email: row.email, isActive: row.is_active };
+      return {
+        status: 'updated',
+        user: { id: row.id, email: row.email, isActive: row.is_active },
+      };
     });
   }
 
@@ -391,7 +432,7 @@ export class AdminRepository {
       ]);
       if (ownerExists.rows.length === 0) return null;
 
-      const defaults = await this.getSystemSettings();
+      const defaults = await this.getSystemSettings(client);
       const upsert = await client.query<{
         owner_user_id: string;
         max_cameras: number;
@@ -561,8 +602,9 @@ export class AdminRepository {
     };
   }
 
-  async getSystemSettings(): Promise<SystemSettingsRow> {
-    const res = await this.db.query<{
+  async getSystemSettings(client?: PoolClient): Promise<SystemSettingsRow> {
+    const querySql = `SELECT * FROM system_settings WHERE id = 1`;
+    type SettingsDbRow = {
       default_max_cameras: number;
       default_storage_quota_gb: number;
       allowed_retention_days: number[];
@@ -574,7 +616,10 @@ export class AdminRepository {
       ai_confidence_floor: string;
       max_upload_mb: number;
       updated_at: Date;
-    }>(`SELECT * FROM system_settings WHERE id = 1`);
+    };
+    const res = client
+      ? await client.query<SettingsDbRow>(querySql)
+      : await this.db.query<SettingsDbRow>(querySql);
 
     const row = res.rows[0];
     if (!row) {
@@ -637,7 +682,7 @@ export class AdminRepository {
         [actorId, JSON.stringify(dto)],
       );
 
-      return this.getSystemSettings();
+      return this.getSystemSettings(client);
     });
   }
 
@@ -674,7 +719,7 @@ export class AdminRepository {
         [actorId, JSON.stringify(dto)],
       );
 
-      return this.getSystemSettings();
+      return this.getSystemSettings(client);
     });
   }
 

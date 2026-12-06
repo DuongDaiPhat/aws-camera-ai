@@ -122,13 +122,18 @@ describe('AdminController and AdminService', () => {
     expect(repo.updateUserActiveStatus).not.toHaveBeenCalled();
   });
 
-  it('passes the precise admin and target ids to status updates and returns not found for an absent user', async () => {
+  it('passes the precise admin and target ids to status updates and maps repository outcomes', async () => {
     const { controller, repo } = setup();
     const updated = { id: target, isActive: false, email: 'viewer@example.test' };
     repo.updateUserActiveStatus
-      .mockResolvedValueOnce(updated)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...updated, id: actor.sub, isActive: true });
+      .mockResolvedValueOnce({ status: 'updated', user: updated })
+      .mockResolvedValueOnce({ status: 'not_found' })
+      .mockResolvedValueOnce({ status: 'actor_forbidden' })
+      .mockResolvedValueOnce({ status: 'last_admin' })
+      .mockResolvedValueOnce({
+        status: 'updated',
+        user: { ...updated, id: actor.sub, isActive: true },
+      });
 
     await expect(
       controller.updateUserStatus(target, { isActive: false }, request),
@@ -136,6 +141,12 @@ describe('AdminController and AdminService', () => {
     await expect(
       controller.updateUserStatus(target, { isActive: true }, request),
     ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      controller.updateUserStatus(target, { isActive: false }, request),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      controller.updateUserStatus(target, { isActive: false }, request),
+    ).rejects.toBeInstanceOf(ConflictException);
     await expect(
       controller.updateUserStatus(actor.sub, { isActive: true }, request),
     ).resolves.toMatchObject({
@@ -145,6 +156,8 @@ describe('AdminController and AdminService', () => {
     expect(repo.updateUserActiveStatus.mock.calls).toEqual([
       [actor.sub, target, false],
       [actor.sub, target, true],
+      [actor.sub, target, false],
+      [actor.sub, target, false],
       [actor.sub, actor.sub, true],
     ]);
   });
@@ -301,13 +314,13 @@ describe('AdminController and AdminService', () => {
     expect(repo.getSystemSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('redacts sensitive audit keys at the top level and in nested objects without mutating input', async () => {
+  it('redacts sensitive audit keys at the top level, in nested objects, and inside array elements without mutating input', async () => {
     const { controller, repo } = setup();
     const metadata = {
       password: 'old-value',
       state: null,
       active: true,
-      counts: [2],
+      counts: [2, { token: 'array-token-value', label: 'kept' }, [{ secret: 'nested-secret' }]],
       nested: {
         refreshToken: 'token-value',
         secret: 'secret-value',
@@ -332,7 +345,7 @@ describe('AdminController and AdminService', () => {
             password: '[REDACTED]',
             state: null,
             active: true,
-            counts: [2],
+            counts: [2, { token: '[REDACTED]', label: 'kept' }, [{ secret: '[REDACTED]' }]],
             nested: {
               refreshToken: '[REDACTED]',
               secret: '[REDACTED]',
@@ -350,6 +363,7 @@ describe('AdminController and AdminService', () => {
     });
     expect(repo.listAuditLogs).toHaveBeenCalledWith(filter);
     expect(metadata.nested.refreshToken).toBe('token-value');
+    expect((metadata.counts[1] as { token: string }).token).toBe('array-token-value');
   });
 
   it('exposes only the Telegram enabled flag and public settings for integrations', async () => {
