@@ -27,4 +27,30 @@ describe('Recording geometry ingestion', () => {
     if (!frame) throw Error('Missing frame');
     expect(personBoxes(frame, 1280, 720, 600)).toEqual([]);
   });
+
+  it('covers millisecond timestamps, invalid envelopes, zero viewport, and out-of-range boxes', () => {
+    expect(archiveFrame('bad', now, 3000)).toBeNull();
+    expect(archiveFrame({ camera: 'BAD', frameTime: now, objects: [] }, now, 3000)).toBeNull();
+
+    const msFrame = archiveFrame(
+      {
+        camera: 'cam_test',
+        frameTime: now,
+        objects: [
+          null,
+          { label: 'car', score: 0.9, box: [10, 10, 100, 100], observedAt: now },
+          { label: 'person', score: 0.9, box: [10, 10, 100], observedAt: now },
+          { label: 'person', score: 0.9, box: [10, 10, 100, 100], observedAt: now - 5000 },
+          { label: 'person', score: 0.9, box: [10, 10, 10, 100], observedAt: now },
+          { label: 'person', score: 1.5, box: [10, 10, 100, 100], observedAt: now },
+        ],
+      },
+      now,
+      3000,
+    );
+    expect(msFrame).not.toBeNull();
+    if (!msFrame) return;
+    expect(personBoxes(msFrame, 0, 720, 600)).toEqual([]);
+    expect(personBoxes(msFrame, 1280, 720, 600)).toEqual([]);
+  });
 });

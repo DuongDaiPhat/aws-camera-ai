@@ -54,6 +54,11 @@ describe('CameraSourcesService', () => {
     isOwnRtspPath: jest.fn(),
     revokeBrowserSession: jest.fn(),
     hasActiveSession: jest.fn(),
+    createBrowserSession: jest.fn(),
+    createBrowserReadSession: jest.fn(),
+  };
+  const rtspSourceTester = {
+    test: jest.fn(),
   };
   const repository = {
     updateRuntimeStatus: jest.fn(),
@@ -64,7 +69,7 @@ describe('CameraSourcesService', () => {
     runner as unknown as ISourceRunner,
     mediaMtx as unknown as MediaMtxService,
     repository as unknown as CameraSourcesRepository,
-    {} as RtspSourceTesterService,
+    rtspSourceTester as unknown as RtspSourceTesterService,
   );
   const externalUrl = 'rtsp://192.0.2.1/front';
   const ownedUrl = 'rtsp://mediamtx:8554/front';
@@ -161,5 +166,44 @@ describe('CameraSourcesService', () => {
     expect(service.hasActiveBrowserSession('camera-1')).toBe(true);
     expect(runner.isRunning).toHaveBeenCalledWith('camera-1');
     expect(mediaMtx.hasActiveSession).toHaveBeenCalledWith('camera-1');
+  });
+
+  it('handles BROWSER_WEBCAM, markCameraOnline/Failed, session helpers, and testRtspConnection', async () => {
+    await service.startCameraSource('cam-web', 'cam_web', 'BROWSER_WEBCAM');
+    expect(repository.updateRuntimeStatus).toHaveBeenCalledWith('cam-web', 'STARTING', null);
+
+    await service.markCameraOnline('cam-web');
+    expect(repository.updateRuntimeStatus).toHaveBeenCalledWith('cam-web', 'ONLINE');
+
+    await service.markCameraFailed('cam-web', 'ERR_CODE', 'Failed');
+    expect(repository.updateRuntimeStatus).toHaveBeenCalledWith('cam-web', 'FAILED', null, {
+      code: 'ERR_CODE',
+      message: 'Failed',
+    });
+
+    mediaMtx.createBrowserSession.mockReturnValueOnce({
+      publishUrl: 'u',
+      streamKey: 's',
+      token: 't',
+      expiresAt: 'e',
+    });
+    service.createBrowserSession('cam_web', 'cam-web');
+    expect(mediaMtx.createBrowserSession).toHaveBeenCalledWith('cam_web', 'cam-web');
+
+    mediaMtx.createBrowserReadSession.mockReturnValueOnce({
+      streamUrl: 'u',
+      token: 't',
+      expiresAt: 'e',
+    });
+    service.createBrowserReadSession('cam_web', 'cam-web', 'actor-1');
+    expect(mediaMtx.createBrowserReadSession).toHaveBeenCalledWith('cam_web', 'cam-web', 'actor-1');
+
+    mediaMtx.revokeBrowserSession.mockReturnValueOnce(true);
+    expect(service.revokeBrowserSession('cam-web')).toBe(true);
+
+    rtspSourceTester.test.mockResolvedValueOnce({ success: true, message: 'ok', latencyMs: 12 });
+    await expect(service.testRtspConnection('rtsp://cam/live', 'TCP')).resolves.toMatchObject({
+      success: true,
+    });
   });
 });

@@ -502,4 +502,151 @@ describe('FfmpegSourceRunnerService (Slice CAM)', () => {
       expect(true).toBe(true);
     });
   });
+
+  describe('Edge cases: mkdirSync, spawn errors/timeouts, force SIGKILL, ffprobe throw, RTSP retry', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it('creates missing video storage directory on construction and tolerates mkdir failure', async () => {
+      (fs.existsSync as jest.Mock).mockReturnValueOnce(false).mockReturnValueOnce(false);
+      (fs.mkdirSync as jest.Mock)
+        .mockImplementationOnce(() => undefined)
+        .mockImplementationOnce(() => {
+          throw new Error('EACCES');
+        });
+
+      const cfg = { get: jest.fn((_k: string, d: unknown) => d) } as unknown as ConfigService;
+      const mtx = { getPublishRtspUrl: jest.fn() } as unknown as MediaMtxService;
+      expect(new FfmpegSourceRunnerService(cfg, mtx)).toBeDefined();
+      expect(new FfmpegSourceRunnerService(cfg, mtx)).toBeDefined();
+    });
+
+    it('fails cleanly when child has no pid, spawn emits error, or waitForSpawn times out', async () => {
+      jest.useFakeTimers();
+
+      // No PID
+      const noPid = Object.assign(new EventEmitter(), {
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      mockSpawn(noPid);
+      await expect(
+        service.start({ cameraId: 'no-pid', slug: mockSlug, rtspUrl: 'rtsp://10.0.0.1/s' }),
+      ).resolves.toMatchObject({ success: false, errorCode: 'FFMPEG_START_FAILED' });
+
+      // Child emits error before spawn
+      const errChild = Object.assign(new EventEmitter(), {
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      (child_process.spawn as jest.Mock).mockReturnValueOnce(errChild);
+      const errPromise = service.start({
+        cameraId: 'err-cam',
+        slug: mockSlug,
+        rtspUrl: 'rtsp://10.0.0.1/s',
+      });
+      void Promise.resolve().then(() => errChild.emit('error', new Error('spawn ENOENT')));
+      await expect(errPromise).resolves.toMatchObject({
+        success: false,
+        errorCode: 'FFMPEG_START_FAILED',
+        errorMessage: 'spawn ENOENT',
+      });
+
+      // Spawn timeout triggers SIGKILL
+      const hungChild = Object.assign(new EventEmitter(), {
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      (child_process.spawn as jest.Mock).mockReturnValueOnce(hungChild);
+      const timeoutPromise = service.start({
+        cameraId: 'timeout-cam',
+        slug: mockSlug,
+        rtspUrl: 'rtsp://10.0.0.1/s',
+      });
+      await jest.advanceTimersByTimeAsync(5000);
+      await expect(timeoutPromise).resolves.toMatchObject({
+        success: false,
+        errorCode: 'FFMPEG_START_FAILED',
+      });
+      expect(hungChild.kill).toHaveBeenCalledWith('SIGKILL');
+    });
+
+    it('escalates unresponsive SIGTERM stop to SIGKILL, caps stderr, retries RTSP & exhausts video retries', async () => {
+      jest.useFakeTimers();
+      (fs.existsSync as jest.Mock).mockReturnValue(true);
+      (child_process.spawnSync as unknown as jest.Mock).mockImplementationOnce(() => {
+        throw new Error('ffprobe crashed');
+      });
+
+      // Video file triggers spawnSync throw fallback, stderr cap > 4096 bytes, runtime error log, and retry exhaustion
+      const videoChild = Object.assign(new EventEmitter(), {
+        pid: 4444,
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      mockSpawn(videoChild);
+      await expect(
+        service.start({
+          cameraId: 'vid-retry',
+          slug: mockSlug,
+          videoPath: 'demo.mp4',
+          loop: false,
+        }),
+      ).resolves.toEqual({ success: true, pid: 4444 });
+
+      videoChild.stderr.emit('data', Buffer.from('x'.repeat(5000)));
+      videoChild.stderr.emit('data', Buffer.from('ignored'));
+      videoChild.emit('error', new Error('runtime pipe broken'));
+
+      // Exhaust maxRetries=2 (retry 1, retry 2, then 3rd exit hits exhaustion branch)
+      const retry1 = Object.assign(new EventEmitter(), {
+        pid: 4445,
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      const retry2 = Object.assign(new EventEmitter(), {
+        pid: 4446,
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      (child_process.spawn as jest.Mock)
+        .mockImplementationOnce(() => {
+          void Promise.resolve().then(() => retry1.emit('spawn'));
+          return retry1;
+        })
+        .mockImplementationOnce(() => {
+          void Promise.resolve().then(() => retry2.emit('spawn'));
+          return retry2;
+        });
+
+      videoChild.emit('exit', 1, null);
+      await jest.advanceTimersByTimeAsync(150);
+      retry1.emit('exit', 1, null);
+      await jest.advanceTimersByTimeAsync(150);
+      retry2.emit('exit', 1, null);
+      await jest.advanceTimersByTimeAsync(150);
+      expect(service.isRunning('vid-retry')).toBe(false);
+
+      // RTSP ignores stderr capture, retries with backoff, and stop escalates SIGTERM -> SIGKILL when stuck
+      const rtspChild = Object.assign(new EventEmitter(), {
+        pid: 5555,
+        stderr: new EventEmitter(),
+        kill: jest.fn(),
+      });
+      mockSpawn(rtspChild);
+      await service.start({
+        cameraId: 'rtsp-stuck',
+        slug: mockSlug,
+        rtspUrl: 'rtsp://10.0.0.1/s',
+      });
+      rtspChild.stderr.emit('data', Buffer.from('rtsp stderr ignored'));
+
+      const stopPromise = service.stop('rtsp-stuck');
+      await jest.advanceTimersByTimeAsync(1500);
+      await expect(stopPromise).resolves.toBe(false);
+      expect(rtspChild.kill).toHaveBeenCalledWith('SIGKILL');
+    });
+  });
 });

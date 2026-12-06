@@ -56,4 +56,54 @@ describe('FrigateClientService', () => {
     expect(JSON.parse(state.rawConfig).cameras.test.detect.fps).toBe(8);
     expect(fetchMock).toHaveBeenCalledWith('http://frigate:5000/api/config', expect.any(Object));
   });
+
+  it('handles plain-text config, HTTP errors, runtime NaN guard, restart, and detection toggle', async () => {
+    const rawYaml = 'mqtt:\n  host: mosquitto\n';
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, text: async () => rawYaml } as Response)
+      .mockResolvedValueOnce({ ok: false, status: 500 } as Response);
+
+    await expect(service.getRawConfig()).resolves.toBe(rawYaml);
+    await expect(service.getRawConfig()).rejects.toThrow('Frigate trả về mã lỗi: 500');
+
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async (url) =>
+        ({
+          ok: !String(url).endsWith('/api/stats'),
+          status: 503,
+          json: async () => ({}),
+        }) as Response,
+    );
+    await expect(service.getRuntimeState()).rejects.toThrow('503');
+
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async (url) =>
+        ({
+          ok: true,
+          json: async () =>
+            String(url).endsWith('/api/stats') ? { service: {} } : { cameras: {} },
+        }) as Response,
+    );
+    await expect(service.getRuntimeState()).rejects.toThrow('khởi động');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: false, status: 502 } as Response);
+    await expect(service.saveConfig('cameras: {}')).rejects.toThrow('502');
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true } as Response)
+      .mockRejectedValueOnce(new Error('restart network error'));
+    await expect(service.restart()).resolves.toBe(true);
+    await expect(service.restart()).resolves.toBe(false);
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true } as Response)
+      .mockResolvedValueOnce({ ok: false } as Response)
+      .mockRejectedValueOnce(new Error('toggle failed'));
+    await expect(service.setCameraDetection('cam_1', true)).resolves.toBe(true);
+    await expect(service.setCameraDetection('cam_1', false)).resolves.toBe(false);
+    await expect(service.setCameraDetection('cam_1', true)).resolves.toBe(false);
+  });
 });

@@ -113,4 +113,75 @@ describe('Recording archive policy and gaps', () => {
     expect(result.map((s) => s.durationSeconds)).toEqual([120, 120, 50, 7]);
     expect(result[3]?.startAt).toBe(new Date(303000).toISOString());
   });
+
+  it('handles receivingFrames=false, rejecting receivingFrames, and overlapping segment merge', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-17T12:00:00Z'));
+    const dayStart = Date.parse('2026-11-16T17:00:00Z') / 1000;
+    const receiving = jest
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('probe down'));
+    const mockArchive: RecordingArchive = {
+      list: jest.fn().mockResolvedValue([
+        { start: dayStart - 5, end: dayStart + 10, motion: false },
+        { start: dayStart + 5, end: dayStart + 20, motion: true },
+        { start: dayStart + 100, end: dayStart + 90, motion: false },
+      ]),
+      clip: jest.fn(),
+      receivingFrames: receiving,
+    };
+    const svc = new PlaybackService(
+      repo as unknown as PlaybackRepository,
+      mockArchive,
+      new ConfigService(),
+    );
+    try {
+      const noFrames = await svc.day(actor, 'camera', '2026-11-17');
+      expect(noFrames.sourceStatus).toBe('no_frames');
+      expect(noFrames.segments).toHaveLength(1);
+      expect(noFrames.segments[0]).toMatchObject({ durationSeconds: 20, hasMotion: true });
+
+      const unavail = await svc.day(actor, 'camera', '2026-11-17');
+      expect(unavail.sourceStatus).toBe('unavailable');
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('validates invalid clip dates, reversed ranges, future ends, and leading gaps', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(200_000);
+    try {
+      await expect(
+        service.clip(actor, 'camera', 'bad', new Date(110000).toISOString()),
+      ).rejects.toThrow('không hợp lệ');
+      await expect(
+        service.clip(
+          actor,
+          'camera',
+          new Date(120000).toISOString(),
+          new Date(110000).toISOString(),
+        ),
+      ).rejects.toThrow('không hợp lệ');
+      await expect(
+        service.clip(
+          actor,
+          'camera',
+          new Date(190000).toISOString(),
+          new Date(210000).toISOString(),
+        ),
+      ).rejects.toThrow('không hợp lệ');
+
+      archive.list.mockResolvedValueOnce([{ start: 105, end: 110, motion: false }]);
+      await expect(
+        service.clip(
+          actor,
+          'camera',
+          new Date(100000).toISOString(),
+          new Date(110000).toISOString(),
+        ),
+      ).rejects.toThrow('không có đủ');
+    } finally {
+      now.mockRestore();
+    }
+  });
 });

@@ -100,4 +100,44 @@ describe('MediaMtxService (Slice CAM)', () => {
       expect(url).toBe('rtsp://cam-internal:local-dev-password@localhost:8554/cam_test');
     });
   });
+
+  describe('Expiration, internal credentials, and malformed RTSP URL guards', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('expires and revokes WHIP publish & read tokens cleanly and handles missing sessions', () => {
+      let now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+
+      expect(service.hasActiveSession('missing-cam')).toBe(false);
+      expect(service.revokeBrowserSession('missing-cam')).toBe(false);
+      expect(service.getBrowserReadActor('cam_test', 'unknown-token')).toBeNull();
+
+      const publish = service.createBrowserSession('cam_test', 'cam-exp');
+      expect(service.hasActiveSession('cam-exp')).toBe(true);
+
+      const read = service.createBrowserReadSession('cam_test', 'cam-exp');
+      expect(service.getBrowserReadActor('cam_test', read.token)).toBeNull();
+
+      now += 11 * 60 * 1000; // past both 2m read and 10m publish expiry
+      expect(service.hasActiveSession('cam-exp')).toBe(false);
+      expect(service.verifyBrowserSession('cam_test', publish.token)).toBe(false);
+      expect(service.verifyBrowserReadSession('cam_test', read.token)).toBe(false);
+    });
+
+    it('rejects unparseable URLs in isOwnRtspPath and verifies internal credentials', () => {
+      expect(service.isOwnRtspPath('cam_test', 'not a valid url')).toBe(false);
+      expect(service.verifyInternalStreamCredentials('cam-internal', 'local-dev-password')).toBe(
+        true,
+      );
+      expect(
+        service.verifyInternalStreamCredentials('cam-internal', 'change-this-local-secret'),
+      ).toBe(true);
+      expect(service.verifyInternalStreamCredentials('wrong-user', 'local-dev-password')).toBe(
+        false,
+      );
+      expect(service.verifyInternalStreamCredentials('cam-internal', 'wrong-pass')).toBe(false);
+    });
+  });
 });

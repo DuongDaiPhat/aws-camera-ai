@@ -19,4 +19,16 @@ describe('Camera-local recording days', () => {
   it.each(['2026-02-30', '2026-13-01', 'not-a-date'])('rejects %s', (date) =>
     expect(() => recordingDayBounds(date, 'UTC')).toThrow(),
   );
+
+  it('pads sub-1000 years and rejects invalid timeZones', () => {
+    const b = recordingDayBounds('0999-05-01', 'UTC');
+    expect(b.end - b.start).toBe(86400);
+    expect(() => recordingDayBounds('2026-05-01', 'Invalid/Timezone_Name')).toThrow();
+  });
+
+  it('rejects a skipped calendar day that never existed in the camera timeZone', () => {
+    expect(() => recordingDayBounds('2011-12-30', 'Pacific/Apia')).toThrow(
+      'Ngày này không tồn tại trong múi giờ camera.',
+    );
+  });
 });
