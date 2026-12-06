@@ -519,4 +519,32 @@ describe('AiResultValidator (US-11)', () => {
       ),
     ).toThrow(BadRequestException);
   });
+
+  it('rejects unparseable or non-ISO-8601 processedAt and accepts valid ISO-8601 timestamps', () => {
+    for (const invalidProcessedAt of ['not-a-date', '', 'May 1, 2026', '2026-02-30T10:00:00Z']) {
+      let caught: unknown;
+      try {
+        validator.validate(EVENT_ID, faceSubmission({ processedAt: invalidProcessedAt }));
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect((caught as BadRequestException).getResponse()).toMatchObject({
+        error: { code: 'INVALID_PROCESSED_AT' },
+      });
+    }
+
+    for (const validProcessedAt of [
+      '2026-09-23T10:00:00.000Z',
+      '2026-09-23T10:00:00.123456Z',
+      '2026-10-18T00:00:16Z',
+      '2026-09-23T10:00:00+07:00',
+    ]) {
+      const validated = validator.validate(
+        EVENT_ID,
+        faceSubmission({ processedAt: validProcessedAt }),
+      );
+      expect(validated.processedAt).toBe(validProcessedAt);
+    }
+  });
 });
