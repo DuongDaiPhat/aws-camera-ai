@@ -19,7 +19,9 @@ REK_EXCEPTIONS = ClientExceptionsFactory().create_client_exceptions(
 class FaceWorkerTests(unittest.TestCase):
     def setUp(self):
         self.job = json.loads((FIXTURES / "face-job.valid.json").read_text())
-        self.result = json.loads((FIXTURES / "face-result-unknown.valid.json").read_text())
+        self.result = json.loads(
+            (FIXTURES / "face-result-unknown.valid.json").read_text()
+        )
         self.environment = patch.dict(
             os.environ,
             {
@@ -47,7 +49,9 @@ class FaceWorkerTests(unittest.TestCase):
         ):
             handler.process(self.job)
         recognize.assert_not_called()
-        self.assertEqual(json.loads(sqs.send_message.call_args.kwargs["MessageBody"]), self.result)
+        self.assertEqual(
+            json.loads(sqs.send_message.call_args.kwargs["MessageBody"]), self.result
+        )
 
     def test_cache_commit_precedes_publication_and_first_writer_wins(self):
         calls = []
@@ -62,7 +66,9 @@ class FaceWorkerTests(unittest.TestCase):
         sqs.send_message.side_effect = lambda **_kwargs: calls.append("send")
         with (
             patch.object(handler, "backend", backend),
-            patch.object(handler, "recognize", return_value=self.result["payload"]["body"]),
+            patch.object(
+                handler, "recognize", return_value=self.result["payload"]["body"]
+            ),
             patch.object(handler, "client", return_value=sqs),
         ):
             handler.process(self.job)
@@ -86,7 +92,9 @@ class FaceWorkerTests(unittest.TestCase):
                 handler.validate_job(job, {"envelope": job})
 
         with (
-            patch.dict(os.environ, {"REKOGNITION_COLLECTION_PREFIX": "argusai-staging-owner-"}),
+            patch.dict(
+                os.environ, {"REKOGNITION_COLLECTION_PREFIX": "argusai-staging-owner-"}
+            ),
             self.assertRaises(ValueError),
         ):
             handler.validate_job(self.job, {"envelope": self.job})
@@ -183,7 +191,9 @@ class FaceWorkerTests(unittest.TestCase):
                 "FaceMatches": [{"Similarity": 60, "Face": {"FaceId": "face"}}]
             }
             with patch.dict(os.environ, {"REKOGNITION_SKIP_DETECT_FACES": "yes"}):
-                unknown = handler.recognize(self.job["payload"], {}, collection_face_count=2)
+                unknown = handler.recognize(
+                    self.job["payload"], {}, collection_face_count=2
+                )
             self.assertEqual(unknown["personStatus"], "UNKNOWN")
             self.assertEqual(unknown["modelVersion"], "rekognition")
             self.assertIsNone(unknown["matchedKnownFaceId"])
@@ -214,14 +224,16 @@ class FaceWorkerTests(unittest.TestCase):
         self,
     ):
         rek = Mock(exceptions=REK_EXCEPTIONS)
-        rek.search_faces_by_image.side_effect = REK_EXCEPTIONS.InvalidParameterException(
-            {
-                "Error": {
-                    "Code": "InvalidParameterException",
-                    "Message": "No face in image",
-                }
-            },
-            "SearchFacesByImage",
+        rek.search_faces_by_image.side_effect = (
+            REK_EXCEPTIONS.InvalidParameterException(
+                {
+                    "Error": {
+                        "Code": "InvalidParameterException",
+                        "Message": "No face in image",
+                    }
+                },
+                "SearchFacesByImage",
+            )
         )
         with patch.object(handler, "client", return_value=rek):
             body = handler.recognize(self.job["payload"], {}, collection_face_count=1)
@@ -230,7 +242,9 @@ class FaceWorkerTests(unittest.TestCase):
         self.assertIsNone(body["error"])
         self.assertIsNone(body["results"][0]["confidence"])
         self.assertIsNone(body["results"][0]["metadata"]["similarity"])
-        self.assertEqual(body["results"][0]["metadata"]["qualityReason"], "NO_FACE_DETECTED")
+        self.assertEqual(
+            body["results"][0]["metadata"]["qualityReason"], "NO_FACE_DETECTED"
+        )
         handler.VALIDATOR.validate(self._wrap_result(body))
 
         sqs = Mock()
@@ -250,7 +264,9 @@ class FaceWorkerTests(unittest.TestCase):
         def fake_client(service):
             return rek if service == "rekognition" else sqs
 
-        event = {"Records": [{"messageId": "no-face-msg", "body": json.dumps(self.job)}]}
+        event = {
+            "Records": [{"messageId": "no-face-msg", "body": json.dumps(self.job)}]
+        }
         with (
             patch.object(handler, "backend", side_effect=fake_backend),
             patch.object(handler, "client", side_effect=fake_client),
@@ -298,7 +314,9 @@ class FaceWorkerTests(unittest.TestCase):
             self.assertLogs(handler.LOGGER, level="WARNING") as captured,
         ):
             response = handler.lambda_handler(event, None)
-        self.assertEqual(response, {"batchItemFailures": [{"itemIdentifier": "retry-msg"}]})
+        self.assertEqual(
+            response, {"batchItemFailures": [{"itemIdentifier": "retry-msg"}]}
+        )
         self.assertIn("errorType=ClientError", captured.output[0])
         sqs.send_message.assert_not_called()
 
@@ -318,7 +336,9 @@ class FaceWorkerTests(unittest.TestCase):
             result = handler.recognize(self.job["payload"], {}, collection_face_count=1)
         self.assertEqual(result["personStatus"], "UNDETERMINED")
         self.assertIsNone(result["matchedKnownFaceId"])
-        self.assertEqual(result["results"][0]["metadata"]["qualityReason"], "IMAGE_UNAVAILABLE")
+        self.assertEqual(
+            result["results"][0]["metadata"]["qualityReason"], "IMAGE_UNAVAILABLE"
+        )
         handler.VALIDATOR.validate(self._wrap_result(result))
 
     def test_process_forwards_collection_face_count_and_handles_missing_count(self):
@@ -339,14 +359,18 @@ class FaceWorkerTests(unittest.TestCase):
             patch.object(
                 handler,
                 "client",
-                side_effect=lambda service: sqs if service == "sqs" else AssertionError(service),
+                side_effect=lambda service: (
+                    sqs if service == "sqs" else AssertionError(service)
+                ),
             ),
         ):
             handler.process(self.job)
         put_payload = backend.call_args_list[1].args[1]
         self.assertEqual(put_payload["payload"]["body"]["personStatus"], "UNKNOWN")
         self.assertEqual(
-            put_payload["payload"]["body"]["results"][0]["metadata"]["confidencePolicyVersion"],
+            put_payload["payload"]["body"]["results"][0]["metadata"][
+                "confidencePolicyVersion"
+            ],
             "empty-collection-v1",
         )
         sqs.send_message.assert_called_once()
@@ -419,7 +443,9 @@ class FaceWorkerTests(unittest.TestCase):
             rek.search_faces_by_image.assert_not_called()
 
             rek.reset_mock()
-            empty_known_count = handler.recognize(self.job["payload"], {}, collection_face_count=0)
+            empty_known_count = handler.recognize(
+                self.job["payload"], {}, collection_face_count=0
+            )
             self.assertEqual(empty_known_count["personStatus"], "UNKNOWN")
             self.assertEqual(empty_known_count["results"][0]["confidence"], 1.0)
             rek.detect_faces.assert_called_once()
@@ -451,7 +477,9 @@ class FaceWorkerTests(unittest.TestCase):
                 body = handler.recognize(self.job["payload"], {})
                 self.assertEqual(body["personStatus"], "UNDETERMINED")
                 self.assertIsNone(body["results"][0]["confidence"])
-                self.assertEqual(body["results"][0]["metadata"]["qualityReason"], expected_reason)
+                self.assertEqual(
+                    body["results"][0]["metadata"]["qualityReason"], expected_reason
+                )
                 rek.describe_collection.assert_not_called()
                 rek.search_faces_by_image.assert_not_called()
 
@@ -460,7 +488,9 @@ class FaceWorkerTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"AWS_REGION": "ap-southeast-1"}),
             patch.dict(handler._CLIENTS, {}, clear=True),
-            patch.object(handler.boto3, "client", return_value=mock_client) as boto_client,
+            patch.object(
+                handler.boto3, "client", return_value=mock_client
+            ) as boto_client,
         ):
             first = handler.client("rekognition")
             second = handler.client("rekognition")
@@ -472,7 +502,9 @@ class FaceWorkerTests(unittest.TestCase):
 
     def test_no_redirect_rejects_redirects(self):
         with self.assertRaises(ValueError):
-            handler.NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://other")
+            handler.NoRedirect().redirect_request(
+                None, None, 302, "Found", {}, "https://other"
+            )
 
     def test_backend_validates_https_token_and_executes_get_and_put(self):
         with (
@@ -517,7 +549,9 @@ class FaceWorkerTests(unittest.TestCase):
             patch.object(handler, "build_opener", return_value=opener),
         ):
             get_res = handler.backend("/internal/cloud/face-jobs/1")
-            put_res = handler.backend("/internal/cloud/face-jobs/1/result", {"ok": True})
+            put_res = handler.backend(
+                "/internal/cloud/face-jobs/1/result", {"ok": True}
+            )
 
         self.assertEqual(get_res, {"ok": True})
         self.assertEqual(put_res, {"ok": True})
@@ -525,7 +559,9 @@ class FaceWorkerTests(unittest.TestCase):
         second_req = opener.open.call_args_list[1].args[0]
         self.assertEqual(first_req.get_method(), "GET")
         self.assertIsNone(first_req.data)
-        self.assertEqual(first_req.full_url, "https://api.example.com/internal/cloud/face-jobs/1")
+        self.assertEqual(
+            first_req.full_url, "https://api.example.com/internal/cloud/face-jobs/1"
+        )
         self.assertEqual(second_req.get_method(), "PUT")
         self.assertEqual(json.loads(second_req.data.decode()), {"ok": True})
 
@@ -549,7 +585,9 @@ class FaceWorkerTests(unittest.TestCase):
         rek.search_faces_by_image.assert_called_once()
         self.assertEqual(body["personStatus"], "UNDETERMINED")
         self.assertIsNone(body["results"][0]["confidence"])
-        self.assertEqual(body["results"][0]["metadata"]["qualityReason"], "NO_SIMILARITY_SCORE")
+        self.assertEqual(
+            body["results"][0]["metadata"]["qualityReason"], "NO_SIMILARITY_SCORE"
+        )
         handler.VALIDATOR.validate(self._wrap_result(body))
 
     def test_process_rejects_non_face_job_envelope(self):
@@ -568,13 +606,118 @@ class FaceWorkerTests(unittest.TestCase):
         self.assertIn(self.job["payload"]["jobId"], captured.output[0])
         event = {"Records": [{"messageId": "safe-id", "body": "{}"}]}
         with (
-            patch.object(handler, "process", side_effect=ValueError("secret-token-test")),
+            patch.object(
+                handler, "process", side_effect=ValueError("secret-token-test")
+            ),
             self.assertLogs(handler.LOGGER, level="WARNING") as captured,
         ):
             result = handler.lambda_handler(event, None)
         self.assertEqual(result, {"batchItemFailures": [{"itemIdentifier": "safe-id"}]})
         self.assertIn("errorType=ValueError", captured.output[0])
         self.assertNotIn("secret-token-test", captured.output[0])
+
+    def test_similarity_boundary_and_threshold_one_point_zero(self):
+        rek = Mock(exceptions=REK_EXCEPTIONS)
+        mappings = {"face": "00000000-0000-4000-8000-000000000001"}
+        with patch.object(handler, "client", return_value=rek):
+            # Exactly 90.0% at threshold 0.90 -> KNOWN
+            rek.search_faces_by_image.return_value = {
+                "FaceModelVersion": "7.0",
+                "FaceMatches": [{"Similarity": 90.0, "Face": {"FaceId": "face"}}],
+            }
+            at_boundary = handler.recognize(self.job["payload"], mappings)
+            self.assertEqual(at_boundary["personStatus"], "KNOWN")
+            self.assertAlmostEqual(at_boundary["results"][0]["confidence"], 0.90)
+
+            # 89.99% at threshold 0.90 -> UNKNOWN
+            rek.search_faces_by_image.return_value = {
+                "FaceModelVersion": "7.0",
+                "FaceMatches": [{"Similarity": 89.99, "Face": {"FaceId": "face"}}],
+            }
+            below_boundary = handler.recognize(self.job["payload"], mappings)
+            self.assertEqual(below_boundary["personStatus"], "UNKNOWN")
+            self.assertIsNone(below_boundary["matchedKnownFaceId"])
+            self.assertAlmostEqual(
+                below_boundary["results"][0]["confidence"], 0.1001, places=4
+            )
+
+            # threshold = 1.0 is valid upper bound
+            rek.search_faces_by_image.return_value = {
+                "FaceModelVersion": "7.0",
+                "FaceMatches": [{"Similarity": 100.0, "Face": {"FaceId": "face"}}],
+            }
+            with patch.dict(os.environ, {"REKOGNITION_MATCH_THRESHOLD": "1.0"}):
+                exact_one = handler.recognize(self.job["payload"], mappings)
+                self.assertEqual(exact_one["personStatus"], "KNOWN")
+
+    def test_validate_job_rejects_every_scope_mismatch_and_unset_prefix_defaults(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("REKOGNITION_COLLECTION_PREFIX", None)
+            self.assertEqual(handler.collection_prefix(), "camerai-s4-dev-owner-")
+        with patch.dict(
+            os.environ, {"REKOGNITION_COLLECTION_PREFIX": "  argusai-staging-owner-  "}
+        ):
+            self.assertEqual(handler.collection_prefix(), "argusai-staging-owner-")
+
+        with (
+            patch.dict(os.environ, {"S3_BUCKET": "different-bucket"}),
+            self.assertRaises(ValueError),
+        ):
+            handler.validate_job(self.job, {"envelope": self.job})
+
+        mutations = [
+            (
+                "payload",
+                "image",
+                {"bucket": self.job["payload"]["image"]["bucket"], "key": "wrong.jpg"},
+            ),
+            ("top", "messageId", "11111111-1111-4111-8111-111111111111"),
+            ("top", "correlationId", "22222222-2222-4222-8222-222222222222"),
+            ("payload", "observationId", "track:other:face"),
+        ]
+        for scope, field, value in mutations:
+            bad = copy.deepcopy(self.job)
+            if scope == "top":
+                bad[field] = value
+            else:
+                bad["payload"][field] = value
+            with self.assertRaises(ValueError):
+                handler.validate_job(bad, {"envelope": bad})
+
+    def test_lambda_handler_handles_malformed_json_and_sqs_client_error(self):
+        bad_json_event = {"Records": [{"messageId": "bad-json", "body": "{not-json"}]}
+        with self.assertLogs(handler.LOGGER, level="WARNING") as captured:
+            res = handler.lambda_handler(bad_json_event, None)
+        self.assertEqual(res, {"batchItemFailures": [{"itemIdentifier": "bad-json"}]})
+        self.assertIn("errorType=JSONDecodeError", captured.output[0])
+
+        sqs = Mock()
+        sqs.send_message.side_effect = ClientError(
+            {
+                "Error": {"Code": "ServiceUnavailable", "Message": "SQS down"},
+                "ResponseMetadata": {"RequestId": "sqs-req-1"},
+            },
+            "SendMessage",
+        )
+        event = {"Records": [{"messageId": "sqs-fail", "body": json.dumps(self.job)}]}
+        with (
+            patch.object(
+                handler,
+                "backend",
+                return_value={
+                    "envelope": self.job,
+                    "cached_result": self.result,
+                    "mappings": {},
+                },
+            ),
+            patch.object(handler, "client", return_value=sqs),
+            self.assertLogs(handler.LOGGER, level="INFO") as captured_info,
+        ):
+            res2 = handler.lambda_handler(event, None)
+        self.assertEqual(res2, {"batchItemFailures": [{"itemIdentifier": "sqs-fail"}]})
+        self.assertTrue(
+            any("operation=SendMessage" in line for line in captured_info.output)
+        )
 
 
 if __name__ == "__main__":
