@@ -97,5 +97,119 @@ describe('notification categories', () => {
     );
     expect(host.querySelectorAll('[data-kind]')).toHaveLength(3);
     expect(host.querySelector('[data-kind="activity"]')).toBeNull();
+
+    // Navigate button
+    await act(async () =>
+      Array.from(host.querySelectorAll('button'))
+        .find((b) => b.textContent?.includes('Xem lịch sử sự kiện'))
+        ?.click(),
+    );
+  });
+
+  it('renders loading, error with reload, empty pending/kind messages, metrics error, and image fallback', async () => {
+    const reload = vi.fn();
+    const navigate = vi.fn();
+
+    // Loading state
+    await act(async () =>
+      root.render(
+        <DashboardNotifications
+          state={
+            { filteredEvents: [], isLoading: true, error: null, reload } as unknown as ReturnType<
+              typeof useEvents
+            >
+          }
+          metrics={
+            { stats: null, isLoading: true, error: 'metrics fail' } as unknown as ReturnType<
+              typeof useEventStats
+            >
+          }
+          onNavigate={navigate}
+          onViewDetail={vi.fn()}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain('Đang tải thông báo');
+    expect(host.textContent).toContain('Chưa tải được số liệu thống kê.');
+
+    // Error state triggers reload
+    await act(async () =>
+      root.render(
+        <DashboardNotifications
+          state={
+            {
+              filteredEvents: [],
+              isLoading: false,
+              error: 'Lỗi mạng',
+              reload,
+            } as unknown as ReturnType<typeof useEvents>
+          }
+          metrics={
+            { stats: null, isLoading: false, error: null } as unknown as ReturnType<
+              typeof useEventStats
+            >
+          }
+          onNavigate={navigate}
+          onViewDetail={vi.fn()}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain('Lỗi mạng');
+    await click('Thử lại');
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // Empty filtered states & image onError fallback on card with thumbnailUrl
+    const withThumb = toUIEventItem({
+      id: 'ev-thumb',
+      eventType: 'WELLNESS_TIMEOUT',
+      status: 'LOGGED_ONLY',
+      priority: 'P3',
+      detectedAt: '2026-11-16T10:00:00Z',
+      thumbnailUrl: 'https://s3.local/w.jpg',
+      wellnessResidentName: 'Ông An',
+    });
+    await act(async () =>
+      root.render(
+        <DashboardNotifications
+          state={
+            {
+              filteredEvents: [withThumb],
+              isLoading: false,
+              error: null,
+              reload,
+            } as unknown as ReturnType<typeof useEvents>
+          }
+          metrics={
+            {
+              stats: { totalEvents: 1, windowHours: 12 },
+              isLoading: false,
+              error: null,
+            } as unknown as ReturnType<typeof useEventStats>
+          }
+          onNavigate={navigate}
+          onViewDetail={vi.fn()}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain('Ông An');
+    const img = host.querySelector('img');
+    await act(async () => {
+      img?.dispatchEvent(new Event('error'));
+    });
+    expect(host.querySelector('img')).toBeNull();
+
+    // Filter to fire -> empty kind message; then toggle onlyPending + switch back to all -> empty pending message
+    await click('Lửa');
+    expect(host.textContent).toContain('Chưa có thông báo lửa');
+    await click('Tất cả');
+    await act(async () =>
+      Array.from(host.querySelectorAll('button'))
+        .find((b) => b.getAttribute('aria-label')?.includes('Lọc cảnh báo'))
+        ?.click(),
+    );
+    expect(host.textContent).toContain('Không có thông báo cần xử lý.');
+
+    await click('Xem lịch sử sự kiện');
+    expect(navigate).toHaveBeenCalledWith('events');
   });
 });

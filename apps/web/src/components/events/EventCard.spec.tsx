@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { UIEventItem } from '@/types';
+import { toUIEventItem } from '@/lib/events-client';
 import { EventCard } from './EventCard';
 
 const baseEvent: UIEventItem = {
@@ -52,5 +54,84 @@ describe('EventCard', () => {
 
     expect(html).toContain('Xem lại');
     expect(html).not.toContain('Xử lý khẩn cấp');
+  });
+
+  it('hiển thị placeholder SVG, P1/P2/P3, false alarm, matchedPersonName, note và kích hoạt onViewDetail', async () => {
+    const { act } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onViewDetail = vi.fn();
+
+    const richFall = {
+      ...toUIEventItem({
+        id: 'ev-fall-rich',
+        eventType: 'FALL_DETECTED',
+        priority: 'P1',
+        status: 'NOTIFIED',
+        confidence: 0.87,
+        isFalseAlarm: true,
+        detectedAt: '2026-10-27T09:00:00Z',
+        thumbnailUrl: 'https://s3.local/fall.jpg',
+        camera: { id: 'c2', name: 'Phòng ngủ' },
+        zone: { id: 'z2', name: 'Giường' },
+        matchedPersonName: 'Bà Lan',
+      }),
+      note: 'Tự động báo',
+    };
+
+    const p2Stranger = toUIEventItem({
+      id: 'ev-stranger',
+      eventType: 'UNKNOWN_PERSON',
+      priority: 'P2',
+      status: 'DETECTED',
+      detectedAt: '2026-10-27T09:00:00Z',
+      thumbnailUrl: null,
+      camera: { id: 'c3', name: 'Cửa chính' },
+    });
+
+    const p3Wellness = toUIEventItem({
+      id: 'ev-well',
+      eventType: 'WELLNESS_TIMEOUT',
+      priority: 'P3',
+      status: 'AI_FAILED',
+      detectedAt: '2026-10-27T09:00:00Z',
+      thumbnailUrl: null,
+    });
+
+    try {
+      await act(async () => {
+        root.render(
+          <div>
+            <EventCard event={richFall} onViewDetail={onViewDetail} />
+            <EventCard event={p2Stranger} onViewDetail={onViewDetail} />
+            <EventCard event={p3Wellness} onViewDetail={onViewDetail} />
+          </div>,
+        );
+      });
+
+      expect(host.textContent).toContain('Cần xử lý ngay');
+      expect(host.textContent).toContain('Đã đánh dấu báo động giả');
+      expect(host.textContent).toContain('Nhận ra Bà Lan');
+      expect(host.textContent).toContain('Tự động báo');
+      expect(host.textContent).toContain('P2 Cần chú ý');
+      expect(host.textContent).toContain('AI không phân tích được');
+
+      // Trigger image onError on richFall card -> switches to FALL_DETECTED SVG placeholder
+      const img = host.querySelector('img');
+      await act(async () => {
+        img?.dispatchEvent(new Event('error'));
+      });
+      expect(host.querySelector('img')).toBeNull();
+
+      await act(async () => {
+        host.querySelector('button')?.click();
+      });
+      expect(onViewDetail).toHaveBeenCalledWith(richFall);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 });

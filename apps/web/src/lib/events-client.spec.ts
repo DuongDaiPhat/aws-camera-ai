@@ -4,11 +4,13 @@ import {
   fetchEventDetail,
   fetchEvents,
   fetchEventStats,
+  fetchNotificationPage,
   subscribeEventsStream,
   toUIEventItem,
   confirmEvent,
   closeEvent,
   fetchPendingCriticalEvents,
+  triggerSosHelp,
 } from './events-client';
 import type { EventStats, EventSummary } from '@/types';
 
@@ -383,5 +385,130 @@ describe('confirmEvent and closeEvent (US-13)', () => {
       }),
     );
     expect(result).toEqual(mockConfirmation);
+  });
+
+  it('covers fetchEventStats(windowHours), fetchNotificationPage, fetchPendingCriticalEvents pagination, triggerSosHelp, and SSE reconnect/token changes', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ windowHours: 12, totalEvents: 3 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [
+            {
+              id: 'n1',
+              eventType: 'WELLNESS_TIMEOUT',
+              priority: 'P1',
+              status: 'DETECTED',
+              detectedAt: '2026-10-27T09:00:00Z',
+              camera: { id: 'c1', name: 'Camera Bếp 2' },
+            },
+          ],
+          meta: { total: 1 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [
+            {
+              id: 'crit-1',
+              eventType: 'FIRE_SMOKE_DETECTED',
+              priority: 'P0',
+              status: 'NOTIFIED',
+              detectedAt: '2026-10-27T09:00:00Z',
+            },
+          ],
+          meta: { total: 2, pageSize: 1 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [
+            {
+              id: 'crit-2',
+              eventType: 'FALL_DETECTED',
+              priority: 'P0',
+              status: 'ESCALATED',
+              detectedAt: '2026-10-27T09:01:00Z',
+            },
+          ],
+          meta: { total: 2, pageSize: 1 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 'sos-1',
+          eventType: 'WELLNESS_TIMEOUT',
+          priority: 'P1',
+          status: 'ESCALATED',
+          detectedAt: '2026-10-27T09:02:00Z',
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 'sos-2',
+          eventType: 'WELLNESS_TIMEOUT',
+          priority: 'P1',
+          status: 'ESCALATED',
+          detectedAt: '2026-10-27T09:03:00Z',
+        }),
+      );
+
+    const stats = await fetchEventStats(12);
+    expect(stats.windowHours).toBe(12);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('windowHours=12');
+
+    const notifPage = await fetchNotificationPage('pageSize=10', new AbortController().signal);
+    expect(notifPage.events[0]?.cameraCode).toBe('CAM 02');
+    expect(notifPage.total).toBe(1);
+
+    const critical = await fetchPendingCriticalEvents();
+    expect(critical.map((e) => e.id)).toEqual(['crit-1', 'crit-2']);
+
+    const sosWithNote = await triggerSosHelp('Cần hỗ trợ');
+    expect(sosWithNote.id).toBe('sos-1');
+    const sosNoNote = await triggerSosHelp();
+    expect(sosNoNote.id).toBe('sos-2');
+
+    // SSE fallback when window/EventSource is absent
+    vi.stubGlobal('window', {});
+    const noopUnsub = subscribeEventsStream({ onCreated: vi.fn(), onUpdated: vi.fn() });
+    expect(() => noopUnsub()).not.toThrow();
+
+    // SSE token transitions, malformed event JSON, and reconnect timer
+    vi.useFakeTimers();
+    const listeners = new Map<string, (e: MessageEvent) => void>();
+    const closeSpy = vi.fn();
+    class FakeES {
+      constructor(public url: string) {}
+      addEventListener(type: string, fn: (e: MessageEvent) => void) {
+        listeners.set(type, fn);
+      }
+      close() {
+        closeSpy();
+      }
+    }
+    vi.stubGlobal('EventSource', FakeES);
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { EventSource: FakeES }));
+    vi.stubGlobal('document', new EventTarget());
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ accessToken: 'refreshed-tok' }));
+
+    setAccessToken('tok-a');
+    const unsub = subscribeEventsStream({ onCreated: vi.fn(), onUpdated: vi.fn() });
+    // Malformed SSE payload is ignored without throwing
+    expect(() =>
+      listeners.get('event.created')?.({ data: '{bad-json' } as MessageEvent),
+    ).not.toThrow();
+
+    // Token update reconnects; null token closes
+    setAccessToken('tok-b');
+    setAccessToken(null);
+    setAccessToken('tok-c');
+
+    // Error triggers scheduled reconnect
+    listeners.get('error')?.({} as MessageEvent);
+    await vi.advanceTimersByTimeAsync(2500);
+    unsub();
+    vi.useRealTimers();
+    expect(closeSpy).toHaveBeenCalled();
   });
 });
