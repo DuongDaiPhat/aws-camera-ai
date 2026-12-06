@@ -670,3 +670,76 @@ def test_sface_concurrent_assess_serializes_sface_and_respects_replaced_detector
     replaced_result = assessor.assess(payload, include_embedding=True)
     assert replaced_result.rejection_reason == "NO_FACE_DETECTED"
     assert replaced_detector.detect.call_count == 1
+
+
+def test_quality_gate_auto_backend_disabled_warmup_short_face_and_unsupported_format() -> None:
+    arcface_assessor = FaceQualityAssessor(
+        Settings(
+            _env_file=None,
+            face_gate_embedder_path="",
+            face_embedder_path="models/w600k_r50.onnx",
+            face_gate_embedder_backend="auto",
+        )
+    )
+    assert arcface_assessor._resolve_embedder_config() == (
+        "models/w600k_r50.onnx",
+        "arcface_onnx",
+    )
+
+    disabled = FaceQualityAssessor(Settings(_env_file=None, face_quality_gate_enabled=False))
+    assert disabled.warmup() is True
+
+    gif_out = io.BytesIO()
+    Image.new("RGB", (120, 120)).save(gif_out, format="GIF")
+    gif_res = _fake_assessor([_yunet_face()]).assess(gif_out.getvalue())
+    assert gif_res.passed is False
+    assert gif_res.rejection_reason == "IMAGE_DECODE_FAILED"
+
+    # Face row with < 14 elements -> _compute_pose_ratios returns (1.0, 1.0) -> EXTREME_POSE
+    short_face = np.array([40.0, 40.0, 120.0, 120.0], dtype=np.float32)
+    assert FaceQualityAssessor._compute_pose_ratios(short_face) == (1.0, 1.0)
+
+
+@pytest.mark.parametrize(
+    "w,h,score,expected_reason",
+    [
+        (79.0, 80.0, 0.90, "FACE_TOO_SMALL"),
+        (80.0, 79.0, 0.90, "FACE_TOO_SMALL"),
+        (80.0, 80.0, 0.89, "LOW_DETECTION_SCORE"),
+        (80.0, 80.0, 0.90, None),
+    ],
+)
+def test_quality_gate_bva_size_and_detection_score(
+    w: float, h: float, score: float, expected_reason: str | None
+) -> None:
+    assessor = _fake_assessor([_yunet_face(w=w, h=h, score=score)])
+    res = assessor.assess(_sharp_picture(), include_embedding=False)
+    assert res.rejection_reason == expected_reason
+    assert res.passed is (expected_reason is None)
+
+
+def test_quality_gate_bva_sharpness_normalized_sharpness_and_pose() -> None:
+    assessor = FaceQualityAssessor(Settings(_env_file=None))
+    base = FaceQualityMetrics(
+        face_width_px=80,
+        face_height_px=80,
+        detection_score=0.90,
+        sharpness=45.0,
+        normalized_sharpness=12.0,
+        pose_yaw_ratio=0.45,
+        pose_pitch_ratio=0.45,
+    )
+    assert assessor._evaluate_checks(base) is None
+    assert assessor._evaluate_checks(base.model_copy(update={"sharpness": 44.99})) == "BLURRY"
+    assert (
+        assessor._evaluate_checks(base.model_copy(update={"normalized_sharpness": 11.99}))
+        == "BLURRY_NORMALIZED"
+    )
+    assert (
+        assessor._evaluate_checks(base.model_copy(update={"pose_yaw_ratio": 0.4501}))
+        == "EXTREME_POSE"
+    )
+    assert (
+        assessor._evaluate_checks(base.model_copy(update={"pose_pitch_ratio": 0.4501}))
+        == "EXTREME_POSE"
+    )
