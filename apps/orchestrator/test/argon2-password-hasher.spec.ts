@@ -1,17 +1,14 @@
-jest.mock('argon2', () => ({
-  hash: jest.fn(),
-  verify: jest.fn(),
-}));
-
+import { hash } from 'argon2';
 import { Argon2PasswordHasher } from '../src/auth/argon2-password-hasher';
-import * as argon2 from 'argon2';
 
 describe('Argon2PasswordHasher', () => {
-  it('goi argon2.verify voi dung tham so', async () => {
-    (argon2.verify as jest.Mock).mockResolvedValueOnce(true);
+  it('UT-ORCH-AUTH-001 verifies the original password and rejects a wrong password', async () => {
+    const password = 'P@ssword2026!';
+    const encoded = await hash(password, { memoryCost: 1024, timeCost: 2, parallelism: 1 });
     const hasher = new Argon2PasswordHasher();
-    const result = await hasher.verify('$argon2id$mockhash', 'plainText');
-    expect(result).toBe(true);
-    expect(argon2.verify).toHaveBeenCalledWith('$argon2id$mockhash', 'plainText');
+
+    expect(encoded).toMatch(/^\$argon2id\$/);
+    await expect(hasher.verify(encoded, password)).resolves.toBe(true);
+    await expect(hasher.verify(encoded, 'other-test-password')).resolves.toBe(false);
   });
 });

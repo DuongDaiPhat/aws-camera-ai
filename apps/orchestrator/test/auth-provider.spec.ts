@@ -98,6 +98,29 @@ describe('AUTH_PROVIDER deployment configuration', () => {
     await expect(boot({ AUTH_PROVIDER: 'jwt' })).rejects.toThrow();
   });
 
+  it('rejects an invalid Cognito pool id before creating the verifier', () => {
+    expect(() =>
+      readAuthSettings(config({ ...cognito, COGNITO_USER_POOL_ID: 'missing-region' })),
+    ).toThrow('COGNITO_USER_POOL_ID');
+  });
+
+  it.each([
+    'http://example.test',
+    'https://example.test/path',
+    'https://example.test/?query=1',
+    'https://example.test/#fragment',
+    'https://user@example.test',
+    'https://:password@example.test',
+  ])('rejects Cognito domain %s when it is not an HTTPS origin', (domain) => {
+    expect(() => readAuthSettings(config({ ...cognito, COGNITO_DOMAIN: domain }))).toThrow(
+      'COGNITO_DOMAIN',
+    );
+  });
+
+  it.each(['0', '-1', '1.5', 'invalid'])('rejects JWT time-to-live %s', async (ttl) => {
+    await expect(boot({ ...local, JWT_ACCESS_TTL: ttl })).rejects.toThrow('JWT_ACCESS_TTL');
+  });
+
   it('JWT mode rejects a Cognito-shaped token instead of falling back', async () => {
     const module = await boot(local);
     const tokens = module.get<TokenService>(TOKEN_SERVICE);
@@ -206,7 +229,7 @@ describe('Cognito account management over HTTP', () => {
     { fullName: '   ' },
     { password: 'unexpected-password' },
     { cognitoIssuer: 'https://other.example.org' },
-  ])('rejects invalid or unexpected fields before writing', async (override) => {
+  ])('rejects invalid or unexpected fields %j before writing', async (override) => {
     expect((await create({ ...input, role: 'VIEWER', ...override }, 'admin')).status).toBe(400);
     expect(query).not.toHaveBeenCalled();
   });
@@ -301,7 +324,12 @@ describe('Cognito identity adapter', () => {
   });
 
   it('uses verified issuer/sub and returns database ID and role', async () => {
-    verify.mockResolvedValue({ iss: 'trusted-issuer', sub: 'cognito-sub', jti: 'jti' });
+    verify.mockResolvedValue({
+      iss: 'trusted-issuer',
+      sub: 'cognito-sub',
+      jti: 'jti',
+      'cognito:groups': ['ADMIN'],
+    });
     query.mockResolvedValue({
       rows: [{ id: 'application-id', email: 'local@example.org', role: 'VIEWER', is_active: true }],
     });
@@ -310,6 +338,25 @@ describe('Cognito identity adapter', () => {
       role: 'VIEWER',
     });
     expect(query).toHaveBeenCalledWith(expect.any(String), ['trusted-issuer', 'cognito-sub']);
+  });
+
+  it('uses an empty token id when Cognito omits its optional jti', async () => {
+    verify.mockResolvedValue({ iss: 'trusted-issuer', sub: 'cognito-sub' });
+    query.mockResolvedValue({
+      rows: [{ id: 'application-id', email: 'local@example.org', role: 'VIEWER', is_active: true }],
+    });
+
+    await expect(adapter.verifyAccessToken('token')).resolves.toMatchObject({
+      jti: '',
+      tokenType: 'access',
+    });
+  });
+
+  it('forbids issuing or verifying local refresh tokens in the Cognito adapter', () => {
+    expect(() => adapter.issueTokenPair()).toThrow(ConflictException);
+    expect(() => adapter.verifyRefreshToken()).toThrow(ConflictException);
+    expect(verify).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
 
   it.each([{ rows: [] }, { rows: [{ id: 'disabled', is_active: false }] }])(

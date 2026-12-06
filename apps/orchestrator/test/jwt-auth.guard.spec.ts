@@ -1,4 +1,4 @@
-import { UnauthorizedException, type ExecutionContext } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException, type ExecutionContext } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
 import { JwtAuthGuard, type AuthenticatedRequest } from '../src/auth/jwt-auth.guard';
 import type { TokenClaims, TokenService } from '../src/auth/auth.types';
@@ -66,10 +66,63 @@ describe('JwtAuthGuard', () => {
   it('xác thực bearer token và gắn người dùng vào request', async () => {
     const guard = new JwtAuthGuard(createReflector(false), createTokenService());
     const request = {
-      headers: { authorization: 'Bearer valid-access' },
+      headers: { authorization: 'Bearer  valid-access  ' },
     } as AuthenticatedRequest;
 
     await expect(guard.canActivate(createContext(request))).resolves.toBe(true);
     expect(request.auth).toEqual(CLAIMS);
+  });
+
+  it.each(['Basic valid-access', 'Bearer   '])(
+    'rejects the malformed authorization header %j',
+    async (authorization) => {
+      const tokens = createTokenService();
+      const verify = jest.spyOn(tokens, 'verifyAccessToken');
+      const guard = new JwtAuthGuard(createReflector(false), tokens);
+      const request = { headers: { authorization } } as AuthenticatedRequest;
+
+      await expect(guard.canActivate(createContext(request))).rejects.toMatchObject({
+        status: 401,
+        response: { error: { code: 'UNAUTHORIZED' } },
+      });
+      expect(verify).not.toHaveBeenCalled();
+      expect(request.auth).toBeUndefined();
+    },
+  );
+
+  it.each([
+    {
+      description: 'expired JWT',
+      error: Object.assign(new Error('expires'), { name: 'TokenExpiredError' }),
+      code: 'TOKEN_EXPIRED',
+    },
+    {
+      description: 'invalid JWT',
+      error: new Error('signature check failed'),
+      code: 'INVALID_TOKEN',
+    },
+    { description: 'provider fault', error: 'untyped failure', code: 'INVALID_TOKEN' },
+  ])('maps $description to $code without authenticating the caller', async ({ error, code }) => {
+    const tokens = createTokenService();
+    jest.spyOn(tokens, 'verifyAccessToken').mockRejectedValueOnce(error);
+    const guard = new JwtAuthGuard(createReflector(false), tokens);
+    const request = { headers: { authorization: 'Bearer token' } } as AuthenticatedRequest;
+
+    await expect(guard.canActivate(createContext(request))).rejects.toMatchObject({
+      status: 401,
+      response: { error: { code } },
+    });
+    expect(request.auth).toBeUndefined();
+  });
+
+  it('preserves the provider decision to forbid an unprovisioned user', async () => {
+    const tokens = createTokenService();
+    const error = new ForbiddenException({ error: { code: 'USER_NOT_PROVISIONED' } });
+    jest.spyOn(tokens, 'verifyAccessToken').mockRejectedValueOnce(error);
+    const guard = new JwtAuthGuard(createReflector(false), tokens);
+    const request = { headers: { authorization: 'Bearer token' } } as AuthenticatedRequest;
+
+    await expect(guard.canActivate(createContext(request))).rejects.toBe(error);
+    expect(request.auth).toBeUndefined();
   });
 });

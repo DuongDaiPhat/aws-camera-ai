@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  CognitoIdentityProviderClient,
   NotAuthorizedException,
   TooManyRequestsException,
   UserNotConfirmedException,
@@ -46,6 +47,7 @@ function createConfig(overrides: Record<string, string | undefined> = {}): Confi
 describe('CognitoPasswordAuthService', () => {
   beforeEach(() => {
     mockSend.mockReset();
+    jest.mocked(CognitoIdentityProviderClient).mockClear();
   });
 
   it('throws ConflictException when AUTH_PROVIDER is not cognito', async () => {
@@ -111,6 +113,42 @@ describe('CognitoPasswordAuthService', () => {
     await expect(
       service.initiateAuth('admin@camerai.local', 'Password@123', 'primary-client-id'),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('normalizes optional Cognito response fields and reuses the same AWS client', async () => {
+    mockSend.mockResolvedValue({ AuthenticationResult: { AccessToken: 'access-only' } });
+    const service = new CognitoPasswordAuthService(createConfig());
+
+    const first = await service.initiateAuth(
+      'member@example.test',
+      'test-password',
+      'primary-client-id',
+    );
+    const second = await service.initiateAuth(
+      'member2@example.test',
+      'test-password',
+      'primary-client-id',
+    );
+
+    expect(first).toEqual({
+      access_token: 'access-only',
+      id_token: '',
+      refresh_token: '',
+      expires_in: 3600,
+      token_type: 'Bearer',
+    });
+    expect(second).toEqual(first);
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(CognitoIdentityProviderClient).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles a non-Error provider failure without exposing its payload', async () => {
+    mockSend.mockRejectedValueOnce('upstream debugging details');
+    const service = new CognitoPasswordAuthService(createConfig());
+
+    await expect(
+      service.initiateAuth('member@example.test', 'test-password', 'primary-client-id'),
+    ).rejects.toMatchObject({ status: 401, response: { error: { code: 'INVALID_CREDENTIALS' } } });
   });
 
   it('maps NotAuthorizedException and UserNotFoundException to UnauthorizedException', async () => {

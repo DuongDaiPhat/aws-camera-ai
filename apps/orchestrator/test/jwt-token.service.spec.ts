@@ -1,3 +1,4 @@
+import { sign, TokenExpiredError } from 'jsonwebtoken';
 import { JwtTokenService } from '../src/auth/jwt-token.service';
 import type { AuthUser } from '../src/auth/auth.types';
 
@@ -14,9 +15,11 @@ const USER: AuthUser = {
   createdAt: new Date('2026-09-01T00:00:00.000Z'),
 };
 
+const TEST_SECRET = 'test-secret-has-at-least-thirty-two-characters';
+
 describe('JwtTokenService', () => {
   const service = new JwtTokenService({
-    secret: 'test-secret-has-at-least-thirty-two-characters',
+    secret: TEST_SECRET,
     accessTtlSeconds: 3600,
     refreshTtlSeconds: 604800,
   });
@@ -52,5 +55,48 @@ describe('JwtTokenService', () => {
           refreshTtlSeconds: 604800,
         }),
     ).toThrow('JWT_SECRET phải có ít nhất 32 ký tự.');
+  });
+
+  const validClaims = {
+    sub: USER.id,
+    jti: 'token-id',
+    email: USER.email,
+    role: 'VIEWER',
+    tokenType: 'access',
+  };
+
+  function signedToken(overrides: Record<string, unknown> = {}): string {
+    return sign({ ...validClaims, ...overrides }, TEST_SECRET, {
+      audience: 'camerai-dashboard',
+      issuer: 'camerai-orchestrator',
+      algorithm: 'HS256',
+    });
+  }
+
+  it.each([
+    { description: 'missing subject', overrides: { sub: undefined } },
+    { description: 'missing token id', overrides: { jti: undefined } },
+    { description: 'non-string email', overrides: { email: 123 } },
+    { description: 'unknown role', overrides: { role: 'OWNER' } },
+  ])('rejects a correctly signed JWT with $description', ({ overrides }) => {
+    expect(() => service.verifyAccessToken(signedToken(overrides))).toThrow(
+      'JWT thiếu claim bắt buộc.',
+    );
+  });
+
+  it.each(['CAREGIVER', 'VIEWER'] as const)('retains the signed %s role', (role) => {
+    expect(service.verifyAccessToken(signedToken({ role }))).toMatchObject({ role, sub: USER.id });
+  });
+
+  it('rejects a signed refresh token at its exact expiration', () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      const token = signedToken({ tokenType: 'refresh', exp: 1_800_000_001 });
+      expect(service.verifyRefreshToken(token)).toMatchObject({ tokenType: 'refresh' });
+      clock.mockReturnValue(1_800_000_001_000);
+      expect(() => service.verifyRefreshToken(token)).toThrow(TokenExpiredError);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
