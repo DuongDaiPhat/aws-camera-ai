@@ -164,4 +164,12 @@ describe('PoseInferenceAdapter', () => {
     const result = await adapter.evaluateFall(createRequest());
     expect(result).toBeNull();
   });
+
+  it('logs warning and returns null on TimeoutError abort', async () => {
+    const timeoutErr = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' });
+    global.fetch = jest.fn().mockRejectedValue(timeoutErr);
+
+    const result = await adapter.evaluateFall(createRequest());
+    expect(result).toBeNull();
+  });
 });

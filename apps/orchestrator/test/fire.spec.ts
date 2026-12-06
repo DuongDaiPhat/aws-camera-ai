@@ -223,4 +223,157 @@ describe('US-18 fire evidence and ingestion', () => {
       jest.useRealTimers();
     }
   });
+
+  it('covers stale rejection, gap reset, ACTIVE_EPISODE mismatch, observeClear clearActive, and pending cancellation', async () => {
+    jest.useFakeTimers();
+    const baseTime = Date.parse('2026-11-30T04:00:00.000Z');
+    jest.setSystemTime(baseTime);
+    const repository = {
+      findEnabledCamera: jest.fn().mockResolvedValue('camera-id'),
+      confirm: jest.fn().mockResolvedValue({
+        id: 'incident-1',
+        eventId: 'event-1',
+        cameraId: 'camera-id',
+        created: true,
+      }),
+      clearActive: jest.fn().mockResolvedValue(undefined),
+    };
+    const ai = { detect: jest.fn() };
+    const delivery = {
+      dispatch: jest.fn().mockRejectedValue(new Error('immediate delivery boom')),
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        FireProcessorService,
+        FireTelemetry,
+        {
+          provide: FireConfig,
+          useValue: fireConfig({ FIRE_CLEAR_SECONDS: '5', FIRE_MAX_FRAME_GAP_SECONDS: '1' }),
+        },
+        { provide: FireAiClient, useValue: ai },
+        { provide: FireIncidentsRepository, useValue: repository },
+        {
+          provide: MediaService,
+          useValue: { storeCameraSnapshot: jest.fn().mockResolvedValue({ id: 'snap' }) },
+        },
+        { provide: EventsService, useValue: { publishCommittedUpdate: jest.fn() } },
+        {
+          provide: (await import('../src/fire/fire-delivery.service')).FireDeliveryService,
+          useValue: delivery,
+        },
+      ],
+    }).compile();
+
+    try {
+      const service = module.get(FireProcessorService);
+      const telemetry = module.get(FireTelemetry);
+
+      // 1. Stale admission
+      await service.process(fireFrame(baseTime - 5000));
+      expect(telemetry.counters.staleFrames).toBe(1);
+
+      // 2. AI returns STALE_FRAME -> recordObservation & restartEvidence (regenerates aiSession)
+      const f1 = fireFrame(baseTime);
+      ai.detect.mockImplementationOnce(async (ef) => ({
+        ...fireResponse(ef),
+        reason: 'STALE_FRAME',
+      }));
+      await service.process(f1);
+      expect(telemetry.counters.staleFrames).toBe(2);
+
+      // 3. ACTIVE_EPISODE without confirmation -> restartEvidence; then NEGATIVE clear for >=5s -> clearActive
+      const f2 = fireFrame(baseTime + 200);
+      ai.detect.mockImplementationOnce(async (ef) => ({
+        ...fireResponse(ef),
+        reason: 'ACTIVE_EPISODE',
+        detections: [
+          {
+            label: 'fire',
+            confidence: 0.9,
+            boundingBox: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+          },
+        ],
+        maxConfidence: 0.9,
+      }));
+      await service.process(f2);
+
+      const negStart = fireFrame(baseTime + 400);
+      ai.detect.mockImplementationOnce(async (ef) => ({
+        ...fireResponse(ef),
+        reason: 'NEGATIVE',
+        detections: [],
+        maxConfidence: null,
+      }));
+      await service.process(negStart);
+
+      // Gap > 1s resets evidence first, then continuous NEGATIVE frames across 5s trigger clearActive
+      const gapNeg = fireFrame(baseTime + 2000);
+      jest.setSystemTime(baseTime + 2000);
+      ai.detect.mockImplementationOnce(async (ef) => ({
+        ...fireResponse(ef),
+        reason: 'NEGATIVE',
+        detections: [],
+        maxConfidence: null,
+      }));
+      await service.process(gapNeg);
+
+      for (const offset of [2800, 3600, 4400, 5200, 6000, 6800, 7200]) {
+        const negFrame = fireFrame(baseTime + offset);
+        jest.setSystemTime(baseTime + offset);
+        ai.detect.mockImplementationOnce(async (ef) => ({
+          ...fireResponse(ef),
+          reason: 'NEGATIVE',
+          detections: [],
+          maxConfidence: null,
+        }));
+        await service.process(negFrame);
+      }
+      expect(repository.clearActive).toHaveBeenCalledTimes(1);
+
+      // Non-negative low-confidence reason resets negativeSince
+      const nonNegLow = fireFrame(baseTime + 7500);
+      jest.setSystemTime(baseTime + 7500);
+      ai.detect.mockImplementationOnce(async (ef) => ({
+        ...fireResponse(ef),
+        reason: 'MONITORING',
+        detections: [],
+        maxConfidence: 0.2,
+      }));
+      await service.process(nonNegLow);
+
+      // 4. Confirm persistence error -> onModuleInit interval clears pending when camera turns off
+      const c1 = fireFrame(baseTime + 7800);
+      const c2 = fireFrame(baseTime + 8000);
+      const c3 = fireFrame(baseTime + 8200);
+      const frames = [c1, c2, c3];
+      for (const [i, fr] of frames.entries()) {
+        jest.setSystemTime(Date.parse(fr.header.frameTimestamp));
+        ai.detect.mockImplementationOnce(async (ef) => fireResponse(ef, frames.slice(0, i + 1)));
+        await service.process(fr);
+      }
+      // Delivery dispatch rejection is logged without throwing
+      expect(delivery.dispatch).toHaveBeenCalledTimes(1);
+
+      // Retry pending when camera becomes disabled -> cancels pending cleanly
+      repository.confirm.mockRejectedValueOnce(new Error('tmp db fail'));
+      const d1 = fireFrame(baseTime + 8400, 'c4-f1');
+      const d2 = fireFrame(baseTime + 8600, 'c4-f2');
+      const d3 = fireFrame(baseTime + 8800, 'c4-f3');
+      for (const [i, fr] of [d1, d2, d3].entries()) {
+        jest.setSystemTime(Date.parse(fr.header.frameTimestamp));
+        ai.detect.mockImplementationOnce(async (ef) =>
+          fireResponse(ef, [d1, d2, d3].slice(0, i + 1)),
+        );
+        await service.process(fr);
+      }
+      service.onModuleInit();
+      repository.findEnabledCamera.mockResolvedValueOnce(null);
+      jest.setSystemTime(baseTime + 17000);
+      await jest.advanceTimersByTimeAsync(2000);
+      service.onModuleDestroy();
+    } finally {
+      await module.close();
+      jest.useRealTimers();
+    }
+  });
 });

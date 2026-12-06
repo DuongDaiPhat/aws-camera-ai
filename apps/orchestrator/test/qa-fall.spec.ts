@@ -150,4 +150,33 @@ describe('QA fall safety regression', () => {
     expect(ai.submit).toHaveBeenCalledTimes(2);
     expect(repository.markApplied).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects non-object responses at validator boundary and covers coordinator/adapter edge branches', async () => {
+    const { isValidFallResponse } =
+      await import('../src/fall-detection/adapter/validate-fall-response');
+    const reqIdentity = {
+      trackId: 'qa-track',
+      cameraSlug: 'qa-camera',
+      sourceSessionId: 'qa-session',
+      frameId: 'qa-frame',
+      frameTimestamp: context.frameTimestamp.toISOString(),
+    };
+    expect(isValidFallResponse(null, reqIdentity)).toBe(false);
+    expect(isValidFallResponse('bad', reqIdentity)).toBe(false);
+    expect(isValidFallResponse(123, reqIdentity)).toBe(false);
+
+    // CANDIDATE state logging branch in coordinator (covers line 122)
+    const candidateResp = { ...confirmed, state: 'CANDIDATE', immobileSeconds: 1.5, error: null };
+    const { coordinator, repository } = setup(candidateResp as typeof confirmed);
+    await coordinator.processFrame(context);
+    expect(repository.createConfirmedIncident).not.toHaveBeenCalled();
+
+    // Missing episode fields in handleConfirmedFall defensive path
+    const { coordinator: coord2, repository: repo2 } = setup({
+      ...confirmed,
+      state: 'MONITORING',
+    } as typeof confirmed);
+    await coord2.processFrame(context);
+    expect(repo2.createConfirmedIncident).not.toHaveBeenCalled();
+  });
 });

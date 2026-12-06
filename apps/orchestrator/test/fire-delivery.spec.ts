@@ -61,6 +61,40 @@ describe('US-18 durable submission worker', () => {
       await delivery.dispatch();
       expect(results.submit.mock.calls[1]).toEqual(results.submit.mock.calls[0]);
       expect(repository.applied).toHaveBeenCalledWith(work);
+
+      // Cover busy guard, empty claim, invalid DTO validation, non-applied disposition, and timer lifecycle
+      jest.useFakeTimers();
+      repository.claim.mockResolvedValueOnce(null);
+      await delivery.dispatch();
+
+      repository.claim.mockResolvedValueOnce({ ...work, pending_payload: { bad: true } });
+      await delivery.dispatch();
+      expect(repository.retry).toHaveBeenCalledTimes(2);
+
+      repository.claim.mockResolvedValueOnce(work);
+      results.submit.mockResolvedValueOnce({ disposition: 'STALE' });
+      await delivery.dispatch();
+      expect(repository.retry).toHaveBeenCalledTimes(3);
+
+      let releaseClaim: ((v: null) => void) | undefined;
+      repository.claim.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseClaim = resolve;
+          }),
+      );
+      const beforeCalls = repository.claim.mock.calls.length;
+      const pendingFirst = delivery.dispatch();
+      await delivery.dispatch();
+      expect(repository.claim).toHaveBeenCalledTimes(beforeCalls + 1);
+      releaseClaim?.(null);
+      await pendingFirst;
+
+      repository.claim.mockRejectedValueOnce(new Error('poll boom'));
+      delivery.onModuleInit();
+      await jest.advanceTimersByTimeAsync(fireConfig({ M3_ENABLED: 'false' }).pollMs);
+      delivery.onModuleDestroy();
+      jest.useRealTimers();
     } finally {
       await module.close();
     }

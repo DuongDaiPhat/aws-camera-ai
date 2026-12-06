@@ -207,3 +207,174 @@ it('processes the newest queued frame after busy inference instead of older supe
     await module.close();
   }
 });
+
+it('covers FireHealthController, FireFramesConsumer MQTT callbacks, fire-frame codec/config edges and evidence validators', async () => {
+  const { EventEmitter } = await import('node:events');
+  const mqtt = (await import('mqtt')).default;
+  const { FireHealthController } = await import('../src/fire/fire-health.controller');
+  const { FireConfig: FireConfigCls } = await import('../src/fire/fire.config');
+  const { decodeFireFrame } = await import('../src/fire/fire-frame.codec');
+  const { validateFireObservation, validateFireConfirmation } =
+    await import('../src/fire/fire-evidence.validator');
+  const { fireResponse } = await import('./fire-fixtures');
+
+  // 1. FireHealthController
+  const mockHealth = { check: jest.fn().mockResolvedValue({ status: 'ok', active: true }) };
+  const ctrl = new FireHealthController(mockHealth as never);
+  await expect(ctrl.check()).resolves.toEqual({ status: 'ok', active: true });
+
+  // 2. FireConfig edges
+  const defaultCfg = new FireConfigCls(new ConfigService());
+  expect(defaultCfg.threshold).toBe(0.5);
+  expect(() => new FireConfigCls(new ConfigService({ FIRE_CONFIDENCE_THRESHOLD: '-5' }))).toThrow(
+    'Invalid FIRE_CONFIDENCE_THRESHOLD',
+  );
+  expect(
+    () =>
+      new FireConfigCls(
+        new ConfigService({
+          FIRE_CONFIRMATION_WINDOW_SECONDS: '1',
+          FIRE_MAX_FRAME_GAP_SECONDS: '2',
+        }),
+      ),
+  ).toThrow('Invalid FIRE temporal window');
+  expect(
+    () =>
+      new FireConfigCls(
+        new ConfigService({ FIRE_FRAME_MAX_AGE_SECONDS: '5', FIRE_HEALTH_STALE_SECONDS: '1' }),
+      ),
+  ).toThrow('FIRE health freshness must not be shorter than the frame age budget');
+
+  // 3. decodeFireFrame invalid edges
+  expect(() => decodeFireFrame(Buffer.from([1, 2]), defaultCfg)).toThrow('Invalid fire frame size');
+  const badHdrLen = Buffer.alloc(10);
+  badHdrLen.writeUInt32BE(1, 0);
+  expect(() => decodeFireFrame(badHdrLen, defaultCfg)).toThrow('Invalid fire frame header');
+  const arrayHdr = Buffer.from('[]', 'utf8');
+  const arrPayload = Buffer.concat([
+    Buffer.from([0, 0, 0, 2]),
+    arrayHdr,
+    Buffer.from([0xff, 0xd8]),
+  ]);
+  expect(() => decodeFireFrame(arrPayload, defaultCfg)).toThrow('Invalid fire frame header');
+  const badFieldsHdr = Buffer.from('{"unknown":1}', 'utf8');
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(badFieldsHdr.length, 0);
+  expect(() =>
+    decodeFireFrame(Buffer.concat([lenBuf, badFieldsHdr, Buffer.from([0xff, 0xd8])]), defaultCfg),
+  ).toThrow('Invalid fire frame fields');
+  const validHdr = Buffer.from(
+    JSON.stringify({
+      schemaVersion: 1,
+      cameraSlug: 'cam1',
+      sourceSessionId: 's1',
+      frameId: 'f1',
+      frameTimestamp: new Date().toISOString(),
+      frameWidth: 640,
+      frameHeight: 480,
+    }),
+  );
+  const vLen = Buffer.alloc(4);
+  vLen.writeUInt32BE(validHdr.length, 0);
+  expect(() =>
+    decodeFireFrame(Buffer.concat([vLen, validHdr, Buffer.from([0x00, 0x01])]), defaultCfg),
+  ).toThrow('Invalid JPEG payload');
+
+  // 4. FireFramesConsumer.onModuleInit + MQTT event callbacks + error handling
+  const fakeClient = Object.assign(new EventEmitter(), {
+    subscribe: jest.fn((_topic: string, _opts: unknown, cb: (err?: Error) => void) =>
+      cb(new Error('sub fail')),
+    ),
+    end: jest.fn(),
+  });
+  const connectSpy = jest.spyOn(mqtt, 'connect').mockReturnValue(fakeClient as never);
+  const telemetry = new FireTelemetry(defaultCfg);
+  const processor = { process: jest.fn().mockRejectedValue(new Error('proc fail')) };
+  const consumer = new FireFramesConsumer(
+    new ConfigService(),
+    fireConfig({ FIRE_MAX_CAMERAS: 10 }),
+    processor as never,
+    telemetry,
+  );
+  consumer.onModuleInit();
+  fakeClient.emit('connect');
+  fakeClient.emit('close');
+  fakeClient.emit('offline');
+  fakeClient.emit('reconnect');
+  fakeClient.emit('end');
+  fakeClient.emit('error', new Error('mqtt err'));
+  fakeClient.emit('message', 'other/topic', Buffer.from([1]));
+  fakeClient.emit('message', fireConfig().topic, Buffer.from([1, 2])); // invalidFrames++
+  const staleHdr = Buffer.from(
+    JSON.stringify({
+      schemaVersion: 1,
+      cameraSlug: 'cam1',
+      sourceSessionId: 's1',
+      frameId: 'f-old',
+      frameTimestamp: new Date(Date.now() - 60_000).toISOString(),
+      frameWidth: 640,
+      frameHeight: 480,
+    }),
+  );
+  const sLen = Buffer.alloc(4);
+  sLen.writeUInt32BE(staleHdr.length, 0);
+  fakeClient.emit(
+    'message',
+    fireConfig().topic,
+    Buffer.concat([sLen, staleHdr, Buffer.from([0xff, 0xd8])]),
+  ); // staleFrames++
+  consumer.accept(fireFrame(Date.now(), 'f-err'));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(telemetry.counters.invalidFrames).toBeGreaterThanOrEqual(1);
+  expect(telemetry.counters.staleFrames).toBeGreaterThanOrEqual(1);
+  expect(telemetry.counters.processingErrors).toBeGreaterThanOrEqual(1);
+  consumer.onModuleDestroy();
+  connectSpy.mockRestore();
+
+  // 5. Evidence validators error branches
+  const fFrame = fireFrame(Date.now(), 'obs-1');
+  const fResp = fireResponse(fFrame);
+  expect(() =>
+    validateFireObservation(fFrame, { ...fResp, processedAt: 'invalid-date' }, defaultCfg),
+  ).toThrow('Invalid fire processing timestamp');
+  expect(() =>
+    validateFireObservation(
+      fFrame,
+      {
+        ...fResp,
+        maxConfidence: 0.9,
+        detections: [
+          {
+            label: 'fire',
+            confidence: 0.9,
+            boundingBox: { x: 0.8, y: 0.8, width: 0.5, height: 0.5 },
+          },
+        ],
+      },
+      defaultCfg,
+    ),
+  ).toThrow('Fire bounding box exceeds full frame');
+  const baseMs = Date.now();
+  const obs = [
+    { id: 'f1', at: baseMs, score: 0.8 },
+    { id: 'f2', at: baseMs + 200, score: 0.85 },
+    { id: 'f3', at: baseMs + 400, score: 0.9 },
+  ];
+  const confBase = {
+    ...fResp,
+    frameId: 'f3',
+    observedAt: new Date(baseMs + 400).toISOString(),
+    confirmed: true,
+    reason: 'CONFIRMED',
+    consecutiveFrames: 3,
+    episodeId: '00000000-0000-5000-8000-000000000000',
+    firstQualifiedAt: new Date(baseMs).toISOString(),
+    confirmedAt: new Date(baseMs + 400).toISOString(),
+    qualifyingFrameIds: ['f1', 'f2', 'f3'],
+    qualifyingFrameTimestamps: obs.map((o) => new Date(o.at).toISOString()),
+    incidentConfidence: 0.8,
+  } as never;
+  expect(() => validateFireConfirmation(confBase, obs, defaultCfg)).toThrow(
+    'Invalid fire episode identity',
+  );
+});
