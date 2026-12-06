@@ -144,4 +144,60 @@ describe('loginWithCognitoPassword', () => {
     );
     expect(raw).toContain('acc-fallback');
   });
+
+  it('posts exact credentials to the Cognito proxy and avoids an OIDC refresh session when the response omits refresh_token', async () => {
+    const config = {
+      provider: 'cognito',
+      cognito: {
+        authority: 'https://issuer.invalid/no-refresh',
+        clientId: 'test-client-no-refresh',
+        domain: 'https://auth.example.test',
+        scope: 'openid email profile',
+      },
+    } as const;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json(config))
+      .mockResolvedValueOnce(Response.json({ access_token: 'access-only' }));
+    const manager = vi.spyOn(cognitoSession, 'getCognitoManager');
+    await loginWithCognitoPassword({
+      email: 'viewer@example.test',
+      password: ' password with spaces ',
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, expect.stringMatching(/\/auth\/cognito-token$/), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"username":"viewer@example.test","password":" password with spaces ","clientId":"test-client-no-refresh"}',
+    });
+    expect(manager).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe('access-only');
+    expect(document.cookie).toContain(`${SESSION_COOKIE}=active`);
+  });
+
+  it.each([
+    [400, 'EMAIL_OR_PASSWORD_INCORRECT'],
+    [502, 'UNKNOWN'],
+  ])(
+    'preserves the Cognito login error for a non-JSON HTTP %s response without storing a session',
+    async (status, code) => {
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          Response.json({
+            provider: 'cognito',
+            cognito: {
+              authority: 'https://issuer.invalid/pool',
+              clientId: 'test-client',
+              domain: 'https://auth.example.test',
+              scope: 'openid',
+            },
+          }),
+        )
+        .mockResolvedValueOnce(new Response('not JSON', { status }));
+      await expect(
+        loginWithCognitoPassword({ email: 'viewer@example.test', password: 'wrong fixture' }),
+      ).rejects.toMatchObject({ code });
+      expect(getAccessToken()).toBeNull();
+      expect(document.cookie).not.toContain(SESSION_COOKIE);
+    },
+  );
 });

@@ -23,7 +23,7 @@ vi.mock('@/components/cameras/source/webcam-session-manager', () => ({
 vi.mock('./useCameras', () => ({ clearCameraListCache: vi.fn() }));
 vi.mock('./usePlaybackArchive', () => ({ clearPlaybackCache: vi.fn() }));
 
-it.each(['redirect', 'failure'] as const)(
+it.each(['redirect', 'failure', 'local'] as const)(
   'cleans up local camera data on logout with %s',
   async (outcome) => {
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
@@ -34,7 +34,7 @@ it.each(['redirect', 'failure'] as const)(
     vi.mocked(getCurrentUser).mockRejectedValue(new Error('No session'));
     vi.mocked(logout).mockImplementation(async () => {
       if (outcome === 'failure') throw new Error('Token revocation failed');
-      return 'redirect';
+      return outcome === 'redirect' ? 'redirect' : undefined;
     });
     const root = createRoot(document.createElement('div'));
     let state!: ReturnType<typeof useAuth>;
@@ -58,7 +58,7 @@ it.each(['redirect', 'failure'] as const)(
           vi.mocked(logout).mock.invocationCallOrder[0],
         );
       }
-      if (outcome === 'failure') {
+      if (outcome !== 'redirect') {
         expect(router.replace).toHaveBeenCalledWith('/login');
         expect(router.refresh).toHaveBeenCalledOnce();
       } else {
@@ -70,3 +70,50 @@ it.each(['redirect', 'failure'] as const)(
     }
   },
 );
+
+it('loads server identity, refreshes it on profile changes, and ignores refresh errors', async () => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  const user = {
+    id: 'viewer-1',
+    email: 'viewer@example.test',
+    fullName: 'Original Name',
+    role: 'VIEWER',
+    isActive: true,
+    createdAt: '2026-12-05T08:00:00Z',
+  } as const;
+  let resolve!: (value: typeof user) => void;
+  vi.mocked(getCurrentUser)
+    .mockReset()
+    .mockReturnValueOnce(
+      new Promise((res) => {
+        resolve = res;
+      }),
+    )
+    .mockResolvedValueOnce({ ...user, fullName: 'New Name' })
+    .mockRejectedValueOnce(new Error('Profile unavailable'));
+  const root = createRoot(document.createElement('div'));
+  let state!: ReturnType<typeof useAuth>;
+  function Auth() {
+    state = useAuth();
+    return null;
+  }
+  try {
+    await act(async () => root.render(createElement(Auth)));
+    expect(state.isLoading).toBe(true);
+    expect(state.user).toBeNull();
+    await act(async () => resolve(user));
+    expect(state.isLoading).toBe(false);
+    expect(state.user).toEqual(user);
+    await act(async () => window.dispatchEvent(new Event('camerai-profile-updated')));
+    expect(state.user?.fullName).toBe('New Name');
+    await act(async () => window.dispatchEvent(new Event('camerai-profile-updated')));
+    expect(state.user?.fullName).toBe('New Name');
+  } finally {
+    await act(async () => root.unmount());
+  }
+  window.dispatchEvent(new Event('camerai-profile-updated'));
+  expect(getCurrentUser).toHaveBeenCalledTimes(3);
+});

@@ -79,3 +79,14 @@ it('starts after a bounded wait and consumes malformed or stale cues without pla
   expect(entrance!.phase).toBe('idle');
   expect(sessionStorage.getItem('cameraai.login-entrance')).toBeNull();
 });
+
+it('starts immediately when the view became ready before the signed-in user was resolved', async () => {
+  markLoginEntrance();
+  await show(undefined);
+  await act(async () => entrance.onReady());
+  expect(entrance.phase).toBe('idle');
+  await show('ready-user');
+  expect(entrance.phase).toBe('playing');
+  await act(async () => vi.advanceTimersByTime(1450));
+  expect(entrance.phase).toBe('done');
+});

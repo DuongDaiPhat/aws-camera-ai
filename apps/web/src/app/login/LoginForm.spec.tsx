@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { LoginForm } from './LoginForm';
+import { ApiError, getAccessToken, setAccessToken } from '@/lib/api-client';
 import { getAuthConfig } from '@/lib/auth-config';
+import { markBrowserSession, SESSION_COOKIE } from '@/lib/auth-session';
 import { CognitoLoginError, loginWithCognitoPassword } from '@/lib/cognito-password-login';
 import { consumeLoginEntrance } from '@/lib/login-entrance';
 
@@ -168,4 +170,79 @@ it.each([
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+describe('local login and provider loading', () => {
+  it('clears prior browser credentials and blocks submission when provider configuration fails', async () => {
+    Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+      value: true,
+      configurable: true,
+    });
+    setAccessToken('stale-access');
+    markBrowserSession();
+    loginMock.mockClear();
+    cognitoLoginMock.mockClear();
+    vi.mocked(getAuthConfig).mockRejectedValueOnce(new Error('Configuration unavailable'));
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<LoginForm />));
+      expect(getAccessToken()).toBeNull();
+      expect(document.cookie).not.toContain(SESSION_COOKIE);
+      expect(host.querySelector('form')).toBeNull();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Hãy tải lại trang');
+      expect(loginMock).not.toHaveBeenCalled();
+      expect(cognitoLoginMock).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it.each([
+    [400, 'Thông tin chưa hợp lệ'],
+    [401, 'Email hoặc mật khẩu không đúng'],
+    [423, 'Tài khoản tạm khóa trong 15 phút'],
+  ])('shows the local API %s error and re-enables form submission', async (status, message) => {
+    Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+      value: true,
+      configurable: true,
+    });
+    consumeLoginEntrance();
+    let fail!: (reason: unknown) => void;
+    loginMock.mockReset().mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    replace.mockClear();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<LoginForm />));
+      const password = host.querySelector<HTMLInputElement>('#password')!;
+      const form = host.querySelector('form')!;
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const visibility = form.querySelector<HTMLButtonElement>('[aria-label="Hiện mật khẩu"]')!;
+      await act(async () => visibility.click());
+      expect(password.type).toBe('text');
+      await act(async () => visibility.click());
+      expect(password.type).toBe('password');
+      expect(loginMock).not.toHaveBeenCalled();
+      password.value = 'test password';
+      form.querySelector<HTMLInputElement>('#email')!.value = 'viewer@example.test';
+      await act(async () => submit.click());
+      expect(submit.disabled).toBe(true);
+      expect(submit.textContent).toBe('Đang đăng nhập…');
+      await act(async () => fail(new ApiError(status, 'LOGIN_REJECTED', 'Rejected by server')));
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(message);
+      expect(password.getAttribute('aria-describedby')).toBe('login-error');
+      expect(submit.disabled).toBe(false);
+      expect(replace).not.toHaveBeenCalled();
+      expect(consumeLoginEntrance()).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
 });
