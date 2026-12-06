@@ -678,7 +678,7 @@ export class AdminRepository {
 
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, 'RESOURCE_LIMITS_UPDATED', 'system_settings', '1', $2::jsonb)`,
+         VALUES ($1, 'RESOURCE_LIMITS_UPDATED', 'system_settings', NULL, $2::jsonb)`,
         [actorId, JSON.stringify(dto)],
       );
 
@@ -715,7 +715,7 @@ export class AdminRepository {
 
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, 'SYSTEM_SETTINGS_UPDATED', 'system_settings', '1', $2::jsonb)`,
+         VALUES ($1, 'SYSTEM_SETTINGS_UPDATED', 'system_settings', NULL, $2::jsonb)`,
         [actorId, JSON.stringify(dto)],
       );
 
