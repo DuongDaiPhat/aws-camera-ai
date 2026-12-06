@@ -10,13 +10,13 @@
 
 ## 1. Tổng quan Kết quả Trước & Sau khi Bổ sung
 
-| Thành phần Cụm 5 (`OWNED_SOURCE_FILES`)                          | Baseline Lines         | Final Lines             | Tăng trưởng | Final Branches           | Số lượng test                       | Gate `> 90.00%`                 |
-| ---------------------------------------------------------------- | ---------------------- | ----------------------- | ----------- | ------------------------ | ----------------------------------- | ------------------------------- |
-| Orchestrator (`apps/orchestrator`, 53 file)                      | 60.84% (1409/2316)     | **93.18%** (2158/2316)  | **+32.34%** | 82.32% (1290/1567)       | 33 suites / 358 unit tests PASS     | **ĐẠT**                         |
-| Web (`apps/web`, 15 file)                                        | 77.84% (1925/2473)     | **93.85%** (2321/2473)  | **+16.01%** | 88.42% (519/587)         | 14 suites / 88 unit tests PASS      | **ĐẠT**                         |
-| Sender Lambda (`services/aws-workers/sender/handler.py`, 1 file) | 98.94% (186/188)       | **100.00%** (188/188)   | **+1.06%**  | **100.00%** (74/74)      | 1 suite / 56 unit tests PASS        | **ĐẠT**                         |
-| **Tổng Unit Test Cụm 5 (69 file sở hữu)**                        | **70.73%** (3520/4977) | **93.77%** (4667/4977)  | **+23.04%** | **84.53%** (1883/2228)   | **48 suites / 502 unit tests PASS** | **ĐẠT**                         |
-| Integration Test Tầng 2 (PostgreSQL 16 Testcontainers)           | 76 cases (5 suites)    | **77 cases (5 suites)** | **+1 case** | Tách riêng khỏi Unit cov | 5 suites / 77 IT cases              | Cần Docker daemon để chạy local |
+| Thành phần Cụm 5 (`OWNED_SOURCE_FILES`)                          | Baseline Lines         | Final Lines              | Tăng trưởng | Final Branches           | Số lượng test                       | Gate `> 90.00%`                |
+| ---------------------------------------------------------------- | ---------------------- | ------------------------ | ----------- | ------------------------ | ----------------------------------- | ------------------------------ |
+| Orchestrator (`apps/orchestrator`, 53 file)                      | 60.84% (1409/2316)     | **93.18%** (2158/2316)   | **+32.34%** | 82.32% (1290/1567)       | 33 suites / 358 unit tests PASS     | **ĐẠT**                        |
+| Web (`apps/web`, 15 file)                                        | 77.84% (1925/2473)     | **93.85%** (2321/2473)   | **+16.01%** | 88.42% (519/587)         | 14 suites / 88 unit tests PASS      | **ĐẠT**                        |
+| Sender Lambda (`services/aws-workers/sender/handler.py`, 1 file) | 98.94% (186/188)       | **100.00%** (188/188)    | **+1.06%**  | **100.00%** (74/74)      | 1 suite / 56 unit tests PASS        | **ĐẠT**                        |
+| **Tổng Unit Test Cụm 5 (69 file sở hữu)**                        | **70.73%** (3520/4977) | **93.77%** (4667/4977)   | **+23.04%** | **84.53%** (1883/2228)   | **48 suites / 502 unit tests PASS** | **ĐẠT**                        |
+| Integration Test Tầng 2 (PostgreSQL 16 Testcontainers)           | 120 tests (5 suites)   | **121 tests (5 suites)** | **+1 test** | Tách riêng khỏi Unit cov | **5 suites / 121 IT tests PASS**    | **ĐẠT (Docker 29.9.2 + PG16)** |
 
 > **Cam kết ranh giới sở hữu:** Không chỉnh sửa mã nguồn production; không chạm vào bất kỳ file nào trong danh sách `EXPLICIT_EXCLUDES` (bao gồm `fire-image-evidence.ts`, `household-client.ts`, `ai-results`, `cloud-queue`, `services/ai-service`, `infra/frigate`).
 
@@ -71,7 +71,7 @@ flowchart LR
   - `escalation-engine.service.spec.ts` & `escalation-deadline-worker.service.spec.ts` kiểm tra máy trạng thái (**State Transition**) `DETECTED → NOTIFIED → RESOLVED/ESCALATED`.
   - `escalation.repository.spec.ts` (**mới**) kiểm tra optimistic locking (`EventVersionConflictError`), truy vấn `FOR UPDATE`, ủy quyền `authorizeTelegramConfirmation`, và định tuyến `createNotificationIntents`.
 - **Integration Test (PostgreSQL 16):**
-  - `escalation-high-wait-db.integration.spec.ts` (6 cases) & `escalation-rules.repository.integration.spec.ts` (4 cases) xác minh ràng buộc `CHECK` ngay ở tầng DB (chặn `high_wait >= base_wait` kể cả bỏ qua API), lưu `rule_snapshot` không làm reset event cũ, và ghi audit log `before/after`.
+  - `escalation-high-wait-db.integration.spec.ts` (**11/11 PASS**) & `escalation-rules.repository.integration.spec.ts` (**4/4 PASS**) xác minh ràng buộc `CHECK` ngay ở tầng DB (chặn `high_wait >= base_wait` kể cả bỏ qua API), lưu `rule_snapshot` không làm reset event cũ, và ghi audit log `before/after`.
 - **Lưu ý Staging về Step Functions:** `DEADLINE_DRIVER=stepfunctions` hiện nằm trên nhánh `feat/us-13-aws-deadline-stepfunctions`, chưa merge vào `origin/main`. Toàn bộ test bám sát cơ chế `EscalationDeadlineWorkerService` đang chạy thực tế trên Staging.
 
 ---
@@ -107,7 +107,7 @@ sequenceDiagram
   - Phủ `NotificationSettingsController` (`settings-api`, `settings-unit`): chứng minh nguyên tắc **giữ nguyên `verified email` cũ cho tới khi email mới được xác nhận** và chống spam xác minh (`alert-verification-limit.ts`).
 - **Unit Test Lambda (`services/aws-workers/sender/test_handler.py` — 56/56 PASS, 100% coverage):**
   - Kiểm tra xác thực môi trường (`[ArgusAI][STAGING]` prefix, không bao giờ gửi sang topic `production`), kiểm tra `sole_confirmed_email`, và 2 case mới phủ 100% nhánh thiếu `destination` (L130) & cạn Lambda time budget (L251).
-- **Integration Test (`notification-cloud.integration.spec.ts` — 34 cases):**
+- **Integration Test (`notification-cloud.integration.spec.ts` — 60/60 PASS):**
   - Kiểm thử cạnh tranh thực tế trên PostgreSQL 16 với `pg_advisory_xact_lock` và `FOR UPDATE`: hai worker claim song song không thể vượt cap/cooldown, rollback trọn vẹn khi ghi outcome lỗi, và kiểm tra `PDA-PREF-10/11/12`.
 
 ---
@@ -130,8 +130,8 @@ flowchart TD
 - **Unit Test (`telegram-core.spec.ts` & `ffmpeg-alert-image.renderer.spec.ts` mới + 9 spec sẵn có):**
   - Kiểm tra `parseCallbackData()`, điều hướng callback giữa Escalation và Wellness, xử lý xung đột `ConflictException` / `ForbiddenException`, lease của `NotificationsRepository` & `TelegramWorkRepository`, và dedup `update_id` trong `TelegramWebhookRepository`.
   - Kiểm tra `FfmpegAlertImageRenderer`: vẽ khung cảnh báo bằng `ffmpeg`, cắt tiến trình bằng `SIGKILL` nếu vượt `maxBytes` hoặc `timeoutMs`.
-- **Integration Test (`telegram-db.integration.spec.ts` — 16 cases, đã bổ sung case #16):**
-  - Kiểm tra cạnh tranh callback vs deadline, 2 actor bấm đồng thời, retry 4 lần theo backoff `2/4/8s`, và **case #16 mới**: xác minh thành viên cùng hộ (`shares_camera_household`) bấm `IM_OK` trong nhóm gia đình (`telegram_group_chat_id`) chuyển sự kiện sang `RESOLVED`, còn người ngoài hộ bị từ chối.
+- **Integration Test (`telegram-db.integration.spec.ts` — 20/20 PASS, đã bổ sung case Group ACK):**
+  - Kiểm tra cạnh tranh callback vs deadline, 2 actor bấm đồng thời, retry 4 lần theo backoff `2/4/8s`, và **case mới Group ACK**: xác minh thành viên cùng hộ (`shares_camera_household`) bấm `IM_OK` trong nhóm gia đình (`telegram_group_chat_id`) chuyển sự kiện sang `RESOLVED`, còn người ngoài hộ bị từ chối.
 
 ---
 
@@ -152,7 +152,7 @@ flowchart LR
 - **Unit Test (`wellness.repository.spec.ts` & `wellness-source.adapter.spec.ts` mới, `wellness-scheduler.service.spec.ts` mở rộng + 3 spec sẵn có):**
   - Phủ 99.22% `wellness.repository.ts`, 99.06% `wellness-scheduler.service.ts`, 97.62% `wellness-source.adapter.ts`.
   - Kiểm tra chính xác thuật toán đổi phía qua ranh giới cửa (`directionSamples = 2`), tính giờ địa phương theo múi giờ (`computeScheduleOccurrence`), và rollback transaction khi lỗi DB.
-- **Integration Test (`wellness-db.integration.spec.ts` — 17 cases):**
+- **Integration Test (`wellness-db.integration.spec.ts` — 26/26 PASS):**
   - Chạy 2 replica scheduler song song đảm bảo chỉ tạo 1 yêu cầu đang mở, kiểm tra ranh giới cửa sổ lookback, và cô lập lịch sử 24h theo đúng hộ gia đình.
 
 ---
@@ -175,7 +175,7 @@ flowchart LR
    - **Integration Test** không tính vào Unit Coverage mà dùng **PostgreSQL 16 thật qua Testcontainers** để kiểm chứng những thứ mock không thể chứng minh: khóa đồng thời `FOR UPDATE SKIP LOCKED`, `pg_advisory_xact_lock`, ràng buộc `CHECK`, hàm SQL `shares_camera_household` / `can_access_camera`, và transaction rollback.
 3. **Giải thích trung thực phần chưa phủ (< 100%) và giới hạn môi trường:**
    - **Một số file lẻ dưới 90%** (ví dụ `wellness.service.ts` 67.16%, `escalation-engine.service.ts` 74.24%, `CaregiverSettingsView.tsx` 83.69%): chủ yếu là các nhánh fallback lỗi hiếm, decorator metadata của NestJS DTO, hoặc form phụ (đổi mật khẩu/profile) — trong khi toàn bộ tổng Cụm 5 ở cả 3 tầng đều vượt xa mốc `> 90.00%` (Orchestrator **93.18%**, Web **93.85%**, Lambda **100.00%**).
-   - **Integration Test trên máy local:** Máy Windows hiện không chạy Docker daemon nên 5 suite Testcontainers được kiểm toán mã nguồn, bổ sung case Group ACK, pass `typecheck`/`lint`, và ghi trạng thái trung thực `Blocked (Thiếu Docker local)` trong bảng kết quả — sẵn sàng chạy bằng lệnh `pnpm --filter @cam/orchestrator test:integration` khi bật Docker hoặc trong CI runner có Docker.
+   - **Integration Test trên PostgreSQL 16 thật (Docker 29.9.2):** Toàn bộ **5/5 suites / 121/121 tests đã chạy PASS 100%** trên PostgreSQL 16 (`notification-cloud` 60/60, `wellness-db` 26/26, `telegram-db` 20/20 gồm case mới Group ACK, `escalation-high-wait-db` 11/11, và `escalation-rules.repository` 4/4 với seed `0001_demo_data.sql`). Toàn bộ **27/27 nhóm test case** trong file Excel đạt **100% PASS (0 Fail, 0 Blocked)**.
 
 ---
 
