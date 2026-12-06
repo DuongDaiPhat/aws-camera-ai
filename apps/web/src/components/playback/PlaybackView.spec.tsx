@@ -9,6 +9,11 @@ const fixtures = vi.hoisted(() => ({
   day: '2026-11-18',
   requests: [] as string[],
   retry: vi.fn(async () => true),
+  cameras: null as PlaybackCamera[] | null,
+  camerasLoading: false,
+  cameraError: '',
+  days: null as Record<string, RecordingDay> | null,
+  errors: {} as Record<string, string>,
 }));
 const cameras: PlaybackCamera[] = [1, 2, 3, 4].map((n) => ({
   id: `cam${n}`,
@@ -41,14 +46,18 @@ function recordingDay(id: string, date: string): RecordingDay {
   };
 }
 vi.mock('@/hooks/usePlaybackArchive', () => ({
-  usePlaybackCameras: () => ({ cameras, camerasLoading: false, cameraError: '' }),
+  usePlaybackCameras: () => ({
+    cameras: fixtures.cameras ?? cameras,
+    camerasLoading: fixtures.camerasLoading,
+    cameraError: fixtures.cameraError,
+  }),
 }));
 vi.mock('@/hooks/useRecordingDays', () => ({
   useRecordingDays: (ids: string[], date: string) => {
     fixtures.requests.push(date);
     return {
-      days: Object.fromEntries(ids.map((id) => [id, recordingDay(id, date)])),
-      errors: {},
+      days: fixtures.days ?? Object.fromEntries(ids.map((id) => [id, recordingDay(id, date)])),
+      errors: fixtures.errors,
       retry: fixtures.retry,
       isRefreshing: false,
     };
@@ -81,17 +90,23 @@ vi.mock('./ReplayTile', () => ({
     primary: boolean;
     playing: boolean;
     onPosition: (id: string, at: number) => void;
+    onBlocked?: (message: string) => void;
+    onFocus?: (id: string) => void;
   }) => (
-    <button
-      data-camera={props.camera.id}
-      data-at={props.command?.at}
-      data-nonce={props.command?.nonce}
-      data-primary={props.primary}
-      data-playing={props.playing}
-      onClick={() => props.onPosition(props.camera.id, (props.command?.at ?? 0) + 5000)}
-    >
-      {props.camera.name}
-    </button>
+    <>
+      <button
+        data-camera={props.camera.id}
+        data-at={props.command?.at}
+        data-nonce={props.command?.nonce}
+        data-primary={props.primary}
+        data-playing={props.playing}
+        onClick={() => props.onPosition(props.camera.id, (props.command?.at ?? 0) + 5000)}
+      >
+        {props.camera.name}
+      </button>
+      <button data-block={props.camera.id} onClick={() => props.onBlocked?.('Blocked by player')} />
+      <button data-focus={props.camera.id} onClick={() => props.onFocus?.(props.camera.id)} />
+    </>
   ),
 }));
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true });
@@ -99,6 +114,13 @@ let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   localStorage.clear();
   fixtures.requests.length = 0;
+  fixtures.cameras = null;
+  fixtures.camerasLoading = false;
+  fixtures.cameraError = '';
+  fixtures.days = null;
+  fixtures.errors = {};
+  fixtures.retry.mockReset();
+  fixtures.retry.mockResolvedValue(true);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -243,4 +265,112 @@ it('applies a time window at its first recorded frame and keeps validation insid
   const monitor = host.querySelector('[aria-label="Màn hình xem lại camera"]')!;
   expect(monitor.querySelector('[role="status"]')?.textContent).toContain('Giờ kết thúc phải sau');
   expect(channels()[0]).toBe(first);
+});
+
+it('covers custom layout count, focus/toggle limits, transport steps, window reset, refresh fail, fullscreen, and empty/error states', async () => {
+  await show();
+
+  // Custom layout count updates selected channels
+  await layout('custom');
+  const customInput = host.querySelector<HTMLInputElement>(
+    '[aria-label="Số camera xem lại tùy chỉnh"]',
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      customInput,
+      '3',
+    );
+    customInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(channels()).toHaveLength(3);
+
+  // Toggling a 4th channel beyond capacity shows capacity notice
+  const checkbox4 = host.querySelector<HTMLInputElement>('[aria-label="Hiển thị Camera 4"]')!;
+  await act(async () => checkbox4.click());
+  expect(host.textContent).toContain('Bố cục đang giới hạn 3 camera.');
+
+  // Focusing unselected channel swaps it into view and sets focused
+  const channel4Btn = Array.from(host.querySelectorAll<HTMLButtonElement>('aside button')).find(
+    (b) => b.textContent?.includes('Camera 4'),
+  );
+  await act(async () => channel4Btn?.click());
+  expect(channels().some((c) => c.dataset.camera === 'cam4')).toBe(true);
+
+  // Blocked & focus callbacks from ReplayTile + transport step/coverage + Cả ngày reset
+  await act(async () => {
+    (host.querySelector('[data-block="cam4"]') as HTMLButtonElement).click();
+  });
+  expect(host.textContent).toContain('Blocked by player');
+
+  await act(async () => {
+    (host.querySelector('[data-focus="cam4"]') as HTMLButtonElement).click();
+    (host.querySelector('[aria-label="Tiến 10 giây"]') as HTMLButtonElement).click();
+    (host.querySelector('[aria-label="Lùi 10 giây"]') as HTMLButtonElement).click();
+    (host.querySelector('[aria-label="Khoảng có dữ liệu tiếp theo"]') as HTMLButtonElement).click();
+    (host.querySelector('[aria-label="Khoảng có dữ liệu trước"]') as HTMLButtonElement).click();
+    const rateSelect = host.querySelector('[aria-label="Tốc độ xem lại"]') as HTMLSelectElement;
+    rateSelect.value = '2';
+    rateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    const resetBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Cả ngày',
+    );
+    resetBtn?.click();
+  });
+
+  // Fullscreen missing -> notice; fullscreen enter & inactive exit
+  const monitor = host.querySelector('[aria-label="Màn hình xem lại camera"]') as HTMLDivElement;
+  const fsBtn = host.querySelector('[aria-label="Toàn màn hình xem lại"]') as HTMLButtonElement;
+  Object.defineProperty(monitor, 'requestFullscreen', { value: undefined, configurable: true });
+  await act(async () => fsBtn.click());
+  expect(host.textContent).toContain('chưa hỗ trợ chế độ toàn màn hình');
+
+  const reqFs = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+  Object.defineProperty(monitor, 'requestFullscreen', { value: reqFs, configurable: true });
+  await act(async () => fsBtn.click());
+  expect(host.textContent).toContain('Không thể mở toàn màn hình.');
+
+  const exitFs = vi.fn(async () => {});
+  document.exitFullscreen = exitFs;
+  Object.defineProperty(document, 'fullscreenElement', { value: monitor, configurable: true });
+  await act(async () => {
+    root.render(
+      <PlaybackView selectedDate={new Date('2026-11-18T12:00:00')} userId="owner" active={false} />,
+    );
+  });
+  expect(exitFs).toHaveBeenCalled();
+  Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
+
+  // Clear notice via seek, then verify refresh failure message
+  await act(async () => {
+    (host.querySelector('[aria-label="Lùi 10 giây"]') as HTMLButtonElement).click();
+  });
+  fixtures.retry.mockResolvedValueOnce(false);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Cập nhật dữ liệu bản ghi"]')!.click(),
+  );
+  expect(host.textContent).toContain('Không cập nhật được bản ghi.');
+
+  fixtures.days = {};
+  await show();
+  const apply = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+    (b) => b.textContent === 'Áp dụng',
+  );
+  await act(async () => apply?.click());
+  expect(host.textContent).toContain('Chờ tải dữ liệu camera trước khi chọn khoảng thời gian.');
+
+  // Empty cameras + cameraError + retry button + loading state
+  fixtures.cameras = [];
+  fixtures.camerasLoading = true;
+  await show();
+  expect(host.textContent).toContain('Đang tải camera…');
+
+  fixtures.camerasLoading = false;
+  fixtures.cameraError = 'Catalog fail';
+  await show();
+  expect(host.textContent).toContain('Chưa có camera được cấp quyền xem lại');
+  expect(host.textContent).toContain('Catalog fail');
+  const retryCatalog = Array.from(host.querySelectorAll('button')).find(
+    (b) => b.textContent === 'Thử lại',
+  );
+  await act(async () => retryCatalog?.click());
 });

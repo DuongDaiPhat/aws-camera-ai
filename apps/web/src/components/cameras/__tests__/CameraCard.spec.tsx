@@ -1,5 +1,7 @@
-import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CameraCard } from '../CameraCard';
 import type { Camera } from '@/types';
@@ -111,5 +113,89 @@ describe('CameraCard component', () => {
     expect(html).toContain('Camera Sanh Chinh');
     expect(html).not.toContain('checkbox');
     expect(html).not.toContain('Điều khiển:');
+  });
+});
+
+describe('CameraCard interactions and variant labels', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('handles click, keyboard selection, stopped propagation on switch, and variant badges', async () => {
+    const onSelect = vi.fn();
+    const onToggleState = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <CameraCard
+          camera={{
+            ...mockCam,
+            isEnabled: false,
+            detectionEnabled: false,
+            sourceType: 'BROWSER_WEBCAM',
+            frigateSync: { ...mockCam.frigateSync, status: 'FAILED' },
+          }}
+          isSelected={true}
+          isAdmin={true}
+          isToggling={false}
+          onSelect={onSelect}
+          onToggleState={onToggleState}
+        />,
+      );
+    });
+
+    expect(host.textContent).toContain('Webcam');
+    expect(host.textContent).toContain('Detection: Tắt');
+    expect(host.textContent).toContain('Frigate: Lỗi');
+    expect(host.textContent).toContain('Đang tắt');
+
+    const card = host.querySelector('[role="button"]') as HTMLElement;
+    const checkbox = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => {
+      card.click();
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      checkbox.parentElement?.parentElement?.click();
+      checkbox.click();
+    });
+
+    expect(onSelect).toHaveBeenCalledTimes(3);
+    expect(onToggleState).toHaveBeenCalledWith('c1', true);
+
+    // VIDEO_FILE + PENDING sync + isToggling true disables switch
+    await act(async () => {
+      root.render(
+        <CameraCard
+          camera={{
+            ...mockCam,
+            sourceType: 'VIDEO_FILE',
+            frigateSync: { ...mockCam.frigateSync, status: 'PENDING' },
+          }}
+          isSelected={false}
+          isAdmin={true}
+          isToggling={true}
+          onSelect={onSelect}
+          onToggleState={onToggleState}
+        />,
+      );
+    });
+    expect(host.textContent).toContain('File Video');
+    expect(host.textContent).toContain('Frigate: Đang chờ');
+    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).disabled).toBe(true);
   });
 });

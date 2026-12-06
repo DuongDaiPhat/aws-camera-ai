@@ -172,4 +172,111 @@ describe('camera area manager', () => {
     await act(async () => root.render(<Harness admin={false} blocked />));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('covers empty states, error banner, snapshot fallback, backdrop close, and Move Down / invalid priority', async () => {
+    const onSelect = vi.fn();
+
+    await act(async () =>
+      root.render(
+        <CameraAreas
+          cameras={[]}
+          onSaveOrder={() => ''}
+          onSelect={onSelect}
+          isLoading={true}
+          isAdmin={true}
+          toggleLoadingMap={{}}
+          onToggle={toggle}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain('Đang tải camera…');
+
+    await act(async () =>
+      root.render(
+        <CameraAreas
+          cameras={[]}
+          onSaveOrder={() => ''}
+          onSelect={onSelect}
+          isLoading={false}
+          isAdmin={true}
+          toggleLoadingMap={{}}
+          onToggle={toggle}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain('Chưa có camera khu vực.');
+
+    // Render with disabled/loading/error props and trigger snapshot image onError
+    const mixedCams = [
+      { ...cameras[0]!, isEnabled: false, runtimeStatus: 'DISABLED' },
+      { ...cameras[1]!, runtimeStatus: 'FAILED' },
+    ] as Camera[];
+    await act(async () =>
+      root.render(
+        <CameraAreas
+          cameras={mixedCams}
+          selectedId="cam-1"
+          onSaveOrder={() => 'Saved'}
+          onSelect={onSelect}
+          isLoading={false}
+          isAdmin={true}
+          toggleLoadingMap={{ 'cam-2': true }}
+          onToggle={toggle}
+          error="Camera sync error"
+        />,
+      ),
+    );
+
+    const img = host.querySelector('img');
+    if (img) {
+      await act(async () => {
+        img.dispatchEvent(new Event('error'));
+      });
+    }
+
+    await click('Xem tất cả');
+    expect(dialog().textContent).toContain('Camera sync error');
+    expect(dialog().textContent).toContain('Đang cập nhật…');
+    expect(dialog().textContent).toContain('Đã tắt');
+
+    await click('Chỉnh sửa thứ tự', dialog());
+    const input = dialog().querySelector<HTMLInputElement>('[aria-label="Ưu tiên Camera 1"]')!;
+    await act(async () => {
+      input.value = '99';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+    expect(dialog().textContent).toContain('Nhập thứ tự từ 1 đến 2.');
+
+    await click('Đưa Camera 1 ra sau', dialog());
+    expect(names(dialog())[0]).toBe('Xem Camera 2');
+
+    // DragOver and DragEnd callbacks
+    const card = dialog().querySelector('[draggable="true"]')!;
+    const data = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => 'cam-1' };
+    const mkEvt = (type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: data });
+      return e;
+    };
+    await act(async () => {
+      card.dispatchEvent(mkEvt('dragstart'));
+      card.dispatchEvent(mkEvt('dragover'));
+      card.dispatchEvent(mkEvt('dragend'));
+    });
+
+    // Save order, then click card inside dialog to select and close
+    await click('Lưu thứ tự', dialog());
+    await click('Xem Camera 2', dialog());
+    expect(onSelect).toHaveBeenCalledWith('cam-2');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    // Backdrop click closes dialog
+    await click('Xem tất cả');
+    const backdrop = dialog().parentElement!;
+    await act(async () => {
+      backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 });

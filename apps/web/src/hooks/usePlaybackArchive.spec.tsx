@@ -3,8 +3,13 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { RecordingSegment } from '@/types';
-import { clearPlaybackCache, usePlaybackCameras, usePlaybackClip } from './usePlaybackArchive';
-import { getRecordingClip, listPlaybackCameras } from '@/lib/playback-client';
+import {
+  clearPlaybackCache,
+  usePlaybackArchive,
+  usePlaybackCameras,
+  usePlaybackClip,
+} from './usePlaybackArchive';
+import { getRecordingClip, getRecordingDay, listPlaybackCameras } from '@/lib/playback-client';
 vi.mock('@/lib/playback-client', () => ({
   getRecordingClip: vi.fn(),
   listPlaybackCameras: vi.fn(),
@@ -236,6 +241,87 @@ describe('Playback clip switching', () => {
     await act(async () => secondRoot.render(<CameraHarness revision={1} />));
     expect(listPlaybackCameras).toHaveBeenCalledTimes(2);
     await act(async () => secondRoot.unmount());
+    clearPlaybackCache();
+    host.remove();
+  });
+
+  it('usePlaybackArchive handles empty cameras, load errors, successful day load, retry, and null segment', async () => {
+    vi.mocked(listPlaybackCameras).mockRejectedValueOnce(new Error('Cameras boom'));
+
+    let archiveState!: ReturnType<typeof usePlaybackArchive>;
+    function ArchiveHarness({ date }: { date: string }) {
+      archiveState = usePlaybackArchive(date);
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    await act(async () => root.render(<ArchiveHarness date="2026-11-18" />));
+    expect(archiveState.error).toBe('Cameras boom');
+    expect(archiveState.day).toBeNull();
+    expect(archiveState.loading).toBe(false);
+
+    // Retry with empty camera list -> day stays null, no getRecordingDay call
+    vi.mocked(listPlaybackCameras).mockResolvedValueOnce({ data: [] });
+    await act(async () => archiveState.retry());
+    expect(archiveState.cameras).toEqual([]);
+    expect(getRecordingDay).not.toHaveBeenCalled();
+
+    // Retry with non-Error failure
+    vi.mocked(listPlaybackCameras).mockRejectedValueOnce('raw');
+    await act(async () => archiveState.retry());
+    expect(archiveState.error).toBe('Không thể tải bản ghi. Vui lòng thử lại.');
+
+    // Now return camera and fail getRecordingDay, then succeed on retry
+    clearPlaybackCache();
+    vi.mocked(listPlaybackCameras).mockResolvedValue({
+      data: [
+        {
+          id: 'cam-1',
+          name: 'Cam 1',
+          timeZone: 'UTC',
+          isEnabled: true,
+          recordingEnabled: true,
+          retentionDays: 7,
+        },
+      ],
+    });
+    vi.mocked(getRecordingDay).mockRejectedValueOnce(new Error('Day error'));
+    await act(async () => archiveState.retry());
+    expect(archiveState.error).toBe('Day error');
+
+    vi.mocked(getRecordingDay).mockResolvedValueOnce({
+      cameraId: 'cam-1',
+      date: '2026-11-18',
+      timeZone: 'UTC',
+      dayStartAt: '2026-11-18T00:00:00Z',
+      dayEndAt: '2026-11-19T00:00:00Z',
+      recordingEnabled: true,
+      retentionDays: 7,
+      isFutureDate: false,
+      segments: [],
+    });
+    await act(async () => archiveState.retry());
+    expect(archiveState.day?.cameraId).toBe('cam-1');
+    expect(archiveState.error).toBe('');
+
+    // Also exercise usePlaybackClip with segment=null and rejection
+    let clipState!: ReturnType<typeof usePlaybackClip>;
+    function ClipNullHarness({ seg }: { seg: RecordingSegment | null }) {
+      clipState = usePlaybackClip('cam-1', seg);
+      return null;
+    }
+    vi.mocked(getRecordingClip).mockRejectedValueOnce(new Error('Clip broken'));
+    await act(async () => root.render(<ClipNullHarness seg={null} />));
+    expect(clipState.url).toBe('');
+    expect(clipState.loading).toBe(false);
+
+    await act(async () => root.render(<ClipNullHarness seg={segment('bad')} />));
+    expect(clipState.error).toBe('Clip broken');
+
+    await act(async () => root.unmount());
     clearPlaybackCache();
     host.remove();
   });
