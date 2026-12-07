@@ -304,4 +304,54 @@ describe('FrigateConfigService', () => {
       threshold: 50,
     });
   });
+
+  it('covers continuous recording validation, BROWSER_WEBCAM probesize, hasAppliedZones, hasSameConfig, and relay URL auth', () => {
+    const m3Cfg = new FrigateConfigService({
+      get: jest.fn((key: string, fallback: unknown) => {
+        if (key === 'M3_ENABLED') return 'true';
+        if (key === 'FIRE_CONTINUOUS_RECORDING_DAYS') return 10;
+        if (key === 'PLAYBACK_CONTINUOUS_RECORDING_DAYS') return 30;
+        return fallback;
+      }),
+    } as unknown as ConfigService);
+
+    const yamlWebcam = m3Cfg.generateUpdatedConfig('cameras: {}', {
+      camera: {
+        ...mockCamera,
+        source_type_val: 'BROWSER_WEBCAM',
+        retention_days: undefined as unknown as number,
+      },
+    });
+    const parsedWebcam = YAML.parse(yamlWebcam);
+    expect(parsedWebcam.cameras[mockCamera.slug].ffmpeg.inputs[0].input_args).toContain('500000');
+    expect(parsedWebcam.cameras[mockCamera.slug].record.continuous.days).toBe(30);
+
+    // hasSameConfig & hasAppliedZones
+    expect(m3Cfg.hasSameConfig(yamlWebcam, yamlWebcam)).toBe(true);
+    expect(m3Cfg.hasAppliedZones('cameras: {}', mockCamera.slug, [], [])).toBe(true);
+    expect(m3Cfg.hasAppliedZones('cameras: {}', mockCamera.slug, ['z_req'], [])).toBe(false);
+    const withZones = m3Cfg.generateUpdatedConfig('cameras: {}', {
+      camera: mockCamera,
+      zones: [
+        {
+          slug: 'z_ok',
+          zoneType: 'NORMAL',
+          polygon: [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+          ],
+          isEnabled: true,
+        },
+      ],
+    });
+    expect(m3Cfg.hasAppliedZones(withZones, mockCamera.slug, ['z_ok'], ['z_gone'])).toBe(true);
+
+    // Invalid PLAYBACK_CONTINUOUS_RECORDING_DAYS (> 90)
+    expect(() =>
+      m3Cfg.generateUpdatedConfig('cameras: {}', {
+        camera: { ...mockCamera, retention_days: 120 },
+      }),
+    ).toThrow('Invalid PLAYBACK_CONTINUOUS_RECORDING_DAYS');
+  });
 });

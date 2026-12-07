@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Camera } from '@/types';
-import { updateCamera } from '@/lib/cameras-client';
+import { retryFrigateSync, updateCamera } from '@/lib/cameras-client';
 import { CameraSettingsPanel } from '../CameraSettingsPanel';
 
 vi.mock('@/lib/cameras-client', () => ({ updateCamera: vi.fn(), retryFrigateSync: vi.fn() }));
@@ -213,5 +213,52 @@ describe('CameraSettingsPanel editing and persistence', () => {
     await save();
     expect(container.textContent).toContain('Đã lưu cấu hình');
     expect(container.textContent).not.toContain('Đã lưu và đồng bộ cấu hình Frigate.');
+  });
+
+  it('updates all numeric and boolean fields, shows sync errorMessage, and handles retryFrigateSync', async () => {
+    render({
+      ...camera,
+      frigateSync: { ...camera.frigateSync, errorMessage: 'Config mismatch' },
+    });
+    expect(container.textContent).toContain('Config mismatch');
+
+    change('Chiều rộng detect', '1920');
+    change('Chiều cao detect', '1080');
+    change('FPS detect', '10');
+    change('Thời gian lưu detection', '14');
+    change('Minimum area', '2000');
+    change('Maximum disappeared frames', '30');
+    act(() => {
+      input('Object detection').click();
+      input('Lưu snapshot').click();
+      input('Hiện bounding box').click();
+    });
+
+    vi.mocked(updateCamera).mockRejectedValueOnce('raw');
+    await save();
+    expect(container.textContent).toContain('Không thể lưu cấu hình Frigate.');
+
+    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Thử đồng bộ lại'),
+    ) as HTMLButtonElement;
+
+    vi.mocked(retryFrigateSync)
+      .mockResolvedValueOnce({ cameraId: 'camera-1', configVersion: 5, syncStatus: 'SYNCED' })
+      .mockResolvedValueOnce({ cameraId: 'camera-1', configVersion: 5, syncStatus: 'FAILED' })
+      .mockRejectedValueOnce(new Error('Sync down'))
+      .mockRejectedValueOnce('raw');
+
+    await act(async () => retryBtn.click());
+    expect(container.textContent).toContain('Đồng bộ Frigate thành công ở phiên bản v5.');
+    expect(onSynced).toHaveBeenCalledTimes(1);
+
+    await act(async () => retryBtn.click());
+    expect(container.textContent).toContain('Frigate chưa áp dụng được cấu hình.');
+
+    await act(async () => retryBtn.click());
+    expect(container.textContent).toContain('Sync down');
+
+    await act(async () => retryBtn.click());
+    expect(container.textContent).toContain('Không thể đồng bộ Frigate.');
   });
 });

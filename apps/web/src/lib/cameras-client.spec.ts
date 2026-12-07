@@ -5,10 +5,13 @@ import {
   deleteCameraVideo,
   deleteCamera,
   fetchCamera,
+  fetchCameraDebugStream,
   fetchCameras,
   fetchCameraSnapshot,
   fetchCameraSource,
+  fetchCameraZones,
   retryFrigateSync,
+  revokeBrowserPublishSession,
   subscribeCameraDebugStream,
   testRtspConnection,
   uploadCameraVideo,
@@ -505,6 +508,31 @@ describe('cameras-client (Slice CAM)', () => {
         stop();
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('additional client helpers', () => {
+    it('fetches debug stream with/without signal, revokes browser session, and fetches zones safely', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ cameraId: 'c1', detections: [] }))
+        .mockResolvedValueOnce(jsonResponse({ cameraId: 'c1', detections: [] }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(jsonResponse({ data: [{ id: 'z1' }] }))
+        .mockResolvedValueOnce(jsonResponse({}))
+        .mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValueOnce(jsonResponse({}));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await fetchCameraDebugStream('c1');
+      const ac = new AbortController();
+      await fetchCameraDebugStream('c1', ac.signal);
+      await revokeBrowserPublishSession('c1');
+
+      await expect(fetchCameraZones('c1')).resolves.toEqual([{ id: 'z1' }]);
+      await expect(fetchCameraZones('c1')).resolves.toEqual([]);
+      await expect(fetchCameraZones('c1')).resolves.toEqual([]);
+      await expect(fetchCameras()).resolves.toEqual([]);
     });
   });
 });

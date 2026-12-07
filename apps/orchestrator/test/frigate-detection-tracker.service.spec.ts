@@ -156,4 +156,39 @@ describe('FrigateDetectionTrackerService', () => {
     service.clearCamera('cam_test');
     expect(service.getCanonicalTrackId('cam_test', 'track-new-9', now)).toBeUndefined();
   });
+
+  it('evicts canonical tracks past limit, ignores malformed acceptFrame inputs, and tracks explicit canonicalTrackId', () => {
+    service.acceptFrame(null);
+    service.acceptFrame({ camera: 'cam_test', frameTime: Number.NaN, objects: [] });
+
+    const now = Date.now();
+    // Bulk canonical mappings > 512 trigger FIFO eviction
+    const objects = Array.from({ length: 515 }, (_, idx) => ({
+      id: `t-${idx}`,
+      canonicalTrackId: `canon-${idx}`,
+      label: 'person',
+      score: 0.9,
+      box: [10, 10, 50, 100],
+      observedAt: now / 1000,
+    }));
+    service.acceptFrame({ camera: 'cam_test', frameTime: now / 1000, objects }, now);
+    expect(service.getCanonicalTrackId('cam_test', 't-0', now)).toBeUndefined();
+    expect(service.getCanonicalTrackId('cam_test', 't-514', now)).toBe('canon-514');
+
+    // Canonical TTL cleanup deletes expired entries
+    expect(service.getCanonicalTrackId('cam_test', 't-514', now + 120_000)).toBeUndefined();
+
+    // Track with explicit canonicalTrackId on after payload
+    service.track('new', {
+      id: 't-explicit',
+      canonicalTrackId: 'canon-explicit',
+      camera: 'cam_test',
+      label: 'person',
+      score: 0.9,
+      frame_time: now / 1000,
+      box: [10, 10, 50, 100],
+    } as never);
+    expect(service.getActiveDetections('cam_test')[0]?.canonicalTrackId).toBe('canon-explicit');
+    expect(service.getActiveZones('cam_unknown')).toEqual([]);
+  });
 });

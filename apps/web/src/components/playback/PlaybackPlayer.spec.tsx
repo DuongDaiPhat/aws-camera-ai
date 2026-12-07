@@ -3,8 +3,14 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { PlaybackPlayer } from './PlaybackPlayer';
+const mockState = vi.hoisted(() => ({
+  url: 'blob:recording',
+  loading: false,
+  error: '',
+  retry: vi.fn(),
+}));
 vi.mock('@/hooks/usePlaybackArchive', () => ({
-  usePlaybackClip: () => ({ url: 'blob:recording', loading: false, error: '', retry: vi.fn() }),
+  usePlaybackClip: () => mockState,
 }));
 vi.mock('./PlaybackAnnotations', () => ({
   PlaybackAnnotations: ({ position }: { position: number }) => (
@@ -105,4 +111,110 @@ it('requests fullscreen for the camera surface when an ancestor monitor is alrea
   } finally {
     Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
   }
+});
+
+it('handles video buffering/error/seeked events, followAt drift sync, play rejection, empty state, and retry', async () => {
+  mockState.url = 'blob:recording';
+  mockState.loading = false;
+  mockState.error = '';
+
+  // Non-AbortError play rejection sets mediaError and calls onPlaybackError
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValueOnce(new Error('Autoplay blocked'));
+  await show(true, 1);
+  const video = host.querySelector('video')!;
+  Object.defineProperty(video, 'readyState', { value: 1, configurable: true });
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')));
+  expect(blocked).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toContain('Chưa thể phát bản ghi');
+
+  // Click retry clears mediaError and invokes clip.retry()
+  const retryBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('Thử lại'),
+  );
+  await act(async () => retryBtn?.click());
+  expect(mockState.retry).toHaveBeenCalledTimes(1);
+
+  // Remount fresh with play succeeding + waiting/playing/canplay/seeked/ended + followAt drift
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  await show(false, 1);
+  const v2 = host.querySelector('video')!;
+  Object.defineProperty(v2, 'readyState', { value: 2, configurable: true });
+  v2.currentTime = 1;
+  await act(async () => {
+    root.render(
+      <PlaybackPlayer
+        cameraId="cam"
+        cameraName="Bếp"
+        timeZone="Asia/Ho_Chi_Minh"
+        segment={{
+          id: 'clip',
+          startAt: new Date(start).toISOString(),
+          endAt: new Date(start + 120000).toISOString(),
+          durationSeconds: 120,
+          hasMotion: false,
+        }}
+        seek={{ nonce: 1, seconds: 5 }}
+        playing={false}
+        rate={1}
+        followAt={start + 20000}
+        onPosition={report}
+        onPlaybackError={blocked}
+        onEnded={ended}
+      />,
+    );
+  });
+  expect(v2.currentTime).toBe(20);
+
+  await act(async () => {
+    v2.dispatchEvent(new Event('waiting'));
+  });
+  expect(host.textContent).toContain('Đang tải hình…');
+  await act(async () => {
+    v2.dispatchEvent(new Event('playing'));
+    v2.dispatchEvent(new Event('canplay'));
+    v2.dispatchEvent(new Event('seeked'));
+    v2.dispatchEvent(new Event('ended'));
+  });
+  expect(ended).toHaveBeenCalledTimes(1);
+
+  // Video error event sets mediaError & calls onPlaybackError
+  await act(async () => {
+    v2.dispatchEvent(new Event('error'));
+  });
+  expect(host.textContent).toContain('Không thể phát hình ảnh đã ghi');
+  expect(blocked).toHaveBeenCalledTimes(2);
+
+  // Fullscreen catch branch when requestFullscreen is missing
+  await act(async () => retryBtn?.click());
+  const fsBtn = host.querySelector<HTMLButtonElement>('[aria-label="Toàn màn hình Bếp"]')!;
+  Object.defineProperty(fsBtn.parentElement!, 'requestFullscreen', {
+    value: undefined,
+    configurable: true,
+  });
+  await act(async () => fsBtn.click());
+  expect(host.textContent).toContain('Không thể mở toàn màn hình trên trình duyệt này.');
+
+  // Empty state when no segment & no clip.url
+  mockState.url = '';
+  mockState.error = '';
+  mockState.loading = false;
+  await act(async () => {
+    root.render(
+      <PlaybackPlayer
+        cameraId="cam"
+        cameraName="Bếp"
+        timeZone="Asia/Ho_Chi_Minh"
+        segment={null}
+        seek={{ nonce: 0, seconds: 0 }}
+        playing={false}
+        rate={1}
+        emptyMessage="Trống dữ liệu"
+        onPosition={report}
+        onPlaybackError={blocked}
+        onEnded={ended}
+      />,
+    );
+  });
+  expect(host.textContent).toContain('Trống dữ liệu');
+  expect(host.textContent).toContain('—:—:—');
 });

@@ -1,3 +1,4 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CamerasController } from '../src/cameras/cameras.controller';
 import { CamerasService } from '../src/cameras/cameras.service';
@@ -310,5 +311,90 @@ describe('CamerasController (Slice CAM)', () => {
     const result = await controller.getCameraZones(mockCameraDto.id);
     expect(service.getCameraZones).toHaveBeenCalledWith(mockCameraDto.id);
     expect(result.data).toEqual(mockZones);
+  });
+
+  it('covers updateCamera, deleteCamera, preview, cameraSource, loop parsing, ownership filter, and unauth guards', async () => {
+    service.updateCamera.mockResolvedValueOnce(mockCameraDto);
+    service.deleteCamera.mockResolvedValueOnce(undefined);
+    service.getPreview.mockResolvedValueOnce({
+      url: 'https://cdn/snap.jpg',
+      expiresAt: '2026-03-01T00:15:00.000Z',
+      cameraId: mockCameraDto.id,
+      width: 1280,
+      height: 720,
+      capturedAt: '2026-03-01T00:00:00.000Z',
+    });
+    service.getCameraSource.mockResolvedValueOnce(mockSourceDetail);
+    service.updateCameraSource.mockResolvedValueOnce(mockSourceDetail);
+    service.listCameras.mockResolvedValueOnce({ data: [mockCameraDto] });
+    service.uploadCameraVideo.mockResolvedValue(mockSourceDetail);
+    service.streamCameraDebug.mockResolvedValueOnce({ subscribe: jest.fn() } as never);
+
+    await controller.updateCamera(mockCameraDto.id, { name: 'Moi' }, adminReq);
+    expect(service.updateCamera).toHaveBeenCalledWith(mockCameraDto.id, { name: 'Moi' }, 'ADMIN');
+
+    await controller.deleteCamera(mockCameraDto.id, {} as AuthenticatedRequest);
+    expect(service.deleteCamera).toHaveBeenCalledWith(mockCameraDto.id, 'VIEWER');
+
+    await controller.getCameraSnapshot(mockCameraDto.id);
+    expect(service.getPreview).toHaveBeenCalledWith(mockCameraDto.id);
+
+    await controller.getCameraSource(mockCameraDto.id, adminReq);
+    await controller.updateCameraSource(
+      mockCameraDto.id,
+      { sourceType: 'BROWSER_WEBCAM' },
+      adminReq,
+    );
+    expect(service.getCameraSource).toHaveBeenCalledWith(mockCameraDto.id, 'ADMIN');
+    expect(service.updateCameraSource).toHaveBeenCalledWith(
+      mockCameraDto.id,
+      { sourceType: 'BROWSER_WEBCAM' },
+      'ADMIN',
+    );
+
+    const caregiverReq = {
+      auth: { ...adminReq.auth!, sub: 'caregiver-1', role: 'CAREGIVER' as const },
+    } as AuthenticatedRequest;
+    await controller.listCameras({ isEnabled: true }, caregiverReq);
+    expect(service.listCameras).toHaveBeenCalledWith(
+      { isEnabled: true },
+      'CAREGIVER',
+      'caregiver-1',
+    );
+
+    const mockFile = { originalname: 'a.mp4', buffer: Buffer.from('x'), size: 1 };
+    await controller.uploadCameraVideo(mockCameraDto.id, mockFile, 'false', adminReq);
+    expect(service.uploadCameraVideo).toHaveBeenLastCalledWith(
+      mockCameraDto.id,
+      mockFile,
+      false,
+      'ADMIN',
+    );
+    await controller.uploadCameraVideo(
+      mockCameraDto.id,
+      mockFile,
+      undefined as unknown as boolean,
+      adminReq,
+    );
+    expect(service.uploadCameraVideo).toHaveBeenLastCalledWith(
+      mockCameraDto.id,
+      mockFile,
+      true,
+      'ADMIN',
+    );
+
+    await controller.streamCameraDebug(mockCameraDto.id, undefined, undefined);
+    expect(service.streamCameraDebug).toHaveBeenLastCalledWith(
+      mockCameraDto.id,
+      undefined,
+      undefined,
+    );
+
+    await expect(controller.listCameras({}, {} as AuthenticatedRequest)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    await expect(
+      controller.getCameraDebugStream(mockCameraDto.id, {} as AuthenticatedRequest),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });

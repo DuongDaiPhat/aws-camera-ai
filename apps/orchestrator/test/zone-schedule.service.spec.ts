@@ -20,7 +20,18 @@ describe('ZoneScheduleService', () => {
     );
   });
 
-  it('tu choi lich thieu mot dau hoac hai dau trung nhau', () => {
+  it('ho tro ca ngay 24/7 va tu choi thieu mot dau hoac sai dinh dang HH:mm', () => {
+    expect(service.isActive({ activeFrom: null, activeTo: null }, new Date(), 'Asia/Bangkok')).toBe(
+      true,
+    );
+    expect(
+      service.isActive({ activeFrom: '06:00', activeTo: null }, new Date(), 'Asia/Bangkok'),
+    ).toBe(false);
+    expect(() => service.validate({ activeFrom: null, activeTo: null })).not.toThrow();
+    expect(() => service.validate({ activeFrom: '06:00', activeTo: '22:00' })).not.toThrow();
+    expect(() => service.validate({ activeFrom: '25:00', activeTo: '22:00' })).toThrow(
+      BadRequestException,
+    );
     expect(() => service.validate({ activeFrom: '06:00', activeTo: null })).toThrow(
       BadRequestException,
     );

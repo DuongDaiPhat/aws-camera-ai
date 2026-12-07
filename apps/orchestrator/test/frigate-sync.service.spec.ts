@@ -357,6 +357,106 @@ describe('FrigateSyncService', () => {
     await expect(service.probeCameraReceivingFrames('cam_1')).resolves.toBe(false);
     await expect(service.probeCameraReceivingFrames('cam_1')).resolves.toBeNull();
   });
+
+  it('handles expectedVersion conflicts, zone sync tracking, non-Error catch, waitForCameraFrames, and isCameraReceivingFrames', async () => {
+    camerasRepository.findById.mockResolvedValue(mockCamera);
+    camerasRepository.findFrigateSettingsByCameraId.mockResolvedValueOnce({
+      config_version: 5,
+    } as any);
+    const earlyConflict = await service.syncCamera(mockCamera.id, 4);
+    expect(earlyConflict).toMatchObject({ success: false, errorCode: 'CONFIG_VERSION_CONFLICT' });
+
+    // Mid-sync version drift
+    camerasRepository.findFrigateSettingsByCameraId
+      .mockResolvedValueOnce({ config_version: 2 } as any)
+      .mockResolvedValueOnce({ config_version: 3 } as any);
+    (frigateClient.getRuntimeState as jest.Mock).mockResolvedValue({
+      rawConfig: 'cameras: {}',
+      startedAt: 100,
+    });
+    frigateClient.getRawConfig.mockResolvedValueOnce('cameras: {}');
+    const midConflict = await service.syncCamera(mockCamera.id, 2);
+    expect(midConflict).toMatchObject({ success: false, errorCode: 'CONFIG_VERSION_CONFLICT' });
+
+    // Post-apply version drift triggers catch + credential redaction
+    camerasRepository.findFrigateSettingsByCameraId
+      .mockResolvedValueOnce({ config_version: 2, managed_zone_slugs: ['old_zone'] } as any)
+      .mockResolvedValueOnce({ config_version: 2 } as any)
+      .mockResolvedValueOnce({ config_version: 3 } as any);
+    frigateClient.getRawConfig.mockResolvedValueOnce('cameras: {}');
+    frigateConfig.generateUpdatedConfig.mockReturnValueOnce('cameras: {}');
+    frigateConfig.hasSameConfig.mockReturnValueOnce(true);
+    const afterApplyConflict = await service.syncCamera(mockCamera.id, 2);
+    expect(afterApplyConflict).toMatchObject({ success: false, errorCode: 'FRIGATE_SYNC_FAILED' });
+
+    // Zones repo present + non-Error throw in saveConfig
+    Object.assign(camerasRepository, {
+      findZonesByCameraId: jest.fn().mockResolvedValue([
+        {
+          slug: 'z1',
+          zoneType: 'RESTRICTED',
+          polygon: [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+          ],
+          isEnabled: true,
+        },
+      ]),
+    });
+    camerasRepository.findFrigateSettingsByCameraId.mockResolvedValue({
+      config_version: 2,
+      managed_zone_slugs: ['stale_zone'],
+    } as any);
+    frigateClient.getRawConfig.mockResolvedValue('cameras: {}');
+    frigateConfig.generateUpdatedConfig.mockReturnValue('cameras: {}');
+    frigateConfig.hasSameConfig.mockReturnValue(false);
+    frigateClient.saveConfig.mockRejectedValueOnce('raw-save-fail');
+    const rawFail = await service.syncCamera(mockCamera.id);
+    expect(rawFail).toMatchObject({
+      success: false,
+      errorMessage: 'Lỗi đồng bộ cấu hình Frigate',
+    });
+
+    // Sync succeeds with zones -> updates managed_zone_slugs
+    (frigateClient.getRuntimeState as jest.Mock)
+      .mockResolvedValueOnce({ rawConfig: 'cameras: {}', startedAt: 100 })
+      .mockResolvedValue({ rawConfig: 'cameras: {}', startedAt: 200 });
+    frigateClient.saveConfig.mockResolvedValueOnce(true);
+    camerasRepository.updateFrigateSettings.mockResolvedValueOnce({ config_version: 2 } as any);
+    const okWithZones = await service.syncCamera(mockCamera.id);
+    expect(okWithZones.success).toBe(true);
+    expect(camerasRepository.updateFrigateSettings).toHaveBeenLastCalledWith(
+      mockCamera.id,
+      expect.objectContaining({ managed_zone_slugs: ['z1'] }),
+    );
+
+    // isCameraReceivingFrames & waitForCameraFrames
+    (frigateClient as any).isCameraReceivingFrames = jest
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('offline'));
+    await expect(service.isCameraReceivingFrames('cam_1')).resolves.toBe(true);
+    await expect(service.isCameraReceivingFrames('cam_1')).resolves.toBe(false);
+
+    jest.useFakeTimers();
+    try {
+      (frigateClient as any).isCameraReceivingFrames = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('starting'))
+        .mockResolvedValueOnce(true);
+      const waitOk = service.waitForCameraFrames('cam_1');
+      await jest.advanceTimersByTimeAsync(600);
+      await expect(waitOk).resolves.toBe(true);
+
+      (frigateClient as any).isCameraReceivingFrames = jest.fn().mockResolvedValue(false);
+      const waitTimeout = service.waitForCameraFrames('cam_1');
+      await jest.advanceTimersByTimeAsync(11_000);
+      await expect(waitTimeout).resolves.toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('FrigateClientService.probeCameraReceivingFrames', () => {

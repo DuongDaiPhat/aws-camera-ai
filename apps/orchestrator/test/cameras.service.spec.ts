@@ -1,4 +1,11 @@
-import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import fs from 'fs';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TOKEN_SERVICE, type TokenClaims } from '../src/auth/auth.types';
@@ -97,6 +104,8 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       bumpFrigateConfigVersion: jest.fn().mockResolvedValue(2),
       findLatestSnapshotKey: jest.fn(),
       findZonesByCameraId: jest.fn(),
+      reopenFrigateSyncJob: jest.fn().mockResolvedValue(2),
+      completeFrigateSyncJob: jest.fn().mockResolvedValue(undefined),
     };
 
     storageService = {
@@ -1196,6 +1205,517 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+  });
+
+  describe('Additional coverage: CRUD, Video upload/delete, source transitions, and runtime edge cases', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('covers getCameraContext, getPreview fallback, applyConfiguration failures, and getCamera/delete/retry/zones 404s', async () => {
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.getCameraContext('missing')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        is_enabled: false,
+        source_status: 'FAILED',
+        config_version: null as unknown as number,
+      });
+      await expect(service.getCameraContext(mockCamera.id)).resolves.toMatchObject({
+        runtimeStatus: 'DISABLED',
+        configVersion: 1,
+      });
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.getPreview('missing')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        detect_width: 0,
+        detect_height: 0,
+        updated_at: null as unknown as Date,
+      });
+      repository.findLatestSnapshotKey.mockResolvedValueOnce(null);
+      const placeholderPreview = await service.getPreview(mockCamera.id);
+      expect(placeholderPreview.url).toBe(
+        `http://localhost:5000/api/${mockCamera.slug}/latest.jpg`,
+      );
+      expect(placeholderPreview.width).toBe(1280);
+      expect(placeholderPreview.height).toBe(720);
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(
+        service.applyConfiguration({
+          commandId: 'cmd-missing',
+          schemaVersion: 1,
+          cameraId: 'missing',
+          reason: 'CAMERA_CHANGED',
+          expectedConfigVersion: 1,
+          requestedAt: new Date().toISOString(),
+        }),
+      ).resolves.toMatchObject({ status: 'FAILED', errorCode: 'CAMERA_NOT_FOUND' });
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findFrigateSettingsByCameraId.mockResolvedValueOnce(null);
+      mockFrigateSyncService.syncCamera.mockResolvedValueOnce({
+        success: false,
+        cameraId: mockCamera.id,
+        configVersion: 1,
+        syncStatus: 'FAILED',
+      });
+      await expect(
+        service.applyConfiguration({
+          commandId: 'cmd-fail',
+          schemaVersion: 1,
+          cameraId: mockCamera.id,
+          reason: 'CAMERA_CHANGED',
+          expectedConfigVersion: 2,
+          requestedAt: new Date().toISOString(),
+        }),
+      ).resolves.toMatchObject({ status: 'FAILED', errorCode: 'FRIGATE_SYNC_FAILED' });
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.getCamera('missing', 'ADMIN')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.deleteCamera('missing', 'ADMIN')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce({ ...mockCamera, source_type_val: 'VIDEO_FILE' });
+      await service.deleteCamera(mockCamera.id, 'ADMIN');
+      expect(mockCameraSourcesService.stopCameraSource).not.toHaveBeenCalled();
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.retryFrigateSync('missing', 'ADMIN')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      mockFrigateSyncService.syncCamera.mockResolvedValueOnce({
+        success: true,
+        cameraId: mockCamera.id,
+        configVersion: 4,
+        syncStatus: 'SYNCED',
+      });
+      await expect(service.retryFrigateSync(mockCamera.id, 'ADMIN')).resolves.toMatchObject({
+        syncStatus: 'SYNCED',
+        configVersion: 4,
+      });
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.getCameraZones('missing')).rejects.toThrow(NotFoundException);
+    });
+
+    it('covers updateCameraState startup source validation, waitForCameraFrames true/false, and updateCamera paths', async () => {
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.updateCameraState('missing', true, 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      // Missing VIDEO_FILE key
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        source_type_val: 'VIDEO_FILE',
+        source_video_key: null,
+      });
+      await expect(service.updateCameraState(mockCamera.id, true, 'ADMIN')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Missing RTSP URL
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        source_type_val: 'RTSP',
+        rtsp_url: '',
+        source_rtsp_url: null,
+      });
+      await expect(service.updateCameraState(mockCamera.id, true, 'ADMIN')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Enabling from disabled -> startCameraSource -> waitForCameraFrames = true -> markCameraOnline
+      const markCameraFailed = jest.fn().mockResolvedValue(undefined);
+      Object.assign(mockCameraSourcesService, { markCameraFailed });
+
+      repository.findById
+        .mockResolvedValueOnce({ ...mockCamera, is_enabled: false, source_status: 'STOPPED' })
+        .mockResolvedValueOnce({ ...mockCamera, is_enabled: true, source_status: 'ONLINE' });
+      mockFrigateSyncService.waitForCameraFrames.mockResolvedValueOnce(true);
+      await service.updateCameraState(mockCamera.id, true, 'ADMIN');
+      expect(mockCameraSourcesService.markCameraOnline).toHaveBeenCalledWith(mockCamera.id);
+
+      // Enabling -> waitForCameraFrames = false -> markCameraFailed
+      repository.findById
+        .mockResolvedValueOnce({ ...mockCamera, is_enabled: false, source_status: 'STOPPED' })
+        .mockResolvedValueOnce({ ...mockCamera, is_enabled: true, source_status: 'FAILED' });
+      mockFrigateSyncService.waitForCameraFrames.mockResolvedValueOnce(false);
+      await service.updateCameraState(mockCamera.id, true, 'ADMIN');
+      expect(markCameraFailed).toHaveBeenCalledWith(
+        mockCamera.id,
+        'SOURCE_UNAVAILABLE',
+        expect.any(String),
+      );
+
+      // updateCamera not found + name-only + rtspUrl-only (with sync error catch) + settings patch (with sync error catch)
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.updateCamera('missing', { name: 'X' }, 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      mockFrigateSyncService.syncCamera.mockClear();
+      repository.findById.mockResolvedValue(mockCamera);
+      repository.update.mockResolvedValue(mockCamera);
+      await service.updateCamera(mockCamera.id, { name: 'Renamed' }, 'ADMIN');
+      expect(mockFrigateSyncService.syncCamera).not.toHaveBeenCalled();
+
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('frigate unreachable'));
+      await service.updateCamera(mockCamera.id, { rtspUrl: 'rtsp://cam/2' }, 'ADMIN');
+
+      repository.saveFrigateConfiguration.mockResolvedValueOnce({
+        ...mockCamera,
+        config_version: 5,
+      } as never);
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('sync err'));
+      await service.updateCamera(mockCamera.id, { fps: 10 }, 'ADMIN');
+
+      // Cover getCamera success, syncStatus fallback PENDING, refreshDebugSnapshot cache hit & error, and reconcile catch
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        sync_status: 'UNKNOWN' as never,
+      });
+      await expect(service.getCamera(mockCamera.id, 'ADMIN')).resolves.toMatchObject({
+        syncStatus: 'PENDING',
+      });
+
+      repository.findById
+        .mockResolvedValueOnce({ ...mockCamera, is_enabled: false })
+        .mockResolvedValueOnce(mockCamera);
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('state sync fail'));
+      await service.updateCameraState(mockCamera.id, true, 'ADMIN');
+
+      repository.findAll.mockResolvedValueOnce([{ ...mockCamera, source_status: 'STARTING' }]);
+      mockFrigateSyncService.isCameraReceivingFrames.mockRejectedValueOnce(
+        new Error('frigate down'),
+      );
+      await service.listCameras({}, 'ADMIN');
+    });
+
+    it('covers getCameraSource, updateCameraSource no-op/switch/start, testRtspConnection, start/stopCameraSource, and runtimeStatus', async () => {
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.getCameraSource('missing', 'ADMIN')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce(null);
+      repository.upsertSource.mockResolvedValueOnce({
+        id: 'src-1',
+        camera_id: mockCamera.id,
+        source_type: 'RTSP',
+        rtsp_url: mockCamera.rtsp_url,
+        video_object_key: null,
+        video_original_name: null,
+        video_loop: true,
+        transport: 'TCP',
+        input_format: null,
+        webcam_device_label: null,
+        status: 'STARTING',
+        process_id: null,
+        last_error_code: null,
+        last_error_message: null,
+        started_at: null,
+        stopped_at: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      await expect(service.getCameraSource(mockCamera.id, 'VIEWER')).resolves.toMatchObject({
+        rtspUrl: null,
+        status: 'STARTING',
+      });
+
+      // updateCameraSource: not found + unchanged config early return + switch RTSP + sync catch
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(
+        service.updateCameraSource('missing', { sourceType: 'RTSP' }, 'ADMIN'),
+      ).rejects.toThrow(NotFoundException);
+
+      const currentSource = {
+        id: 'src-1',
+        camera_id: mockCamera.id,
+        source_type: 'RTSP' as const,
+        rtsp_url: 'rtsp://u:p@cam/1',
+        video_object_key: null,
+        video_original_name: null,
+        video_loop: true,
+        transport: 'TCP' as const,
+        input_format: null,
+        webcam_device_label: null,
+        status: 'ONLINE' as const,
+        process_id: null,
+        last_error_code: null,
+        last_error_message: null,
+        started_at: new Date(),
+        stopped_at: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+      };
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce(currentSource);
+      await service.updateCameraSource(
+        mockCamera.id,
+        { sourceType: 'RTSP', rtspUrl: 'rtsp://u:p@cam/1', transport: 'TCP' },
+        'ADMIN',
+      );
+      expect(mockCameraSourcesService.stopCameraSource).not.toHaveBeenCalled();
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce(currentSource);
+      repository.upsertSource.mockResolvedValueOnce({
+        ...currentSource,
+        rtsp_url: 'rtsp://u:p@cam/2',
+      });
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('sync err'));
+      await service.updateCameraSource(
+        mockCamera.id,
+        { sourceType: 'RTSP', rtspUrl: 'rtsp://u:p@cam/2', transport: 'UDP' },
+        'ADMIN',
+      );
+      expect(mockCameraSourcesService.stopCameraSource).toHaveBeenCalledWith(mockCamera.id);
+      expect(mockCameraSourcesService.startCameraSource).toHaveBeenCalled();
+
+      // testRtspConnection not found + valid
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(
+        service.testRtspConnection(
+          'missing',
+          { rtspUrl: 'rtsp://cam/1', transport: 'TCP' },
+          'ADMIN',
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      mockCameraSourcesService.testRtspConnection.mockResolvedValueOnce({
+        success: true,
+        message: 'ok',
+        latencyMs: 10,
+      });
+      await expect(
+        service.testRtspConnection(
+          mockCamera.id,
+          { rtspUrl: 'rtsp://cam/1', transport: 'TCP' },
+          'ADMIN',
+        ),
+      ).resolves.toMatchObject({ success: true });
+
+      // createBrowserPublishSession & revokeBrowserPublishSession 404 + fallback error fields
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.createBrowserPublishSession('missing', 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        source_type_val: 'BROWSER_WEBCAM',
+        sync_status: 'PENDING',
+      });
+      mockFrigateSyncService.syncCamera.mockResolvedValueOnce({ success: false });
+      await expect(service.createBrowserPublishSession(mockCamera.id, 'ADMIN')).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.revokeBrowserPublishSession('missing', 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      // getCameraRuntimeStatus not found + FAILED status
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.getCameraRuntimeStatus('missing')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        source_type_val: 'VIDEO_FILE',
+        source_status: 'FAILED',
+        source_video_name: 'clip.mp4',
+        source_error_code: 'E_FAIL',
+        source_error_msg: 'rtsp://admin:pw@cam/1 failed',
+      });
+      await expect(service.getCameraRuntimeStatus(mockCamera.id)).resolves.toMatchObject({
+        runtimeStatus: 'FAILED',
+        details: { errorCode: 'E_FAIL', errorMessage: 'rtsp://***:***@cam/1 failed' },
+      });
+
+      // startCameraSource / stopCameraSource branches
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.startCameraSource('missing', 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce(null);
+      await expect(service.startCameraSource(mockCamera.id, 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce({
+        ...currentSource,
+        source_type: 'VIDEO_FILE',
+        video_object_key: null,
+      });
+      await expect(service.startCameraSource(mockCamera.id, 'ADMIN')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce({
+        ...currentSource,
+        source_type: 'RTSP',
+        rtsp_url: null,
+      });
+      await expect(service.startCameraSource(mockCamera.id, 'ADMIN')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValue(currentSource);
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('start sync err'));
+      await expect(service.startCameraSource(mockCamera.id, 'ADMIN')).resolves.toMatchObject({
+        sourceType: 'RTSP',
+      });
+
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.stopCameraSource('missing', 'ADMIN')).rejects.toThrow(NotFoundException);
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce(null);
+      await expect(service.stopCameraSource(mockCamera.id, 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      repository.findById.mockResolvedValueOnce(mockCamera);
+      repository.findSourceByCameraId.mockResolvedValueOnce(currentSource);
+      await expect(service.stopCameraSource(mockCamera.id, 'ADMIN')).resolves.toMatchObject({
+        cameraId: mockCamera.id,
+      });
+    });
+
+    it('covers uploadCameraVideo validations/cleanup/replace and deleteCameraVideo disk cleanup', async () => {
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(
+        service.uploadCameraVideo('missing', {
+          originalname: 'v.mp4',
+          buffer: Buffer.from('a'),
+          size: 1,
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      // Missing file, oversized, invalid ext
+      repository.findById.mockResolvedValue(mockCamera);
+      await expect(service.uploadCameraVideo(mockCamera.id, undefined as never)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.uploadCameraVideo(mockCamera.id, {
+          originalname: 'big.mp4',
+          buffer: Buffer.from('x'),
+          size: 600_000_000,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.uploadCameraVideo(mockCamera.id, {
+          originalname: 'clip.avi',
+          buffer: Buffer.from('x'),
+          size: 10,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Mock fs cleanly for upload + DB error unlink + replace old video + deleteCameraVideo
+      jest.spyOn(fs, 'existsSync').mockReturnValueOnce(false).mockReturnValue(true);
+      const mkdirSpy = jest.spyOn(fs, 'mkdirSync').mockImplementation(() => undefined);
+      const writeSpy = jest.spyOn(fs.promises, 'writeFile').mockResolvedValue(undefined);
+      const unlinkAsyncSpy = jest.spyOn(fs.promises, 'unlink').mockResolvedValue(undefined);
+      const unlinkSyncSpy = jest.spyOn(fs, 'unlinkSync').mockImplementation(() => {
+        throw new Error('unlink ignored');
+      });
+
+      // DB upsert failure triggers rollback unlink of uploaded file
+      repository.upsertSource.mockRejectedValueOnce(new Error('upsert fail'));
+      await expect(
+        service.uploadCameraVideo(mockCamera.id, {
+          originalname: 'demo.mp4',
+          buffer: Buffer.from('mp4'),
+          size: 3,
+        }),
+      ).rejects.toThrow('upsert fail');
+      expect(mkdirSpy).toHaveBeenCalled();
+      expect(writeSpy).toHaveBeenCalled();
+      expect(unlinkAsyncSpy).toHaveBeenCalled();
+
+      // Successful upload replaces old video and handles enabled sync catch
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        source_video_key: 'old.mp4',
+      });
+      const updatedSource = {
+        id: 'src-v',
+        camera_id: mockCamera.id,
+        source_type: 'VIDEO_FILE' as const,
+        rtsp_url: null,
+        video_object_key: 'new.mp4',
+        video_original_name: 'new.mkv',
+        video_loop: false,
+        transport: 'TCP' as const,
+        input_format: null,
+        webcam_device_label: null,
+        status: 'STARTING' as const,
+        process_id: null,
+        last_error_code: null,
+        last_error_message: null,
+        started_at: null,
+        stopped_at: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+      };
+      repository.upsertSource.mockResolvedValueOnce(updatedSource);
+      repository.findSourceByCameraId.mockResolvedValueOnce(null);
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('sync err'));
+
+      await expect(
+        service.uploadCameraVideo(
+          mockCamera.id,
+          { originalname: 'new.mkv', buffer: Buffer.from('mkv'), size: 3 },
+          false,
+          'ADMIN',
+        ),
+      ).resolves.toMatchObject({ sourceType: 'VIDEO_FILE', videoOriginalName: 'new.mkv' });
+      expect(unlinkAsyncSpy).toHaveBeenCalledTimes(2);
+
+      // Disabled camera upload sets OFFLINE without starting source runner
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        is_enabled: false,
+        source_video_key: null,
+      });
+      repository.upsertSource.mockResolvedValueOnce({ ...updatedSource, status: 'OFFLINE' });
+      repository.findSourceByCameraId.mockResolvedValueOnce(updatedSource);
+      await service.uploadCameraVideo(
+        mockCamera.id,
+        { originalname: 'idle.mp4', buffer: Buffer.from('a'), size: 1 },
+        true,
+        'ADMIN',
+      );
+
+      // deleteCameraVideo not found + success with unlinkSync throw ignored + sync error catch
+      repository.findById.mockResolvedValueOnce(null);
+      await expect(service.deleteCameraVideo('missing', 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      repository.findById.mockResolvedValueOnce({
+        ...mockCamera,
+        source_video_key: 'old.mp4',
+      });
+      repository.upsertSource.mockResolvedValueOnce(updatedSource);
+      mockFrigateSyncService.syncCamera.mockRejectedValueOnce(new Error('delete sync err'));
+      await service.deleteCameraVideo(mockCamera.id, 'ADMIN');
+      expect(unlinkSyncSpy).toHaveBeenCalled();
     });
   });
 });
