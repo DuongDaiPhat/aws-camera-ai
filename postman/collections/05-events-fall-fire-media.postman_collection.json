@@ -1,0 +1,1764 @@
+{
+  "info": {
+    "_postman_id": "10000000-0000-4000-8000-000000000005",
+    "name": "CameraAI API 05 - Events, Media, SSE, SOS, M2a Fall & M3 Fire (Cum 4 - Long)",
+    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "orchestratorBaseUrl",
+      "value": "http://localhost:3001/api/v1"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "authProvider",
+      "value": "jwt"
+    },
+    {
+      "key": "cognitoAuthority",
+      "value": ""
+    },
+    {
+      "key": "cognitoClientId",
+      "value": ""
+    },
+    {
+      "key": "cognitoDomain",
+      "value": ""
+    },
+    {
+      "key": "cognitoRegion",
+      "value": "ap-southeast-1"
+    },
+    {
+      "key": "cognitoScope",
+      "value": "openid email profile"
+    },
+    {
+      "key": "cognitoRedirectUri",
+      "value": ""
+    },
+    {
+      "key": "cognitoRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectAccessToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoIdToken",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "viewerEmail",
+      "value": ""
+    },
+    {
+      "key": "viewerPassword",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "viewerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "internalToken",
+      "value": ""
+    },
+    {
+      "key": "aiInternalToken",
+      "value": ""
+    },
+    {
+      "key": "ownerUserId",
+      "value": ""
+    },
+    {
+      "key": "residentUserId",
+      "value": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "key": "cameraId",
+      "value": ""
+    },
+    {
+      "key": "createdCameraId",
+      "value": ""
+    },
+    {
+      "key": "cameraSlug",
+      "value": "cam_living_room"
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "createdZoneId",
+      "value": ""
+    },
+    {
+      "key": "createdContactId",
+      "value": ""
+    },
+    {
+      "key": "tempZoneSlug",
+      "value": "pm_rest_default"
+    },
+    {
+      "key": "knownFaceId",
+      "value": ""
+    },
+    {
+      "key": "createdKnownFaceId",
+      "value": ""
+    },
+    {
+      "key": "faceTestScopeId",
+      "value": "00000000-0000-4000-8000-000000000099"
+    },
+    {
+      "key": "faceEmbedBase64",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "sosEventId",
+      "value": ""
+    },
+    {
+      "key": "aiResultId",
+      "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "wellnessScheduleId",
+      "value": ""
+    },
+    {
+      "key": "createdScheduleId",
+      "value": ""
+    },
+    {
+      "key": "wellnessCheckId",
+      "value": ""
+    },
+    {
+      "key": "faceModelVersion",
+      "value": "yunet-2023mar-sface-2021dec"
+    },
+    {
+      "key": "faceImagePath",
+      "value": ""
+    },
+    {
+      "key": "poseImagePath",
+      "value": ""
+    },
+    {
+      "key": "fireImagePath",
+      "value": ""
+    },
+    {
+      "key": "invalidImageFilePath",
+      "value": ""
+    },
+    {
+      "key": "poseNowIso",
+      "value": "2026-10-19T00:00:00.000Z"
+    },
+    {
+      "key": "poseFrameId",
+      "value": "pm-pose-1"
+    },
+    {
+      "key": "fireNowIso",
+      "value": "2026-10-26T00:00:00.000Z"
+    },
+    {
+      "key": "fireFrameId",
+      "value": "pm-fire-1"
+    },
+    {
+      "key": "todayDate",
+      "value": "2026-12-04"
+    }
+  ],
+  "item": [
+    {
+      "name": "05 - Events & Incident Lifecycle (US-06 / US-11 / US-13 / US-21)",
+      "description": "Doc danh sach su kien, thong ke, chi tiet, media presigned URL, notifications, va vong doi SOS -> Close. Copy tu events.controller.spec.ts, media.service.spec.ts, ai-result.validator.spec.ts.",
+      "item": [
+        {
+          "name": "EVT-001: /events without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002: List events paginated & capture eventId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated events shape valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  pm.expect(b.meta).to.be.an('object');",
+                  "  pm.expect(b.meta.page).to.eql(1);",
+                  "  if (b.data.length > 0) {",
+                  "    pm.collectionVariables.set('eventId', b.data[0].id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-003: Filter events by eventType=FALL_DETECTED & priority=P1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?eventType=FALL_DETECTED&priority=P1",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "eventType",
+                  "value": "FALL_DETECTED"
+                },
+                {
+                  "key": "priority",
+                  "value": "P1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Filtered events returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  b.data.forEach((evt) => {",
+                  "    pm.expect(evt.eventType).to.eql('FALL_DETECTED');",
+                  "    pm.expect(evt.priority).to.eql('P1');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-004: Event dashboard stats (windowHours=24)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stats?windowHours=24",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stats"],
+              "query": [
+                {
+                  "key": "windowHours",
+                  "value": "24"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Event stats fields valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.windowHours).to.eql(24);",
+                  "  pm.expect(b.totalEvents).to.be.a('number');",
+                  "  pm.expect(b.byType).to.be.an('array');",
+                  "  pm.expect(b.byPriority).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-005: Trigger SOS emergency event (201) -> saves sosEventId",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/sos",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "sos"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman E2E verification SOS (will be closed immediately by EVT-011)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Tao mot su kien SOS P1 ESCALATED va luu {{sosEventId}} (neu chua co eventId thi gan luon de cac buoc sau co du lieu kiem tra)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('SOS event created with ESCALATED P1 status', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.expect(b.priority).to.eql('P1');",
+                  "  pm.expect(b.status).to.eql('ESCALATED');",
+                  "  pm.collectionVariables.set('sosEventId', b.id);",
+                  "  if (!pm.collectionVariables.get('eventId')) {",
+                  "    pm.collectionVariables.set('eventId', b.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-006: Get event detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{eventId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Event detail matches eventId', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.eql(pm.collectionVariables.get('eventId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-007: Get event media presigned URLs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}/media",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{eventId}}", "media"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Event media list returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-008: Get event notification statuses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}/notifications",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{eventId}}", "notifications"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Notifications array returned', () => {",
+                  "  pm.expect(pm.response.json().data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-009: Internal AI result without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/events/{{eventId}}/ai-result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "events", "{{eventId}}", "ai-result"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"00000000-0000-4000-8000-000000000101\",\n  \"eventId\": \"{{eventId}}\",\n  \"observationId\": \"obs-unauth-check\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-009B: Internal AI result rejects invalid schemaVersion=99 (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "events", "{{sosEventId}}", "ai-result"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": 99,\n  \"resultId\": \"00000000-0000-4000-8000-000000000102\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-bad-schema\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-009C: Internal AI result unknown eventId returns 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/events/00000000-0000-4000-8000-000000000999/ai-result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "events", "00000000-0000-4000-8000-000000000999", "ai-result"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"00000000-0000-4000-8000-000000000103\",\n  \"eventId\": \"00000000-0000-4000-8000-000000000999\",\n  \"observationId\": \"obs-not-found\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-009D: Internal AI result accepted (202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "events", "{{sosEventId}}", "ai-result"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"{{aiResultId}}\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-postman-1\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hex = (n) => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');",
+                  "pm.collectionVariables.set('aiResultId', `${hex()}-0000-4000-8000-000000000104`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 202', () => pm.response.to.have.status(202));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-009E: Internal AI result same resultId with changed payload returns 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "events", "{{sosEventId}}", "ai-result"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"{{aiResultId}}\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-postman-changed\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-010: Confirm event rejects invalid response enum (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}/confirm",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{eventId}}", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"response\": \"INVALID_CHOICE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011: Close SOS event (200 -> CLOSED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "close"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Closed automatically by Postman test suite\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('SOS event transitioned to CLOSED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.resultingStatus).to.eql('CLOSED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011B: Re-closing CLOSED event returns 409 Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "close"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Duplicate close\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011C: Confirming already CLOSED event returns 409 Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/confirm",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"response\": \"IM_OK\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-012: SSE /events/stream without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stream",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stream"]
+            },
+            "description": "Negative test: endpoint SSE cong khai bat buoc query ?token= hop le."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 - M2a Pose & Fall Detection (US-16 / US-17)",
+      "description": "Kiem tra endpoint /pose/fall cua AI Service (xac thuc, validation timestamp/bbox, inference, va REST_AREA). Copy tu services/ai-service/tests/test_pose_router.py va test_fall_tracker.py.",
+      "item": [
+        {
+          "name": "POSE-001: /pose/fall without X-Internal-Token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-unauth"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-19T00:00:00.000Z"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-002: /pose/fall with wrong token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "wrong-token-value"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-wrong-token"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-19T00:00:00.000Z"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-003: Invalid frameTimestamp rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-bad-ts"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "invalid-timestamp"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-004: Invalid personBoundingBox rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-bad-bbox"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-19T00:00:00.000Z"
+                },
+                {
+                  "key": "personBoundingBox",
+                  "type": "text",
+                  "value": "invalid-json"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-005: Evaluate valid frame -> 200 FallResponse contract",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-1"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "{{cameraSlug}}"
+                },
+                {
+                  "key": "sourceSessionId",
+                  "type": "text",
+                  "value": "pm-session-1"
+                },
+                {
+                  "key": "frameId",
+                  "type": "text",
+                  "value": "{{poseFrameId}}"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "{{poseNowIso}}"
+                },
+                {
+                  "key": "personBoundingBox",
+                  "type": "text",
+                  "value": "{\"x\": 0.1, \"y\": 0.1, \"width\": 0.5, \"height\": 0.8}"
+                },
+                {
+                  "key": "inRestArea",
+                  "type": "text",
+                  "value": "false"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            },
+            "description": "Gui frame that len /pose/fall. Neu M2A_ENABLED=true, kiem tra state hop le (MONITORING/CANDIDATE/CONFIRMED/CANCELLED) va error=null; neu M2A_ENABLED=false, kiem tra reason=M2A_DISABLED."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('poseNowIso', new Date().toISOString());",
+                  "pm.collectionVariables.set('poseFrameId', 'pm-pose-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FallResponse contract valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.trackId).to.eql('pm-track-1');",
+                  "  pm.expect(['MONITORING', 'CANDIDATE', 'CONFIRMED', 'CANCELLED']).to.include(b.state);",
+                  "  pm.expect(b.poseAvailable).to.be.a('boolean');",
+                  "  if (b.reason !== 'M2A_DISABLED') {",
+                  "    pm.expect(b.error).to.eql(null);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-006: Evaluate frame inside REST_AREA (inRestArea=true)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-rest"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "{{cameraSlug}}"
+                },
+                {
+                  "key": "sourceSessionId",
+                  "type": "text",
+                  "value": "pm-session-1"
+                },
+                {
+                  "key": "frameId",
+                  "type": "text",
+                  "value": "{{poseFrameId}}"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "{{poseNowIso}}"
+                },
+                {
+                  "key": "personBoundingBox",
+                  "type": "text",
+                  "value": "{\"x\": 0.1, \"y\": 0.1, \"width\": 0.5, \"height\": 0.8}"
+                },
+                {
+                  "key": "inRestArea",
+                  "type": "text",
+                  "value": "true"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('poseNowIso', new Date().toISOString());",
+                  "pm.collectionVariables.set('poseFrameId', 'pm-pose-rest-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('REST_AREA never returns CONFIRMED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.state).to.not.eql('CONFIRMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-007: BBox out of normalized range [0..1] rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-oob-bbox"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-19T00:00:00.000Z"
+                },
+                {
+                  "key": "personBoundingBox",
+                  "type": "text",
+                  "value": "{\"x\": 0.8, \"y\": 0.1, \"width\": 0.5, \"height\": 0.5}"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-008: Corrupt non-image file returns 200 IMAGE_DECODE_FAILED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "trackId",
+                  "type": "text",
+                  "value": "pm-track-corrupt"
+                },
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "{{poseNowIso}}"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{invalidImageFilePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.collectionVariables.set('poseNowIso', new Date().toISOString());"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns IMAGE_DECODE_FAILED or M2A_DISABLED without 500', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(['IMAGE_DECODE_FAILED', 'M2A_DISABLED']).to.include(b.reason);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - M3 Fire & Smoke Detection (US-18)",
+      "description": "Kiem tra endpoint /fire/detect cua AI Service. Copy tu services/ai-service/tests/test_fire.py.",
+      "item": [
+        {
+          "name": "FIRE-001: /fire/detect without X-Internal-Token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam-fire"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-26T00:00:00.000Z"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-002: /fire/detect rejects timestamp without timezone (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam-fire"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-26T00:00:00"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            },
+            "description": "Copy tu test_fire.py: thieu timezone suffix (Z hoac +00:00) phai tra 422."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-002B: /fire/detect rejects epoch numeric timestamp (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam-fire"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "1792993000"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-003: /fire/detect valid frame -> 200 FireResponse contract",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "{{cameraSlug}}"
+                },
+                {
+                  "key": "sourceSessionId",
+                  "type": "text",
+                  "value": "pm-fire-session"
+                },
+                {
+                  "key": "frameId",
+                  "type": "text",
+                  "value": "{{fireFrameId}}"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "{{fireNowIso}}"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('fireNowIso', new Date().toISOString());",
+                  "pm.collectionVariables.set('fireFrameId', 'pm-fire-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FireResponse contract valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.confirmed).to.be.a('boolean');",
+                  "  pm.expect(b.detections).to.be.an('array');",
+                  "  pm.expect(b.requiredFrames).to.be.a('number').and.at.least(3);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-004: /fire/detect replay same frameId & timestamp -> isReplay=true (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "{{cameraSlug}}"
+                },
+                {
+                  "key": "sourceSessionId",
+                  "type": "text",
+                  "value": "pm-fire-session"
+                },
+                {
+                  "key": "frameId",
+                  "type": "text",
+                  "value": "{{fireFrameId}}"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "{{fireNowIso}}"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Replay flag detected when model loaded', () => {",
+                  "  const b = pm.response.json();",
+                  "  if (!b.error) pm.expect(b.isReplay).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-005: /fire/detect corrupt non-image returns 200 IMAGE_DECODE_FAILED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam-fire-corrupt"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "{{fireNowIso}}"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{invalidImageFilePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.collectionVariables.set('fireNowIso', new Date().toISOString());"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns IMAGE_DECODE_FAILED', () => {",
+                  "  const b = pm.response.json();",
+                  "  if (b.error) pm.expect(b.error.code).to.eql(\"IMAGE_DECODE_FAILED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

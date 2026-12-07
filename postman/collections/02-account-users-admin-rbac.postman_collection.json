@@ -1,0 +1,1321 @@
+{
+  "info": {
+    "_postman_id": "10000000-0000-4000-8000-000000000002",
+    "name": "CameraAI API 02 - Account, Users, Admin & RBAC (Cum 1 - DA)",
+    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "orchestratorBaseUrl",
+      "value": "http://localhost:3001/api/v1"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "authProvider",
+      "value": "jwt"
+    },
+    {
+      "key": "cognitoAuthority",
+      "value": ""
+    },
+    {
+      "key": "cognitoClientId",
+      "value": ""
+    },
+    {
+      "key": "cognitoDomain",
+      "value": ""
+    },
+    {
+      "key": "cognitoRegion",
+      "value": "ap-southeast-1"
+    },
+    {
+      "key": "cognitoScope",
+      "value": "openid email profile"
+    },
+    {
+      "key": "cognitoRedirectUri",
+      "value": ""
+    },
+    {
+      "key": "cognitoRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectAccessToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoIdToken",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "viewerEmail",
+      "value": ""
+    },
+    {
+      "key": "viewerPassword",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "viewerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "internalToken",
+      "value": ""
+    },
+    {
+      "key": "aiInternalToken",
+      "value": ""
+    },
+    {
+      "key": "ownerUserId",
+      "value": ""
+    },
+    {
+      "key": "residentUserId",
+      "value": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "key": "cameraId",
+      "value": ""
+    },
+    {
+      "key": "createdCameraId",
+      "value": ""
+    },
+    {
+      "key": "cameraSlug",
+      "value": "cam_living_room"
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "createdZoneId",
+      "value": ""
+    },
+    {
+      "key": "createdContactId",
+      "value": ""
+    },
+    {
+      "key": "tempZoneSlug",
+      "value": "pm_rest_default"
+    },
+    {
+      "key": "knownFaceId",
+      "value": ""
+    },
+    {
+      "key": "createdKnownFaceId",
+      "value": ""
+    },
+    {
+      "key": "faceTestScopeId",
+      "value": "00000000-0000-4000-8000-000000000099"
+    },
+    {
+      "key": "faceEmbedBase64",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "sosEventId",
+      "value": ""
+    },
+    {
+      "key": "aiResultId",
+      "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "wellnessScheduleId",
+      "value": ""
+    },
+    {
+      "key": "createdScheduleId",
+      "value": ""
+    },
+    {
+      "key": "wellnessCheckId",
+      "value": ""
+    },
+    {
+      "key": "faceModelVersion",
+      "value": "yunet-2023mar-sface-2021dec"
+    },
+    {
+      "key": "faceImagePath",
+      "value": ""
+    },
+    {
+      "key": "poseImagePath",
+      "value": ""
+    },
+    {
+      "key": "fireImagePath",
+      "value": ""
+    },
+    {
+      "key": "invalidImageFilePath",
+      "value": ""
+    },
+    {
+      "key": "poseNowIso",
+      "value": "2026-10-19T00:00:00.000Z"
+    },
+    {
+      "key": "poseFrameId",
+      "value": "pm-pose-1"
+    },
+    {
+      "key": "fireNowIso",
+      "value": "2026-10-26T00:00:00.000Z"
+    },
+    {
+      "key": "fireFrameId",
+      "value": "pm-fire-1"
+    },
+    {
+      "key": "todayDate",
+      "value": "2026-12-04"
+    }
+  ],
+  "item": [
+    {
+      "name": "11 - Account Alert Delivery, Users & Admin (US-01 / FR-ADM)",
+      "description": "Kiem tra cau hinh kenh canh bao Email/Phone, quan ly danh sach user va dashboard quan tri Admin (chi doc GET an toan + negative validation).",
+      "item": [
+        {
+          "name": "ACC-002: Get account email alert-delivery settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/alert-delivery/email",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "alert-delivery", "email"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-003: Get account phone alert-delivery settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/alert-delivery/phone",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "alert-delivery", "phone"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-004: Verify phone OTP rejects non-6-digit code (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/alert-delivery/phone/verify",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "alert-delivery", "phone", "verify"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-005: PATCH /account/profile rejects empty fullName (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/profile",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "profile"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-006: PUT /account/preferences rejects missing boolean fields (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/preferences",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "preferences"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inAppAlerts\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-007: POST /account/password rejects short newPassword (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/password",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "password"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"OldPassword123\",\n  \"newPassword\": \"short\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-008: PUT /account/alert-delivery/email rejects invalid email (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/alert-delivery/email",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "alert-delivery", "email"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"email\": \"not-an-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACC-009: PUT /account/alert-delivery/phone rejects invalid phone (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account/alert-delivery/phone",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account", "alert-delivery", "phone"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"smsEnabled\": true,\n  \"callEnabled\": false,\n  \"phone\": \"invalid-phone\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "USER-001: /users without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/users?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["users"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "USER-002: List users (ADMIN role)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/users?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["users"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));",
+                  "pm.test('Admin receives paginated users or non-admin gets 403', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.data).to.be.an('array');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "USER-003: POST /users rejects invalid role/missing cognitoSub (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/users",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["users"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"invalid-user@camerai.local\",\n  \"fullName\": \"Invalid User\",\n  \"role\": \"SUPERADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 403]', () => pm.expect([400, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "USER-004: PATCH /users/:id/role unknown user returns 404",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/users/00000000-0000-4000-8000-000000000999/role",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["users", "00000000-0000-4000-8000-000000000999", "role"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"VIEWER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [403, 404]', () => pm.expect([403, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-001: Admin system overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/overview",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "overview"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-002: Admin list households",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/households",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "households"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-003: Admin services status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/services",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "services"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-004: Admin resources & quotas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/resources",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "resources"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-005: Admin system settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/settings",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "settings"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-006: Admin audit logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/audit-logs?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "audit-logs"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-007: PATCH /admin/users/:id/status rejects non-boolean (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/users/00000000-0000-4000-8000-000000000999/status",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "users", "00000000-0000-4000-8000-000000000999", "status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": \"invalid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 403]', () => pm.expect([400, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-008: PATCH /admin/households/:id/quota rejects maxCameras=9999 (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/households/00000000-0000-4000-8000-000000000999/quota",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "households", "00000000-0000-4000-8000-000000000999", "quota"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"maxCameras\": 9999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 403]', () => pm.expect([400, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-009: PATCH /admin/resources rejects defaultMaxCameras=0 (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/resources",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "resources"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"defaultMaxCameras\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 403]', () => pm.expect([400, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADM-010: PATCH /admin/settings rejects sessionTimeoutMinutes=1 (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/settings",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "settings"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionTimeoutMinutes\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 403]', () => pm.expect([400, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "13 - RBAC Security (403 Forbidden - VIEWER Role)",
+      "description": "Kiem tra phan quyen RBAC (P0): tai khoan VIEWER bi chan 403 khi goi cac API cua ADMIN/CAREGIVER. Luu y: can dien {{viewerEmail}}/{{viewerPassword}} trong file environment local (Staging/Prod dien user VIEWER cua Cognito hoac dan {{viewerAccessToken}}). Neu chua co user VIEWER, co the bo tick folder nay khi chay Runner.",
+      "item": [
+        {
+          "name": "RBAC-001A: VIEWER login via /auth/login (JWT mode -> 200, Cognito -> 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/login",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{viewerEmail}}\",\n  \"password\": \"{{viewerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "pm.test('Saved viewerAccessToken in JWT mode', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('viewerAccessToken', b.accessToken);",
+                  "    pm.environment.set('viewerAccessToken', b.accessToken);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-001B: VIEWER login via /auth/cognito-token (Cognito mode -> 200, JWT -> 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/cognito-token",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "cognito-token"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{viewerEmail}}\",\n  \"password\": \"{{viewerPassword}}\",\n  \"clientId\": \"{{cognitoClientId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "pm.test('Saved viewerAccessToken in Cognito mode', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.access_token).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('viewerAccessToken', b.access_token);",
+                  "    pm.environment.set('viewerAccessToken', b.access_token);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-002: VIEWER cannot read GET /admin/overview (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/admin/overview",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["admin", "overview"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-003: VIEWER cannot list GET /users (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/users?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["users"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-004: VIEWER cannot PATCH /escalation-rules/FALL_DETECTED (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewerAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules", "FALL_DETECTED"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tLow\": 0.55,\n  \"tHigh\": 0.75,\n  \"tWaitSeconds\": 60,\n  \"expectedVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-005: VIEWER cannot POST /cameras/:id/zones (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewerAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/zones",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{cameraId}}", "zones"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Viewer Forbidden Zone\",\n  \"slug\": \"viewer_forbidden_zone\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0.1,\n      0.1\n    ],\n    [\n      0.3,\n      0.1\n    ],\n    [\n      0.3,\n      0.3\n    ]\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-006: VIEWER cannot PUT /household/ai-modules (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewerAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/ai-modules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "ai-modules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"m1Face\": true,\n  \"m2aFall\": true,\n  \"m3Fire\": true,\n  \"m4Zone\": true,\n  \"m5Wellness\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RBAC-007: VIEWER cannot POST /wellness-schedules (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewerAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residentUserId\": \"{{residentUserId}}\",\n  \"name\": \"Viewer Forbidden Schedule\",\n  \"checkAt\": \"09:00\",\n  \"daysOfWeek\": [\n    1,\n    2,\n    3,\n    4,\n    5,\n    6,\n    7\n  ],\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

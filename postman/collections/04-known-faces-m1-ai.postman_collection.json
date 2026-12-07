@@ -1,0 +1,1341 @@
+{
+  "info": {
+    "_postman_id": "10000000-0000-4000-8000-000000000004",
+    "name": "CameraAI API 04 - Known Faces, M1 Face AI & Cloud Face Jobs (Cum 3 - Phat)",
+    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "orchestratorBaseUrl",
+      "value": "http://localhost:3001/api/v1"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "authProvider",
+      "value": "jwt"
+    },
+    {
+      "key": "cognitoAuthority",
+      "value": ""
+    },
+    {
+      "key": "cognitoClientId",
+      "value": ""
+    },
+    {
+      "key": "cognitoDomain",
+      "value": ""
+    },
+    {
+      "key": "cognitoRegion",
+      "value": "ap-southeast-1"
+    },
+    {
+      "key": "cognitoScope",
+      "value": "openid email profile"
+    },
+    {
+      "key": "cognitoRedirectUri",
+      "value": ""
+    },
+    {
+      "key": "cognitoRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectAccessToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoIdToken",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "viewerEmail",
+      "value": ""
+    },
+    {
+      "key": "viewerPassword",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "viewerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "internalToken",
+      "value": ""
+    },
+    {
+      "key": "aiInternalToken",
+      "value": ""
+    },
+    {
+      "key": "ownerUserId",
+      "value": ""
+    },
+    {
+      "key": "residentUserId",
+      "value": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "key": "cameraId",
+      "value": ""
+    },
+    {
+      "key": "createdCameraId",
+      "value": ""
+    },
+    {
+      "key": "cameraSlug",
+      "value": "cam_living_room"
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "createdZoneId",
+      "value": ""
+    },
+    {
+      "key": "createdContactId",
+      "value": ""
+    },
+    {
+      "key": "tempZoneSlug",
+      "value": "pm_rest_default"
+    },
+    {
+      "key": "knownFaceId",
+      "value": ""
+    },
+    {
+      "key": "createdKnownFaceId",
+      "value": ""
+    },
+    {
+      "key": "faceTestScopeId",
+      "value": "00000000-0000-4000-8000-000000000099"
+    },
+    {
+      "key": "faceEmbedBase64",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "sosEventId",
+      "value": ""
+    },
+    {
+      "key": "aiResultId",
+      "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "wellnessScheduleId",
+      "value": ""
+    },
+    {
+      "key": "createdScheduleId",
+      "value": ""
+    },
+    {
+      "key": "wellnessCheckId",
+      "value": ""
+    },
+    {
+      "key": "faceModelVersion",
+      "value": "yunet-2023mar-sface-2021dec"
+    },
+    {
+      "key": "faceImagePath",
+      "value": ""
+    },
+    {
+      "key": "poseImagePath",
+      "value": ""
+    },
+    {
+      "key": "fireImagePath",
+      "value": ""
+    },
+    {
+      "key": "invalidImageFilePath",
+      "value": ""
+    },
+    {
+      "key": "poseNowIso",
+      "value": "2026-10-19T00:00:00.000Z"
+    },
+    {
+      "key": "poseFrameId",
+      "value": "pm-pose-1"
+    },
+    {
+      "key": "fireNowIso",
+      "value": "2026-10-26T00:00:00.000Z"
+    },
+    {
+      "key": "fireFrameId",
+      "value": "pm-fire-1"
+    },
+    {
+      "key": "todayDate",
+      "value": "2026-12-04"
+    }
+  ],
+  "item": [
+    {
+      "name": "04 - Known Faces & M1 Face AI (US-09 / US-10 / US-23)",
+      "description": "Ket hop Orchestrator /known-faces va AI Service /face/* (copy tu known-faces.spec.ts, test_face.py, tools/testing/face/build-collection.mjs).",
+      "item": [
+        {
+          "name": "FACE-ORCH-001: /known-faces without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-ORCH-002: List known faces",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Known faces array returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  if (b.data.length > 0) {",
+                  "    pm.collectionVariables.set('knownFaceId', b.data[0].id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-ORCH-003: POST /known-faces rejects missing personName/images (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-ORCH-004: Known Face CRUD - create temporary person (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "personName",
+                  "type": "text",
+                  "value": "Postman Test Person"
+                },
+                {
+                  "key": "relationship",
+                  "type": "text",
+                  "value": "Test"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Created temporary known face saved', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.collectionVariables.set('createdKnownFaceId', b.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-ORCH-005: Known Face CRUD - update temporary person (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces/{{createdKnownFaceId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces", "{{createdKnownFaceId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personName\": \"Postman Test Person Updated\",\n  \"relationship\": \"Friend\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Known face updated', () => {",
+                  "  pm.expect(pm.response.json().personName).to.eql('Postman Test Person Updated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-ORCH-006: PATCH /known-faces/:id unknown UUID returns 404",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces", "00000000-0000-4000-8000-000000000999"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personName\": \"Nobody\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-ORCH-007: Known Face CRUD - delete temporary person (204/202 cleanup)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/known-faces/{{createdKnownFaceId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["known-faces", "{{createdKnownFaceId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [202, 204]', () => pm.expect([202, 204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-001: /face/assess without X-Internal-Token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/assess",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "assess"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Detail is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().detail).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-002: /face/assess without image returns 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/assess",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "assess"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Validation error detail is array', () => {",
+                  "  pm.expect(pm.response.json().detail).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-003: /face/assess quality gate + normalized embedding",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/assess",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "assess"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                },
+                {
+                  "key": "includeEmbedding",
+                  "type": "text",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Upload anh mat ro (mac dinh {{faceImagePath}}). Kiem tra quality gate va vector chuan hoa L2 (128D SFace hoac 512D ArcFace R50)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Face quality gate READY & passed', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.passed).to.eql(true);",
+                  "  pm.expect(b.gateStatus).to.eql('READY');",
+                  "});",
+                  "pm.test('Normalized 128D or 512D embedding returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect([128, 512]).to.include(b.embeddingDim);",
+                  "  const bytes = Buffer.from(b.embeddingBase64, 'base64');",
+                  "  pm.expect(bytes.length).to.eql(b.embeddingDim * 4);",
+                  "  let norm = 0;",
+                  "  for (let i = 0; i < b.embeddingDim; i++) {",
+                  "    const x = bytes.readFloatLE(i * 4);",
+                  "    pm.expect(Number.isFinite(x)).to.eql(true);",
+                  "    norm += x * x;",
+                  "  }",
+                  "  pm.expect(Math.abs(norm - 1)).to.be.below(0.0001);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-004: /face/assess opt-out embedding (includeEmbedding=false)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/assess",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "assess"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                },
+                {
+                  "key": "includeEmbedding",
+                  "type": "text",
+                  "value": "false"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Embedding omitted when includeEmbedding=false', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.passed).to.eql(true);",
+                  "  pm.expect(b.embeddingBase64).to.eql(null);",
+                  "  pm.expect(b.embeddingDim).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-005: /face/embed returns 128D SFace embedding & saves faceEmbedBase64",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/embed",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "embed"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('128D SFace contract valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.eql(null);",
+                  "  pm.expect(b.embeddingDim).to.eql(128);",
+                  "  pm.expect(Buffer.from(b.embeddingBase64, 'base64').length).to.eql(512);",
+                  "  pm.collectionVariables.set('faceEmbedBase64', b.embeddingBase64);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-005B: /face/embed without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/embed",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "embed"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-005C: /face/embed without image returns 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/embed",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "embed"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-006: /face/match BVA threshold=-0.01 rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/match",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "match"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                },
+                {
+                  "key": "requestId",
+                  "type": "text",
+                  "value": "00000000-0000-4000-8000-000000000001"
+                },
+                {
+                  "key": "ownerScopeId",
+                  "type": "text",
+                  "value": "00000000-0000-4000-8000-000000000002"
+                },
+                {
+                  "key": "collectionVersion",
+                  "type": "text",
+                  "value": "1"
+                },
+                {
+                  "key": "threshold",
+                  "type": "text",
+                  "value": "-0.01"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Threshold field rejected', () => {",
+                  "  pm.expect(pm.response.json().detail.some((e) => e.loc.includes('threshold'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-007: /face/match BVA threshold=1.01 rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/match",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "match"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                },
+                {
+                  "key": "requestId",
+                  "type": "text",
+                  "value": "00000000-0000-4000-8000-000000000001"
+                },
+                {
+                  "key": "ownerScopeId",
+                  "type": "text",
+                  "value": "00000000-0000-4000-8000-000000000002"
+                },
+                {
+                  "key": "collectionVersion",
+                  "type": "text",
+                  "value": "1"
+                },
+                {
+                  "key": "threshold",
+                  "type": "text",
+                  "value": "1.01"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Threshold field rejected', () => {",
+                  "  pm.expect(pm.response.json().detail.some((e) => e.loc.includes('threshold'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-008: /face/collection/sync empty collection (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/collection/sync",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "collection", "sync"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerScopeId\": \"{{faceTestScopeId}}\",\n  \"version\": 1,\n  \"modelVersion\": \"{{faceModelVersion}}\",\n  \"embeddingDim\": 128,\n  \"faces\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu test_face.py: dong bo collection rong version 1 voi scope test rieng."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hex = (n) => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');",
+                  "pm.collectionVariables.set('faceTestScopeId', `${hex()}-0000-4000-8000-000000000099`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Collection synced with loaded=0', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.version).to.eql(1);",
+                  "  pm.expect(b.loaded).to.eql(0);",
+                  "  pm.expect(b.provider).to.eql('local');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-009: /face/collection/sync without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/collection/sync",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "collection", "sync"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerScopeId\": \"{{faceTestScopeId}}\",\n  \"version\": 1,\n  \"modelVersion\": \"{{faceModelVersion}}\",\n  \"embeddingDim\": 128,\n  \"faces\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-010: /face/collection/sync rejects wrong embeddingDim=2 (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/collection/sync",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "collection", "sync"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerScopeId\": \"{{faceTestScopeId}}\",\n  \"version\": 1,\n  \"modelVersion\": \"{{faceModelVersion}}\",\n  \"embeddingDim\": 2,\n  \"faces\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-011: /face/collection/sync upgrade v2 with real embedded face (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/collection/sync",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "collection", "sync"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerScopeId\": \"{{faceTestScopeId}}\",\n  \"version\": 2,\n  \"modelVersion\": \"{{faceModelVersion}}\",\n  \"embeddingDim\": 128,\n  \"faces\": [\n    {\n      \"knownFaceId\": \"00000000-0000-4000-8000-000000000777\",\n      \"personName\": \"Postman Face Match User\",\n      \"embeddingBase64\": \"{{faceEmbedBase64}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Collection v2 loaded 1 face', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.version).to.eql(2);",
+                  "  pm.expect(b.loaded).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-012: /face/collection/sync rejects version downgrade v1 (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/collection/sync",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "collection", "sync"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerScopeId\": \"{{faceTestScopeId}}\",\n  \"version\": 1,\n  \"modelVersion\": \"{{faceModelVersion}}\",\n  \"embeddingDim\": 128,\n  \"faces\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-013: /face/match without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/match",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "match"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-014: /face/match without image returns 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/match",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "match"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACE-AI-015: /face/match happy path matches synced face -> KNOWN (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/face/match",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["face", "match"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{faceImagePath}}"
+                },
+                {
+                  "key": "requestId",
+                  "type": "text",
+                  "value": "00000000-0000-4000-8000-000000000778"
+                },
+                {
+                  "key": "ownerScopeId",
+                  "type": "text",
+                  "value": "{{faceTestScopeId}}"
+                },
+                {
+                  "key": "collectionVersion",
+                  "type": "text",
+                  "value": "2"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Matched synced face as KNOWN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.personStatus).to.eql('KNOWN');",
+                  "  pm.expect(b.matchedKnownFaceId).to.eql('00000000-0000-4000-8000-000000000777');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "12B - Cloud Internal Face Jobs Contracts (Sprint 4 G0)",
+      "description": "Cloud face job internal callbacks and auth contracts",
+      "item": [
+        {
+          "name": "CLOUD-001: /internal/cloud/face-jobs/:id without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "cloud", "face-jobs", "00000000-0000-4000-8000-000000000999"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-002: /internal/cloud/face-jobs/:id unknown jobId returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "cloud", "face-jobs", "00000000-0000-4000-8000-000000000999"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-002B: PUT /internal/cloud/face-jobs/:id/result without token returns 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/00000000-0000-4000-8000-000000000999/result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": [
+                "internal",
+                "cloud",
+                "face-jobs",
+                "00000000-0000-4000-8000-000000000999",
+                "result"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-002C: PUT /internal/cloud/face-jobs/:id/result unknown jobId returns 400/404",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/00000000-0000-4000-8000-000000000999/result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": [
+                "internal",
+                "cloud",
+                "face-jobs",
+                "00000000-0000-4000-8000-000000000999",
+                "result"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 404]', () => pm.expect([400, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

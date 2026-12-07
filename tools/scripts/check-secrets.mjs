@@ -9,18 +9,29 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve, relative, basename } from 'node:path';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { resolve, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const isWindows = process.platform === 'win32';
 
 // Danh sách file/path bị cấm commit
 const FORBIDDEN_FILE_PATTERNS = [
-  /^\.env(?!\.example(\..+)?$)/i,          // .env, .env.local, .env.production (ngoại trừ .env.example)
-  /aws-credentials/i,                      // aws-credentials*
-  /\.(pem|key)$/i,                         // private keys / certificates
-  /^infra\/frigate\/config\.yml$/i,        // config Frigate chứa URL RTSP thật
+  /^\.env(?!\.example(\..+)?$)/i, // .env, .env.local, .env.production (ngoại trừ .env.example)
+  /aws-credentials/i, // aws-credentials*
+  /\.(pem|key)$/i, // private keys / certificates
+  /^infra\/frigate\/config\.yml$/i, // config Frigate chứa URL RTSP thật
+  /^(?!.*\.example\.postman_environment\.json$).*\.postman_environment\.json$/i, // Postman environment chứa secret thật
+  /\.postman_globals\.json$/i, // Postman globals local
+  /\.postman_dump\.json$/i, // Postman workspace/data dump
 ];
+
+const POSTMAN_FILE_PATTERN = /\.(postman_collection|postman_environment|postman_globals)\.json$/i;
+const POSTMAN_ENV_EXAMPLE_PATTERN = /\.example\.postman_environment\.json$/i;
+const SENSITIVE_KEY_NAME_PATTERN =
+  /(?:password|passwd|passphrase|secret|(?:^|(?:access|refresh|id|bearer|session|auth|api)[_-]?)token$|api[_-]?key|access[_-]?key|private[_-]?key|authorization|x-api-key|cookie|set-cookie|credential)/i;
+const SAFE_PLACEHOLDER_VALUE_PATTERN =
+  /^(?:(?:(?:Bearer|Basic)\s+)?\{\{[^}]+\}\}|(?:(?:Bearer|Basic)\s+)?(?:local\.)?(?:invalid|wrong|bad|fake|expired|tampered)[._a-z0-9-]*|<[^>]+>|your[-_ ].*|replace[-_ ].*|example[-_ ].*|changeme|dummy|placeholder)$/i;
 
 // Danh sách regex phát hiện secret trong nội dung diff/code
 const SECRET_PATTERNS = [
@@ -44,6 +55,28 @@ const SECRET_PATTERNS = [
     name: 'Private Key header',
     regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/,
     whitelist: [],
+  },
+  {
+    name: 'JWT Token (Bearer / Cognito / OAuth)',
+    regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+    whitelist: [/EXAMPLE/i],
+  },
+  {
+    name: 'GitHub Personal Access Token',
+    regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/,
+    whitelist: [],
+  },
+  {
+    name: 'Bearer Token hardcode trong Postman',
+    postmanOnly: true,
+    regex: /Bearer\s+(?!\{\{[^}]+\}\})(?!<[^>]+>)[A-Za-z0-9._~+/=-]{16,}/,
+    whitelist: [/EXAMPLE/i, /placeholder/i, /your[-_]?token/i, /replace[-_]?me/i, /invalid/i],
+  },
+  {
+    name: 'Basic Auth credential hardcode trong Postman',
+    postmanOnly: true,
+    regex: /Basic\s+(?!\{\{[^}]+\}\})(?!<[^>]+>)[A-Za-z0-9+/=]{12,}/,
+    whitelist: [/EXAMPLE/i, /placeholder/i],
   },
 ];
 
@@ -77,15 +110,59 @@ function checkFileName(filePath) {
   return null;
 }
 
+function isPostmanFile(fileName) {
+  return POSTMAN_FILE_PATTERN.test(fileName.replace(/\\/g, '/'));
+}
+
+function checkPostmanSensitiveEntries(linesWithContext, fileName) {
+  const normalized = fileName.replace(/\\/g, '/');
+  if (!POSTMAN_ENV_EXAMPLE_PATTERN.test(normalized) && !/\.postman_collection\.json$/i.test(normalized)) {
+    return [];
+  }
+
+  const violations = [];
+  for (let i = 0; i < linesWithContext.length; i++) {
+    const { line } = linesWithContext[i];
+    const keyMatch = line.match(/"key"\s*:\s*"([^"]+)"/);
+    if (!keyMatch || !SENSITIVE_KEY_NAME_PATTERN.test(keyMatch[1])) {
+      continue;
+    }
+
+    // Kiểm tra dòng "value" liền kề (trong JSON formatted của Postman)
+    for (let j = i + 1; j < Math.min(i + 4, linesWithContext.length); j++) {
+      const nextEntry = linesWithContext[j];
+      if (/"key"\s*:/.test(nextEntry.line)) break;
+
+      const valueMatch = nextEntry.line.match(/"value"\s*:\s*"([^"]+)"/);
+      if (valueMatch) {
+        const val = valueMatch[1].trim();
+        if (val && !SAFE_PLACEHOLDER_VALUE_PATTERN.test(val) && !isWhitelisted(nextEntry.line, [])) {
+          violations.push({
+            ruleName: `Giá trị nhạy cảm chưa làm sạch cho key "${keyMatch[1]}" trong file Postman`,
+            lineNumber: nextEntry.lineNumber,
+            sample: nextEntry.line.trim().slice(0, 80),
+          });
+        }
+        break;
+      }
+    }
+  }
+  return violations;
+}
+
 function checkContentLines(linesWithContext, fileName) {
   // Bỏ qua kiểm tra nội dung file test secret scanner chính nó
   if (fileName.includes('check-secrets')) {
     return [];
   }
 
+  const postmanFile = isPostmanFile(fileName);
   const violations = [];
   for (const { line, lineNumber } of linesWithContext) {
     for (const rule of SECRET_PATTERNS) {
+      if (rule.postmanOnly && !postmanFile) {
+        continue;
+      }
       if (rule.regex.test(line)) {
         if (!isWhitelisted(line, rule.whitelist)) {
           violations.push({
@@ -97,6 +174,11 @@ function checkContentLines(linesWithContext, fileName) {
       }
     }
   }
+
+  if (postmanFile) {
+    violations.push(...checkPostmanSensitiveEntries(linesWithContext, fileName));
+  }
+
   return violations;
 }
 
@@ -255,4 +337,20 @@ function reportResults({ fileErrors, contentErrors }) {
   process.exit(1);
 }
 
-main();
+export { checkFileName, checkContentLines, scanDiff };
+
+const isDirectRun = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      realpathSync(process.argv[1]).toLowerCase() ===
+      realpathSync(fileURLToPath(import.meta.url)).toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectRun) {
+  main();
+}

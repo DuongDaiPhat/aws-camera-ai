@@ -1,0 +1,1300 @@
+{
+  "info": {
+    "_postman_id": "10000000-0000-4000-8000-000000000006",
+    "name": "CameraAI API 06 - Escalation, Notification Cloud, Telegram & Wellness (Cum 5 - Nhan)",
+    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "orchestratorBaseUrl",
+      "value": "http://localhost:3001/api/v1"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "authProvider",
+      "value": "jwt"
+    },
+    {
+      "key": "cognitoAuthority",
+      "value": ""
+    },
+    {
+      "key": "cognitoClientId",
+      "value": ""
+    },
+    {
+      "key": "cognitoDomain",
+      "value": ""
+    },
+    {
+      "key": "cognitoRegion",
+      "value": "ap-southeast-1"
+    },
+    {
+      "key": "cognitoScope",
+      "value": "openid email profile"
+    },
+    {
+      "key": "cognitoRedirectUri",
+      "value": ""
+    },
+    {
+      "key": "cognitoRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectAccessToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoIdToken",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "viewerEmail",
+      "value": ""
+    },
+    {
+      "key": "viewerPassword",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "viewerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "internalToken",
+      "value": ""
+    },
+    {
+      "key": "aiInternalToken",
+      "value": ""
+    },
+    {
+      "key": "ownerUserId",
+      "value": ""
+    },
+    {
+      "key": "residentUserId",
+      "value": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "key": "cameraId",
+      "value": ""
+    },
+    {
+      "key": "createdCameraId",
+      "value": ""
+    },
+    {
+      "key": "cameraSlug",
+      "value": "cam_living_room"
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "createdZoneId",
+      "value": ""
+    },
+    {
+      "key": "createdContactId",
+      "value": ""
+    },
+    {
+      "key": "tempZoneSlug",
+      "value": "pm_rest_default"
+    },
+    {
+      "key": "knownFaceId",
+      "value": ""
+    },
+    {
+      "key": "createdKnownFaceId",
+      "value": ""
+    },
+    {
+      "key": "faceTestScopeId",
+      "value": "00000000-0000-4000-8000-000000000099"
+    },
+    {
+      "key": "faceEmbedBase64",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "sosEventId",
+      "value": ""
+    },
+    {
+      "key": "aiResultId",
+      "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "wellnessScheduleId",
+      "value": ""
+    },
+    {
+      "key": "createdScheduleId",
+      "value": ""
+    },
+    {
+      "key": "wellnessCheckId",
+      "value": ""
+    },
+    {
+      "key": "faceModelVersion",
+      "value": "yunet-2023mar-sface-2021dec"
+    },
+    {
+      "key": "faceImagePath",
+      "value": ""
+    },
+    {
+      "key": "poseImagePath",
+      "value": ""
+    },
+    {
+      "key": "fireImagePath",
+      "value": ""
+    },
+    {
+      "key": "invalidImageFilePath",
+      "value": ""
+    },
+    {
+      "key": "poseNowIso",
+      "value": "2026-10-19T00:00:00.000Z"
+    },
+    {
+      "key": "poseFrameId",
+      "value": "pm-pose-1"
+    },
+    {
+      "key": "fireNowIso",
+      "value": "2026-10-26T00:00:00.000Z"
+    },
+    {
+      "key": "fireFrameId",
+      "value": "pm-fire-1"
+    },
+    {
+      "key": "todayDate",
+      "value": "2026-12-04"
+    }
+  ],
+  "item": [
+    {
+      "name": "06 - Escalation Rules (US-15)",
+      "description": "Doc va kiem tra validation/optimistic-lock cua quy tac leo thang. Copy tu escalation-rules.controller.spec.ts va escalation-rule-policy.spec.ts.",
+      "item": [
+        {
+          "name": "RULE-001: List escalation rules",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Escalation rules list returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RULE-002: Get FALL_DETECTED escalation rule",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules", "FALL_DETECTED"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FALL_DETECTED rule shape valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.eventType).to.eql('FALL_DETECTED');",
+                  "  pm.expect(b.version).to.be.a('number');",
+                  "  pm.expect(b.tWaitSeconds).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RULE-003: Unknown eventType returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules/UNKNOWN_EVENT_TYPE",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules", "UNKNOWN_EVENT_TYPE"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RULE-004: Reject invalid tWaitSeconds=0 (400 validation)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules", "FALL_DETECTED"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tLow\": 0.55,\n  \"tHigh\": 0.75,\n  \"tWaitSeconds\": 0,\n  \"expectedVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RULE-005: Stale expectedVersion=999999 returns 409 Conflict",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules", "FALL_DETECTED"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tLow\": 0.55,\n  \"tHigh\": 0.75,\n  \"tWaitSeconds\": 60,\n  \"expectedVersion\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Kiem tra co che chong ghi de song song (optimistic locking) khong lam thay doi DB."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RULE-006: PUT /escalation-rules/FALL_DETECTED stale version returns 409 (OpenAPI compat)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["escalation-rules", "FALL_DETECTED"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tLow\": 0.55,\n  \"tHigh\": 0.75,\n  \"tWaitSeconds\": 60,\n  \"expectedVersion\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 - M5 Wellness Check (US-20)",
+      "description": "Kiem tra lich wellness-schedules, danh sach wellness-checks va internal observations. Copy tu wellness.controller.spec.ts, wellness.service.spec.ts va qa-wellness.spec.ts.",
+      "item": [
+        {
+          "name": "WELL-001: /wellness-schedules without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-002: List wellness schedules",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Schedules wrapped in data array', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  if (b.data.length > 0) {",
+                  "    pm.collectionVariables.set('wellnessScheduleId', b.data[0].id);",
+                  "    if (b.data[0].residentUserId) pm.collectionVariables.set('residentUserId', b.data[0].residentUserId);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-003: Reject out-of-range lookbackHours=0 & graceSeconds=59 (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residentUserId\": \"{{residentUserId}}\",\n  \"name\": \"Invalid Boundary Schedule\",\n  \"checkAt\": \"09:00\",\n  \"daysOfWeek\": [\n    1,\n    2,\n    3,\n    4,\n    5,\n    6,\n    7\n  ],\n  \"lookbackHours\": 0,\n  \"graceSeconds\": 59,\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu qa-system.spec.ts (US-20-TC-006): lookbackHours 1..24, graceSeconds 60..3600."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-004: List wellness checks history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-checks?page=1&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-checks"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Wellness checks paginated list returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  if (b.data.length > 0) {",
+                  "    pm.collectionVariables.set('wellnessCheckId', b.data[0].id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-005: /internal/wellness-observations without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/wellness-observations",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "wellness-observations"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observationId\": \"33333333-3333-4333-8333-444444444401\",\n  \"ownerUserId\": \"11111111-1111-4111-8111-111111111111\",\n  \"residentUserId\": \"22222222-2222-4222-8222-222222222222\",\n  \"knownFaceId\": \"dd3657f8-dc20-4b90-8848-057c96849502\",\n  \"identityEventId\": \"33333333-3333-4333-8333-444444444402\",\n  \"cameraId\": \"22222222-2222-2222-2222-222222222221\",\n  \"sourceSessionId\": \"sess-pm-1\",\n  \"trackId\": \"trk-pm-1\",\n  \"kind\": \"MOTION\",\n  \"observedAt\": \"2026-10-16T08:30:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-006: DEPARTURE observation missing directionalEvidence rejected (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/wellness-observations",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "wellness-observations"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observationId\": \"33333333-3333-4333-8333-444444444409\",\n  \"ownerUserId\": \"11111111-1111-4111-8111-111111111111\",\n  \"residentUserId\": \"22222222-2222-4222-8222-222222222222\",\n  \"knownFaceId\": \"dd3657f8-dc20-4b90-8848-057c96849502\",\n  \"identityEventId\": \"33333333-3333-4333-8333-444444444402\",\n  \"cameraId\": \"22222222-2222-2222-2222-222222222221\",\n  \"sourceSessionId\": \"sess-pm-1\",\n  \"trackId\": \"trk-pm-1\",\n  \"kind\": \"DEPARTURE\",\n  \"observedAt\": \"2026-10-16T08:30:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu US-20-TC-009: DEPARTURE bat buoc co directionalEvidence hop le."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-007: Reject invalid checkAt=\"25:99\" & bad timezone (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residentUserId\": \"{{residentUserId}}\",\n  \"name\": \"Invalid Timezone Schedule\",\n  \"checkAt\": \"25:99\",\n  \"daysOfWeek\": [\n    1\n  ],\n  \"timezone\": \"Invalid/Zone_Name\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-008: Wellness Schedule CRUD - create temporary schedule (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residentUserId\": \"{{residentUserId}}\",\n  \"name\": \"Postman Temp Wellness Check\",\n  \"checkAt\": \"09:00\",\n  \"daysOfWeek\": [\n    1,\n    2,\n    3,\n    4,\n    5,\n    6,\n    7\n  ],\n  \"lookbackHours\": 6,\n  \"graceSeconds\": 300,\n  \"cameraIds\": [],\n  \"timezone\": \"Asia/Ho_Chi_Minh\",\n  \"isEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [201, 400, 404]', () => pm.expect([201, 400, 404]).to.include(pm.response.code));",
+                  "pm.test('Captured createdScheduleId when resident exists in household', () => {",
+                  "  if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('createdScheduleId', pm.response.json().id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-009: Wellness Schedule CRUD - update temporary schedule (200 or 404)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules/{{createdScheduleId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules", "{{createdScheduleId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Temp Wellness Updated\",\n  \"checkAt\": \"18:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-010: Wellness Schedule CRUD - delete temporary schedule (204 or 404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-schedules/{{createdScheduleId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-schedules", "{{createdScheduleId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [204, 404]', () => pm.expect([204, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-011: POST /wellness-checks/:id/confirm without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-checks/00000000-0000-4000-8000-000000000999/confirm",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-checks", "00000000-0000-4000-8000-000000000999", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"commandId\": \"00000000-0000-4000-8000-000000000998\",\n  \"response\": \"IM_OK\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "WELL-012: POST /wellness-checks/:id/confirm unknown checkId returns 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/wellness-checks/00000000-0000-4000-8000-000000000999/confirm",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["wellness-checks", "00000000-0000-4000-8000-000000000999", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"commandId\": \"00000000-0000-4000-8000-000000000998\",\n  \"response\": \"IM_OK\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10 - Telegram Linking & Webhook (US-14)",
+      "description": "Cac endpoint lien ket Telegram ca nhan, nhom gia dinh QR/DeepLink va webhook bao mat moi tren nhanh main. Copy tu telegram-household.controller.spec.ts & telegram-webhook.spec.ts.",
+      "item": [
+        {
+          "name": "TG-001: /household/telegram/group without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/telegram/group",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "telegram", "group"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-002: Get household Telegram group status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/telegram/group",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "telegram", "group"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Household telegram group status shape valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b).to.have.property('linked');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-003: Create household Telegram group deep link (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/telegram/group-link",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "telegram", "group-link"]
+            },
+            "description": "Tao ma Deep Link tam thoi (10 phut) de gan nhom Telegram gia dinh; khong lam mat nhom dang lien ket."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Group deep link payload valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.linkToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.deepLink).to.include('https://');",
+                  "  pm.expect(b.expiresAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-004: /auth/telegram/link without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/telegram/link",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "telegram", "link"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-005: Create personal Telegram link QR payload (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/telegram/link",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "telegram", "link"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Personal Telegram link payload valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.linkToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.deepLink).to.include('https://');",
+                  "  pm.expect(b.expiresAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-006: Telegram webhook rejects missing secret header (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/webhooks/telegram",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["webhooks", "telegram"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"update_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu TelegramWebhookGuard: thieu X-Telegram-Bot-Api-Secret-Token phai tra 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-007: Member Telegram QR link unknown memberId returns 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/telegram/members/00000000-0000-4000-8000-000000000999/link",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": [
+                "household",
+                "telegram",
+                "members",
+                "00000000-0000-4000-8000-000000000999",
+                "link"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TG-008: DELETE /household/telegram/group-link without token returns 401 (safe guard check)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/telegram/group-link",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "telegram", "group-link"]
+            },
+            "description": "Kiem tra Guard 401 ma khong lam mat lien ket nhom Telegram dang chay that."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "12C - Cloud Internal Notifications Contracts (Sprint 4 G0)",
+      "description": "Cloud notification claim, result and outcome contracts",
+      "item": [
+        {
+          "name": "CLOUD-003: /internal/notifications/:id without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "notifications", "00000000-0000-4000-8000-000000000999"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-004: /internal/notifications/:id unknown notificationId returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "notifications", "00000000-0000-4000-8000-000000000999"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-005: /internal/notifications/:id/claim rejects invalid schemaVersion (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999/claim",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "notifications", "00000000-0000-4000-8000-000000000999", "claim"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": 99,\n  \"claimId\": \"00000000-0000-4000-8000-000000000991\",\n  \"eventId\": \"00000000-0000-4000-8000-000000000992\",\n  \"expectedEventVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-006: PUT /internal/notifications/:id/result without token returns 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999/result",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": [
+                "internal",
+                "notifications",
+                "00000000-0000-4000-8000-000000000999",
+                "result"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOUD-007: POST /internal/notifications/:id/outcome invalid payload returns 400/404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999/outcome",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": [
+                "internal",
+                "notifications",
+                "00000000-0000-4000-8000-000000000999",
+                "outcome"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 404]', () => pm.expect([400, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

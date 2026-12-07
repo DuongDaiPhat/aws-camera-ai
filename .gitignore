@@ -67,9 +67,13 @@ npm-debug.log*
 pnpm-debug.log*
 
 # ---- Postman ----
-*.postman_collection.json
+# Chỉ ignore file environment/globals/dump chứa thông tin mật cục bộ;
+# giữ lại collection sạch (*.postman_collection.json) và template (*.example.postman_environment.json)
+*.postman_environment.json
+!*.example.postman_environment.json
+*.postman_globals.json
+*.postman_dump.json
 .postman/
-postman/
 
 # ---- Tai lieu nguon su that CI/CD (Dev -> Staging -> Production) giua cac agent (KHONG commit) ----
 docs/CI_CD_STAGING_SOURCE_OF_TRUTH.md
