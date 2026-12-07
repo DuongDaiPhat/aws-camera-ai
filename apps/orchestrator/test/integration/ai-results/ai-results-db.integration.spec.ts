@@ -953,4 +953,95 @@ describe('US-11 - AI result đến PostgreSQL', () => {
     });
     expect(Number(result.rows[0]?.confidence)).toBe(0.96);
   });
+
+  it.each(['INACTIVE_KNOWN_FACE', 'CROSS_OWNER_KNOWN_FACE'])(
+    'bỏ qua KNOWN khi người quen không khả dụng (%s)',
+    async (scenario) => {
+      const eventOwner = await pool.query<{ owner_user_id: string }>(
+        `SELECT d.owner_user_id
+         FROM cameras c JOIN devices d ON d.id = c.device_id
+         WHERE c.id = $1`,
+        [ids.cameraId],
+      );
+      let faceOwnerId = eventOwner.rows[0]!.owner_user_id;
+      let isActive = false;
+
+      if (scenario === 'CROSS_OWNER_KNOWN_FACE') {
+        faceOwnerId = randomUUID();
+        isActive = true;
+        await pool.query(
+          `INSERT INTO users (id, email, password_hash, full_name, role)
+           VALUES ($1, $2, 'test-password-hash', 'Other Owner', 'CAREGIVER');`,
+          [faceOwnerId, `other-${faceOwnerId}@example.test`],
+        );
+      }
+
+      const knownFaceId = randomUUID();
+      await pool.query(
+        `INSERT INTO known_faces (
+           id, owner_user_id, person_name, provider, embedding, embedding_dim,
+           model_version, source_image_count, is_active
+         ) VALUES ($1, $2, $3, 'LOCAL', $4, 4, 'face-v1', 1, $5);`,
+        [knownFaceId, faceOwnerId, `Person ${scenario}`, Buffer.alloc(16, 1), isActive],
+      );
+
+      const identity = {
+        resultId: randomUUID(),
+        observationId: 'face-observation',
+        revision: 1,
+        module: 'M1_FACE' as const,
+        modelVersion: 'face-v1',
+        processedAt: '2026-09-23T10:00:05.000Z',
+      };
+      const knownSubmission: ValidatedAiResultSubmission = {
+        schemaVersion: 1,
+        ...identity,
+        requestId: randomUUID(),
+        eventId: ids.eventId,
+        personStatus: 'KNOWN',
+        matchedKnownFaceId: knownFaceId,
+        results: [item(identity, 'KNOWN', 0.94, { similarity: 0.94 })],
+        error: null,
+      };
+
+      const applied = await repository.applyResult(
+        knownSubmission,
+        hash({ id: identity.resultId }),
+        {
+          id: identity.resultId,
+        },
+      );
+      expect(applied).toMatchObject({ disposition: 'STALE', aggregateVersion: 0 });
+
+      const receipt = await pool.query<{ status: string; ignored_reason: string }>(
+        `SELECT status, ignored_reason
+         FROM event_ai_result_receipts
+         WHERE result_id = $1;`,
+        [identity.resultId],
+      );
+      expect(receipt.rows[0]).toEqual({
+        status: 'IGNORED',
+        ignored_reason: 'KNOWN_FACE_NOT_AVAILABLE',
+      });
+
+      const eventRow = await pool.query<{
+        event_type: string;
+        person_status: string | null;
+        matched_known_face_id: string | null;
+        ai_label: string | null;
+        aggregate_version: string;
+      }>(
+        `SELECT event_type, person_status, matched_known_face_id, ai_label, aggregate_version
+         FROM events WHERE id = $1;`,
+        [ids.eventId],
+      );
+      expect(eventRow.rows[0]).toEqual({
+        event_type: 'PERSON_DETECTED',
+        person_status: null,
+        matched_known_face_id: null,
+        ai_label: null,
+        aggregate_version: '0',
+      });
+    },
+  );
 });
