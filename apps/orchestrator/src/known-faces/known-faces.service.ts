@@ -148,8 +148,12 @@ export class KnownFacesService {
 
   async update(actor: string, id: string, input: UpdateKnownFaceDto): Promise<KnownFace> {
     const owner = await this.repository.householdOwner(actor);
+    const collectionId =
+      this.faceConfig.provider === 'rekognition'
+        ? this.requireRekognition().collectionIdForOwner(owner)
+        : undefined;
     try {
-      await this.repository.update(owner, id, input, actor);
+      await this.repository.update(owner, id, input, actor, collectionId);
     } catch (error: unknown) {
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505')
         throw faceError(409, 'KNOWN_FACE_NAME_EXISTS', 'Tên người quen đã tồn tại.');
@@ -285,14 +289,14 @@ export class KnownFacesService {
   }
 
   async remove(
-    owner: string,
+    actor: string,
     id: string,
     ip: string | null,
     agent: string | null,
   ): Promise<boolean> {
-    owner = await this.repository.householdOwner(owner);
+    const owner = await this.repository.householdOwner(actor);
     if (this.faceConfig.provider === 'local') {
-      await this.repository.remove(owner, id, ip, agent);
+      await this.repository.remove(owner, id, ip, agent, actor);
       return this.sync.sync(owner);
     }
 
@@ -300,14 +304,14 @@ export class KnownFacesService {
     const target = await this.repository.findRekognitionTarget(owner, id);
     if (!target) throw faceError(404, 'NOT_FOUND', 'Không tìm thấy người quen.');
     if (target.provider === 'LOCAL') {
-      await this.repository.remove(owner, id, ip, agent);
+      await this.repository.remove(owner, id, ip, agent, actor);
       return true;
     }
 
     const collectionId = target.collectionId ?? rekognition.collectionIdForOwner(owner);
     await rekognition.deleteFaces(collectionId, target.faceIds);
     try {
-      await this.repository.removeRekognition(owner, id, collectionId, ip, agent);
+      await this.repository.removeRekognition(owner, id, collectionId, ip, agent, actor);
     } catch (dbError: unknown) {
       this.logger.error(
         {
