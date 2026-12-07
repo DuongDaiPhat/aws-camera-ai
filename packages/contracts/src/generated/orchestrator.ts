@@ -3414,10 +3414,65 @@ export interface components {
         };
       }[];
     };
-    CloudFaceResultEnvelope: {
-      /** @enum {integer} */
-      schemaVersion: 1;
+    CloudFaceNormalizedBox: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+    CloudFaceResultError: {
+      code: string;
+      message: string;
+    };
+    CloudFaceResultMetadata: {
+      sourceSessionId: string;
+      similarity: number | null;
+      confidencePolicyVersion: string;
+      /** @constant */
+      provider: 'rekognition';
+      collectionVersion: number;
+      /** @constant */
+      fellBackToLocal: false;
+      qualityReason?: string | null;
+      thresholdUsed?: number;
+    };
+    CloudFaceResultItem: {
+      /** @constant */
+      module: 'M1_FACE';
       /** @enum {string} */
+      label: 'KNOWN' | 'UNKNOWN' | 'UNDETERMINED';
+      confidence: number | null;
+      boundingBox: components['schemas']['CloudFaceNormalizedBox'] | null;
+      metadata: components['schemas']['CloudFaceResultMetadata'];
+    };
+    CloudFaceResultBody: {
+      /** @constant */
+      schemaVersion: 1;
+      /** Format: uuid */
+      resultId: string;
+      /** Format: uuid */
+      requestId?: string;
+      /** Format: uuid */
+      eventId: string;
+      observationId: string;
+      revision: number;
+      /** @constant */
+      module: 'M1_FACE';
+      modelVersion: string;
+      /** Format: date-time */
+      processedAt: string;
+      /** Format: uuid */
+      matchedKnownFaceId?: string | null;
+      /** @enum {string} */
+      personStatus?: 'KNOWN' | 'UNKNOWN' | 'UNDETERMINED';
+      collectionVersion: number;
+      results: components['schemas']['CloudFaceResultItem'][];
+      error: null | components['schemas']['CloudFaceResultError'];
+    };
+    CloudFaceResultEnvelope: {
+      /** @constant */
+      schemaVersion: 1;
+      /** @constant */
       type: 'face.result';
       /** Format: uuid */
       messageId: string;
@@ -3432,7 +3487,7 @@ export interface components {
         ownerScopeId: string;
         /** Format: uuid */
         cameraId: string;
-        body: components['schemas']['FaceResultSubmission'];
+        body: components['schemas']['CloudFaceResultBody'];
       };
     };
     FireRuntimeHealth: {
@@ -6997,8 +7052,17 @@ export interface operations {
             mappings: {
               [key: string]: string;
             };
+            /** @description Count of active mapped faces in the owner's Rekognition collection */
+            collection_face_count: number;
           };
         };
+      };
+      /** @description Invalid face job UUID */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Invalid internal service token */
       401: {

@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -140,6 +142,7 @@ export class EventsController {
   }
 
   @Post(':eventId/confirm')
+  @HttpCode(HttpStatus.OK)
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'CAREGIVER', 'VIEWER')
   @ApiOperation({
@@ -165,6 +168,7 @@ export class EventsController {
   }
 
   @Post(':eventId/close')
+  @HttpCode(HttpStatus.OK)
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'CAREGIVER', 'VIEWER')
   @ApiOperation({

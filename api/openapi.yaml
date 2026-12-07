@@ -2781,7 +2781,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [envelope, cached_result, mappings]
+                required: [envelope, cached_result, mappings, collection_face_count]
                 properties:
                   envelope:
                     type: object
@@ -2798,6 +2798,12 @@ paths:
                     additionalProperties:
                       type: string
                       format: uuid
+                  collection_face_count:
+                    type: integer
+                    minimum: 0
+                    description: Count of active mapped faces in the owner's Rekognition collection
+        "400":
+          description: Invalid face job UUID
         "401":
           description: Invalid internal service token
         "404":
@@ -5817,6 +5823,101 @@ components:
                     minimum: 0
                     maximum: 1
 
+    CloudFaceNormalizedBox:
+      type: object
+      additionalProperties: false
+      required: [x, y, width, height]
+      properties:
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        width: { type: number, minimum: 0, maximum: 1 }
+        height: { type: number, minimum: 0, maximum: 1 }
+
+    CloudFaceResultError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 100 }
+        message: { type: string, minLength: 1, maxLength: 500 }
+
+    CloudFaceResultMetadata:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          sourceSessionId,
+          similarity,
+          confidencePolicyVersion,
+          provider,
+          collectionVersion,
+          fellBackToLocal,
+        ]
+      properties:
+        sourceSessionId: { type: string, minLength: 1 }
+        similarity: { type: ["number", "null"], minimum: 0, maximum: 1 }
+        confidencePolicyVersion: { type: string, minLength: 1 }
+        provider: { type: string, const: rekognition }
+        collectionVersion: { type: integer, minimum: 1 }
+        fellBackToLocal: { type: boolean, const: false }
+        qualityReason: { type: ["string", "null"] }
+        thresholdUsed: { type: number, minimum: 0, maximum: 1 }
+
+    CloudFaceResultItem:
+      type: object
+      additionalProperties: false
+      required: [module, label, confidence, boundingBox, metadata]
+      properties:
+        module: { type: string, const: M1_FACE }
+        label: { type: string, enum: [KNOWN, UNKNOWN, UNDETERMINED] }
+        confidence: { type: ["number", "null"], minimum: 0, maximum: 1 }
+        boundingBox:
+          oneOf:
+            - $ref: "#/components/schemas/CloudFaceNormalizedBox"
+            - type: "null"
+        metadata:
+          $ref: "#/components/schemas/CloudFaceResultMetadata"
+
+    CloudFaceResultBody:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          schemaVersion,
+          resultId,
+          eventId,
+          observationId,
+          revision,
+          module,
+          modelVersion,
+          processedAt,
+          collectionVersion,
+          results,
+          error,
+        ]
+      properties:
+        schemaVersion: { type: integer, const: 1 }
+        resultId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        observationId: { type: string, minLength: 1, maxLength: 200 }
+        revision: { type: integer, minimum: 1 }
+        module: { type: string, const: M1_FACE }
+        modelVersion: { type: string, minLength: 1 }
+        processedAt: { type: string, format: date-time, pattern: "Z$" }
+        matchedKnownFaceId: { type: ["string", "null"], format: uuid }
+        personStatus: { type: string, enum: [KNOWN, UNKNOWN, UNDETERMINED] }
+        collectionVersion: { type: integer, minimum: 1 }
+        results:
+          type: array
+          maxItems: 1
+          items:
+            $ref: "#/components/schemas/CloudFaceResultItem"
+        error:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/CloudFaceResultError"
+
     CloudFaceResultEnvelope:
       type: object
       additionalProperties: false
@@ -5824,10 +5925,10 @@ components:
       properties:
         schemaVersion:
           type: integer
-          enum: [1]
+          const: 1
         type:
           type: string
-          enum: [face.result]
+          const: face.result
         messageId:
           type: string
           format: uuid
@@ -5837,6 +5938,7 @@ components:
         occurredAt:
           type: string
           format: date-time
+          pattern: "Z$"
         payload:
           type: object
           additionalProperties: false
@@ -5852,4 +5954,4 @@ components:
               type: string
               format: uuid
             body:
-              $ref: "#/components/schemas/FaceResultSubmission"
+              $ref: "#/components/schemas/CloudFaceResultBody"

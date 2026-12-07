@@ -553,7 +553,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Ket qua danh gia chat luong khuon mat */
+      /** @description Ket qua danh gia chat luong khuon mat. Corrupt/non-image decode failures return HTTP 200 with passed=false and rejectionReason=IMAGE_DECODE_FAILED by design (US-10). */
       200: {
         headers: {
           [name: string]: unknown;
@@ -569,7 +569,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Thieu truong bat buoc trong form-data */
+      /** @description Thieu truong bat buoc hoac tham so form-data khong hop le (IMAGE_DECODE_FAILED tra ve 200 theo thiet ke) */
       422: {
         headers: {
           [name: string]: unknown;
@@ -603,7 +603,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Ket qua trich xuat */
+      /** @description Ket qua trich xuat. Decode/inference failures (including IMAGE_DECODE_FAILED for corrupt/non-image files) return HTTP 200 with error != null by design (US-10). */
       200: {
         headers: {
           [name: string]: unknown;
@@ -619,7 +619,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Thieu truong bat buoc trong form-data */
+      /** @description Thieu truong bat buoc hoac tham so form-data ngoai gioi han (vd selectedFaceIndex < 0). Corrupt/non-image files return 200 with error.code=IMAGE_DECODE_FAILED by design. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -659,7 +659,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Ket qua so khop */
+      /** @description Ket qua so khop. Decode/inference failures (including IMAGE_DECODE_FAILED for corrupt/non-image files) return HTTP 200 with error != null by design (US-10). */
       200: {
         headers: {
           [name: string]: unknown;
@@ -675,7 +675,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Thieu truong bat buoc trong form-data */
+      /** @description Thieu truong bat buoc hoac tham so form-data khong hop le/ngoai gioi han (vd UUID sai dinh dang, threshold ngoai [0, 1]). Corrupt/non-image files return 200 with error.code=IMAGE_DECODE_FAILED by design. */
       422: {
         headers: {
           [name: string]: unknown;
