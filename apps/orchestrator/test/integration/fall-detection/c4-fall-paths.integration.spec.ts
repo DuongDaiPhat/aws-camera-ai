@@ -37,7 +37,10 @@ interface RecordedAiCall {
   inRestArea: string;
 }
 
-function parseMultipartFields(raw: Buffer, contentType: string | undefined): Record<string, string> {
+function parseMultipartFields(
+  raw: Buffer,
+  contentType: string | undefined,
+): Record<string, string> {
   const match = contentType?.match(/boundary=([^\s;]+)/i);
   if (!match) return {};
   const boundary = match[1].replace(/^"|"$/g, '');
@@ -105,7 +108,10 @@ describe('IT-FALL-003 M2a REST_AREA, multi-track/multi-session, and fail-safe pa
     }
 
     const minio = await new GenericContainer('quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z')
-      .withEnvironment({ MINIO_ROOT_USER: 'fall-paths', MINIO_ROOT_PASSWORD: 'fall-paths-password' })
+      .withEnvironment({
+        MINIO_ROOT_USER: 'fall-paths',
+        MINIO_ROOT_PASSWORD: 'fall-paths-password',
+      })
       .withCommand(['server', '/data'])
       .withExposedPorts(9000)
       .withWaitStrategy(Wait.forHttp('/minio/health/live', 9000))
@@ -219,7 +225,15 @@ describe('IT-FALL-003 M2a REST_AREA, multi-track/multi-session, and fail-safe pa
       `INSERT INTO zones(camera_id, name, slug, zone_type, polygon, is_enabled)
        VALUES ($1, 'Bed Rest Area', 'bed_rest_area', 'REST_AREA', $2::jsonb, true)
        RETURNING id`,
-      [cameraId, JSON.stringify([[0.0, 0.0], [0.4, 0.0], [0.4, 0.4], [0.0, 0.4]])],
+      [
+        cameraId,
+        JSON.stringify([
+          [0.0, 0.0],
+          [0.4, 0.0],
+          [0.4, 0.4],
+          [0.0, 0.4],
+        ]),
+      ],
     );
     restAreaZoneId = restZone.rows[0].id;
 
@@ -227,7 +241,15 @@ describe('IT-FALL-003 M2a REST_AREA, multi-track/multi-session, and fail-safe pa
     await pool.query(
       `INSERT INTO zones(camera_id, name, slug, zone_type, polygon, is_enabled)
        VALUES ($1, 'Restricted Floor', 'restricted_floor', 'RESTRICTED', $2::jsonb, true)`,
-      [cameraId, JSON.stringify([[0.5, 0.5], [0.95, 0.5], [0.95, 0.95], [0.5, 0.95]])],
+      [
+        cameraId,
+        JSON.stringify([
+          [0.5, 0.5],
+          [0.95, 0.5],
+          [0.95, 0.95],
+          [0.5, 0.95],
+        ]),
+      ],
     );
   });
 
@@ -402,7 +424,9 @@ describe('IT-FALL-003 M2a REST_AREA, multi-track/multi-session, and fail-safe pa
   });
 
   it('IT-FALL-003 creates zero incidents on CANCELLED, CANDIDATE, malformed AI payloads, and AI HTTP 500', async () => {
-    const scenarios: Array<(call: RecordedAiCall) => { status: number; body: Record<string, unknown> }> = [
+    const scenarios: Array<
+      (call: RecordedAiCall) => { status: number; body: Record<string, unknown> }
+    > = [
       (call) => ({
         status: 200,
         body: {

@@ -34,7 +34,10 @@ const MODEL_VERSION = 'fire-smoke-yolo26n-checkpoint-nms-v2';
 const FIRE_BUCKET = 'c4-fire-media';
 const FIRE_TOPIC = 'frigate/camerai/fire/frames';
 
-function parseMultipartFields(raw: Buffer, contentType: string | undefined): Record<string, string> {
+function parseMultipartFields(
+  raw: Buffer,
+  contentType: string | undefined,
+): Record<string, string> {
   const match = contentType?.match(/boundary=([^\s;]+)/i);
   if (!match) return {};
   const boundary = match[1].replace(/^"|"$/g, '');
@@ -244,7 +247,9 @@ describe('IT-ORCH-FIRE-001 M3 Fire full runtime pipeline (PG16 + Mosquitto + Min
             thresholdUsed: 0.5,
             qualifyingFrameIds: windowEntries.map((item) => item.frameId),
             qualifyingFrameTimestamps: windowEntries.map((item) => item.observedAt),
-            incidentConfidence: confirmed ? Math.min(...windowEntries.map((i) => i.confidence)) : null,
+            incidentConfidence: confirmed
+              ? Math.min(...windowEntries.map((i) => i.confidence))
+              : null,
             confidencePolicyVersion: 'fire-only-temporal-min-v1',
             reason: confirmed ? 'CONFIRMED' : 'INSUFFICIENT_FRAMES',
             error: null,
@@ -490,10 +495,12 @@ describe('IT-ORCH-FIRE-001 M3 Fire full runtime pipeline (PG16 + Mosquitto + Min
       await drainOutbox();
 
       const eventRow = (
-        await pool.query<{ event_type: string; priority: string; status: string; ai_label: string }>(
-          'SELECT event_type, priority, status, ai_label FROM events WHERE id = $1',
-          [eventId],
-        )
+        await pool.query<{
+          event_type: string;
+          priority: string;
+          status: string;
+          ai_label: string;
+        }>('SELECT event_type, priority, status, ai_label FROM events WHERE id = $1', [eventId])
       ).rows[0];
       expect(eventRow).toEqual({
         event_type: 'FIRE_SMOKE_DETECTED',

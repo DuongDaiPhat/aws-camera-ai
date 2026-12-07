@@ -128,7 +128,9 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
 
     pool = app.get<Pool>(PG_POOL);
     const migrationsDir = resolve(__dirname, '../../../../../db/migrations');
-    for (const file of (await readdir(migrationsDir)).filter((name) => name.endsWith('.sql')).sort()) {
+    for (const file of (await readdir(migrationsDir))
+      .filter((name) => name.endsWith('.sql'))
+      .sort()) {
       await pool.query(await readFile(resolve(migrationsDir, file), 'utf8'));
     }
 
@@ -170,7 +172,14 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
       `INSERT INTO zones(camera_id, name, slug, zone_type, polygon)
        VALUES ($1, 'Restricted Stove', 'restricted_stove', 'RESTRICTED', $2)
        RETURNING id`,
-      [cameraA1, JSON.stringify([[0, 0], [0.5, 0], [0.5, 0.5]])],
+      [
+        cameraA1,
+        JSON.stringify([
+          [0, 0],
+          [0.5, 0],
+          [0.5, 0.5],
+        ]),
+      ],
     );
     zoneA1 = zoneRes.rows[0].id;
   });
@@ -281,7 +290,9 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
   }
 
   async function resetEventTables(): Promise<void> {
-    await pool.query('TRUNCATE notifications, confirmations, event_status_history, event_media, cloud_jobs, events CASCADE');
+    await pool.query(
+      'TRUNCATE notifications, confirmations, event_status_history, event_media, cloud_jobs, events CASCADE',
+    );
   }
 
   it('IT-DB-001 filters events, enforces P0 3h vs non-P0 8h notificationState cutoffs, sorts urgentFirst before pagination, and isolates households/grants', async () => {
@@ -360,19 +371,17 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
     // 2) Date range filter (from / to)
     const fromIso = new Date(now - 6 * 3600_000).toISOString();
     const toIso = new Date(now - 1 * 3600_000).toISOString();
-    const byDateRange = await expectStatusJson<{ data: Array<{ id: string }>; meta: { total: number } }>(
-      await request(
-        `/events?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`,
-        { token: caregiverA.token },
-      ),
+    const byDateRange = await expectStatusJson<{
+      data: Array<{ id: string }>;
+      meta: { total: number };
+    }>(
+      await request(`/events?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`, {
+        token: caregiverA.token,
+      }),
       200,
     );
     expect(byDateRange.meta.total).toBe(3);
-    expect(byDateRange.data.map((item) => item.id)).toEqual([
-      p0RecentId,
-      p0ExpiredId,
-      p1RecentId,
-    ]);
+    expect(byDateRange.data.map((item) => item.id)).toEqual([p0RecentId, p0ExpiredId, p1RecentId]);
 
     // 3) notificationState: pending (P0 < 3h + P1 < 8h), done (P0 > 3h + P2 > 8h), logged (LOGGED_ONLY)
     const pendingRes = await expectStatusJson<{ data: Array<{ id: string }> }>(
@@ -388,13 +397,18 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
     expect(doneRes.data.map((item) => item.id)).toEqual([p0ExpiredId, p2ExpiredId]);
 
     const loggedRes = await expectStatusJson<{ data: Array<{ id: string }> }>(
-      await request('/events?notificationState=logged&isFalseAlarm=true', { token: caregiverA.token }),
+      await request('/events?notificationState=logged&isFalseAlarm=true', {
+        token: caregiverA.token,
+      }),
       200,
     );
     expect(loggedRes.data.map((item) => item.id)).toEqual([p3LoggedId]);
 
     // 4) urgentFirst sorts P0 pending -> P1 pending BEFORE pagination even though p3LoggedId is newer
-    const urgentPage1 = await expectStatusJson<{ data: Array<{ id: string }>; meta: { total: number } }>(
+    const urgentPage1 = await expectStatusJson<{
+      data: Array<{ id: string }>;
+      meta: { total: number };
+    }>(
       await request('/events?urgentFirst=true&page=1&pageSize=2', { token: caregiverA.token }),
       200,
     );
@@ -402,24 +416,24 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
     expect(urgentPage1.data.map((item) => item.id)).toEqual([p0RecentId, p1RecentId]);
 
     // 5) Household & grant isolation: viewerA sees only cameraA1 (4 events), viewerAUngranted sees 0, sysAdmin sees all 6
-    const viewerList = await expectStatusJson<{ data: Array<{ id: string }>; meta: { total: number } }>(
-      await request('/events', { token: viewerA.token }),
-      200,
-    );
+    const viewerList = await expectStatusJson<{
+      data: Array<{ id: string }>;
+      meta: { total: number };
+    }>(await request('/events', { token: viewerA.token }), 200);
     expect(viewerList.meta.total).toBe(4);
     expect(viewerList.data.map((item) => item.id)).not.toContain(p2ExpiredId);
     expect(viewerList.data.map((item) => item.id)).not.toContain(householdBId);
 
-    const ungrantedList = await expectStatusJson<{ data: Array<{ id: string }>; meta: { total: number } }>(
-      await request('/events', { token: viewerAUngranted.token }),
-      200,
-    );
+    const ungrantedList = await expectStatusJson<{
+      data: Array<{ id: string }>;
+      meta: { total: number };
+    }>(await request('/events', { token: viewerAUngranted.token }), 200);
     expect(ungrantedList.meta.total).toBe(0);
 
-    const adminList = await expectStatusJson<{ data: Array<{ id: string }>; meta: { total: number } }>(
-      await request('/events', { token: sysAdmin.token }),
-      200,
-    );
+    const adminList = await expectStatusJson<{
+      data: Array<{ id: string }>;
+      meta: { total: number };
+    }>(await request('/events', { token: sysAdmin.token }), 200);
     expect(adminList.meta.total).toBe(6);
   });
 
@@ -560,14 +574,20 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
       }),
     ]);
 
-    expect((await request(`/events/${insideWindowId}`, { token: caregiverB.token })).status).toBe(403);
-    expect((await request(`/events/${randomUUID()}`, { token: caregiverA.token })).status).toBe(404);
+    expect((await request(`/events/${insideWindowId}`, { token: caregiverB.token })).status).toBe(
+      403,
+    );
+    expect((await request(`/events/${randomUUID()}`, { token: caregiverA.token })).status).toBe(
+      404,
+    );
   });
 
   it('POST /events/sos creates P1 ESCALATED WELLNESS_TIMEOUT, scopes TELEGRAM notifications to active household ADMIN/CAREGIVER, and streams SSE only to same household', async () => {
     await resetEventTables();
 
-    expect((await request('/events/sos', { method: 'POST', body: { note: 'Unauth' } })).status).toBe(401);
+    expect(
+      (await request('/events/sos', { method: 'POST', body: { note: 'Unauth' } })).status,
+    ).toBe(401);
     expect(
       (
         await request('/events/sos', {

@@ -192,7 +192,9 @@ describe('Media & MinIO S3 Storage integration (PostgreSQL 16 + MinIO + Frigate 
 
     pool = app.get<Pool>(PG_POOL);
     const migrationsDir = resolve(__dirname, '../../../../../db/migrations');
-    for (const file of (await readdir(migrationsDir)).filter((name) => name.endsWith('.sql')).sort()) {
+    for (const file of (await readdir(migrationsDir))
+      .filter((name) => name.endsWith('.sql'))
+      .sort()) {
       await pool.query(await readFile(resolve(migrationsDir, file), 'utf8'));
     }
 
