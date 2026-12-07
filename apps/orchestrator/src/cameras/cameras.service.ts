@@ -700,6 +700,12 @@ export class CamerasService implements CameraConfigPortV1 {
       });
     }
 
+    if (file.size <= 0 || file.buffer.length === 0) {
+      throw new BadRequestException({
+        error: { code: 'VIDEO_EMPTY', message: 'File video nguồn phát đang rỗng (0 byte).' },
+      });
+    }
+
     const maxBytes = readPositiveConfigNumber(
       this.configService,
       'CAMERA_VIDEO_MAX_BYTES',
