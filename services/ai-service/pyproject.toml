@@ -62,13 +62,17 @@ ignore = ["E501"] # do formatter lo
 max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]
+"tests/**" = ["S101"]
 
 # ---------------- pytest ----------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --cov=app --cov-report=term-missing"
+addopts = "-q --import-mode=importlib --cov=app --cov-report=term-missing"
 pythonpath = ["."]
+markers = [
+    "unit: fast offline unit tests without external runtime models",
+    "integration: integration and smoke tests requiring local AI models",
+]
 
 [tool.coverage.report]
 # DoD: coverage core logic >= 60% (NFR-07)
