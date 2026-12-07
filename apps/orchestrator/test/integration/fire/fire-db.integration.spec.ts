@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
+import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { DatabaseService } from '../../../src/database/database.service';
 import { FireIncidentsRepository } from '../../../src/fire/fire-incidents.repository';
 import { FireDeliveryService } from '../../../src/fire/fire-delivery.service';
@@ -14,11 +17,9 @@ import { SubmitAiResultDto } from '../../../src/ai-results/dto/submit-ai-result.
 import type { ConfirmedFireResponse } from '../../../src/fire/fire.dto';
 import { confirmedFire, fireConfig } from '../../support/fixtures/fire-fixtures';
 
-// Real PostgreSQL concurrency checks can exceed Jest's 5-second default on CI.
-const DATABASE_INTEGRATION_TIMEOUT_MS = 30_000;
+// Real PostgreSQL concurrency + Testcontainers bootstrap can exceed Jest's 5-second default on CI.
+const DATABASE_INTEGRATION_TIMEOUT_MS = 120_000;
 jest.setTimeout(DATABASE_INTEGRATION_TIMEOUT_MS);
-
-const suite = process.env.FIRE_TEST_DATABASE_URL ? describe : describe.skip;
 
 function submission(cameraId: string, evidence: ConfirmedFireResponse): SubmitAiResultDto {
   return {
@@ -60,14 +61,34 @@ function submission(cameraId: string, evidence: ConfirmedFireResponse): SubmitAi
   };
 }
 
-suite('US-18 durable fire incidents (isolated PostgreSQL)', () => {
+describe('US-18 durable fire incidents (isolated PostgreSQL)', () => {
+  let postgres: StartedTestContainer | undefined;
   let pool: Pool;
   let repository: FireIncidentsRepository;
   let module: TestingModule;
   let results: AiResultsService;
 
   beforeAll(async () => {
-    pool = new Pool({ connectionString: process.env.FIRE_TEST_DATABASE_URL });
+    let connectionString = process.env.FIRE_TEST_DATABASE_URL;
+    if (!connectionString) {
+      postgres = await new GenericContainer('postgres:16-alpine')
+        .withEnvironment({
+          POSTGRES_DB: 'fire_db_test',
+          POSTGRES_USER: 'postgres',
+          POSTGRES_PASSWORD: 'isolated-fire-db-fixture',
+        })
+        .withExposedPorts(5432)
+        .withWaitStrategy(Wait.forLogMessage('database system is ready to accept connections', 2))
+        .start();
+      connectionString = `postgresql://postgres:isolated-fire-db-fixture@${postgres.getHost()}:${postgres.getMappedPort(5432)}/fire_db_test`;
+    }
+    pool = new Pool({ connectionString });
+    if (postgres) {
+      const migrationsDir = resolve(__dirname, '../../../../../db/migrations');
+      for (const file of (await readdir(migrationsDir)).filter((f) => f.endsWith('.sql')).sort()) {
+        await pool.query(await readFile(resolve(migrationsDir, file), 'utf8'));
+      }
+    }
     const database = new DatabaseService(pool);
     repository = new FireIncidentsRepository(database);
     module = await Test.createTestingModule({
@@ -95,8 +116,15 @@ suite('US-18 durable fire incidents (isolated PostgreSQL)', () => {
   });
 
   afterAll(async () => {
-    await module?.close();
-    await pool?.end();
+    try {
+      await module?.close();
+    } finally {
+      try {
+        await pool?.end();
+      } finally {
+        await postgres?.stop();
+      }
+    }
   });
 
   async function camera(): Promise<string> {
@@ -227,6 +255,34 @@ suite('US-18 durable fire incidents (isolated PostgreSQL)', () => {
     const cameraId = await camera();
     await pool.query('UPDATE cameras SET is_enabled=false WHERE id=$1', [cameraId]);
     const evidence = confirmedFire();
+    expect(await repository.confirm(cameraId, evidence, submission(cameraId, evidence))).toBeNull();
+  });
+
+  it('detection_enabled=false and household m3_fire_enabled=false block fire admission and persistence', async () => {
+    const cameraId = await camera();
+    const { rows } = await pool.query<{ slug: string; owner_user_id: string }>(
+      `SELECT c.slug, d.owner_user_id
+       FROM cameras c
+       JOIN devices d ON d.id = c.device_id
+       WHERE c.id = $1`,
+      [cameraId],
+    );
+    const { slug, owner_user_id: ownerId } = rows[0];
+    expect(await repository.findEnabledCamera(slug)).toBe(cameraId);
+
+    await pool.query('UPDATE cameras SET detection_enabled=false WHERE id=$1', [cameraId]);
+    const evidence = confirmedFire();
+    expect(await repository.findEnabledCamera(slug)).toBeNull();
+    expect(await repository.confirm(cameraId, evidence, submission(cameraId, evidence))).toBeNull();
+
+    await pool.query('UPDATE cameras SET detection_enabled=true WHERE id=$1', [cameraId]);
+    await pool.query(
+      `INSERT INTO household_ai_module_settings(owner_user_id, m3_fire_enabled)
+       VALUES ($1, false)
+       ON CONFLICT (owner_user_id) DO UPDATE SET m3_fire_enabled = false`,
+      [ownerId],
+    );
+    expect(await repository.findEnabledCamera(slug)).toBeNull();
     expect(await repository.confirm(cameraId, evidence, submission(cameraId, evidence))).toBeNull();
   });
 
