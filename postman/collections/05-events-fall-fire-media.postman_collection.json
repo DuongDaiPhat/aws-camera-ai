@@ -3953,7 +3953,7 @@
                   "  pm.expect(b.windowSeconds).to.be.a('number').and.above(0);",
                   "  pm.expect(b.thresholdUsed).to.be.a('number').and.at.least(0);",
                   "  pm.expect(b.confidencePolicyVersion).to.eql('fire-only-temporal-min-v1');",
-                  "  pm.expect(['NEGATIVE', 'INSUFFICIENT_FRAMES', 'CONFIRMED', 'BELOW_THRESHOLD', 'ACTIVE_EPISODE']).to.include(b.reason);",
+                  "  pm.expect(['NEGATIVE', 'INSUFFICIENT_FRAMES', 'CONFIRMED', 'BELOW_THRESHOLD', 'FRAME_GAP', 'WINDOW_EXPIRED', 'ACTIVE_EPISODE']).to.include(b.reason);",
                   "  pm.expect(b.error).to.eql(null);",
                   "});"
                 ]
