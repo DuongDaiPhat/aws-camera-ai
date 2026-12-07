@@ -1717,5 +1717,48 @@ describe('CamerasService & CameraConfigPortV1 (Slice CAM)', () => {
       await service.deleteCameraVideo(mockCamera.id, 'ADMIN');
       expect(unlinkSyncSpy).toHaveBeenCalled();
     });
+
+    it('rejects empty MP4 uploads with VIDEO_EMPTY before touching storage or repository', async () => {
+      repository.findById.mockResolvedValue(mockCamera);
+      const writeSpy = jest.spyOn(fs.promises, 'writeFile').mockResolvedValue(undefined);
+
+      await expect(
+        service.uploadCameraVideo(mockCamera.id, {
+          originalname: 'empty.mp4',
+          buffer: Buffer.alloc(0),
+          size: 0,
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          error: {
+            code: 'VIDEO_EMPTY',
+            message: 'File video nguồn phát đang rỗng (0 byte).',
+          },
+        },
+      });
+
+      await expect(
+        service.uploadCameraVideo(mockCamera.id, {
+          originalname: 'zero-size.mp4',
+          buffer: Buffer.from('non-empty'),
+          size: 0,
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'VIDEO_EMPTY' } },
+      });
+
+      await expect(
+        service.uploadCameraVideo(mockCamera.id, {
+          originalname: 'empty-buffer.mp4',
+          buffer: Buffer.alloc(0),
+          size: 12,
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'VIDEO_EMPTY' } },
+      });
+
+      expect(writeSpy).not.toHaveBeenCalled();
+      expect(repository.upsertSource).not.toHaveBeenCalled();
+    });
   });
 });

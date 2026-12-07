@@ -10,10 +10,17 @@ import { GenericContainer, StartedTestContainer, Wait } from 'testcontainers';
 import { EventsRepository } from '../../../src/events/events.repository';
 import { MqttConsumerService } from '../../../src/ingestion/mqtt-consumer.service';
 import { ZoneResultProducerService } from '../../../src/ingestion/zone-result-producer.service';
+import { AiResultOutboxService } from '../../../src/ai-results/ai-result-outbox.service';
+import { AiResultValidator } from '../../../src/ai-results/ai-result.validator';
+import { AiResultsRepository } from '../../../src/ai-results/ai-results.repository';
 import { AiResultsService } from '../../../src/ai-results/ai-results.service';
+import { DatabaseService } from '../../../src/database/database.service';
+import { FaceRecognitionCoordinatorService } from '../../../src/face-recognition/face-recognition-coordinator.service';
 import { EventMediaRepository } from '../../../src/media/event-media.repository';
 import { MediaService } from '../../../src/media/media.service';
 import { FrigateDetectionTrackerService } from '../../../src/frigate/frigate-detection-tracker.service';
+import { ZoneScheduleService } from '../../../src/zones/zone-schedule.service';
+import { ZonesRepository } from '../../../src/zones/zones.repository';
 import {
   IStorageService,
   PresignedUrlResult,
@@ -486,5 +493,359 @@ describe('US-08 - Integration MQTT đến PostgreSQL', () => {
       'Consumer không xử lý message hợp lệ sau message lỗi',
     );
     expect(await countEventsByTrackId(recoveryTrackId)).toBe(1);
+  });
+
+  describe('M4 Restricted Zone & waitForFrameMs integration', () => {
+    interface RestrictedEventRow {
+      id: string;
+      event_type: string;
+      status: string;
+      priority: string;
+      zone_id: string | null;
+      zone_name: string | null;
+      ai_label: string | null;
+      confidence: string | null;
+      aggregate_version: string;
+    }
+
+    interface ReceiptRow {
+      module: string;
+      observation_id: string;
+      status: string;
+      payload: {
+        results?: Array<{
+          label?: string;
+          metadata?: Record<string, unknown>;
+        }>;
+      };
+    }
+
+    afterEach(async () => {
+      await pool.query('DELETE FROM zones WHERE camera_id = $1;', [cameraId]);
+      await pool.query('DELETE FROM frigate_config_sync_jobs WHERE camera_id = $1;', [cameraId]);
+      await pool.query('DELETE FROM camera_frigate_settings WHERE camera_id = $1;', [cameraId]);
+    });
+
+    async function markCameraZoneConfigSynced(targetCameraId: string): Promise<number> {
+      const result = await pool.query<{ applied_version: number }>(
+        `UPDATE camera_frigate_settings
+         SET sync_status = 'SYNCED',
+             applied_version = config_version
+         WHERE camera_id = $1
+         RETURNING applied_version;`,
+        [targetCameraId],
+      );
+      const appliedVersion = result.rows[0]?.applied_version;
+      if (!appliedVersion) {
+        throw new Error(`Không đồng bộ được camera_frigate_settings cho ${targetCameraId}`);
+      }
+      return appliedVersion;
+    }
+
+    function startZoneAwareConsumer(): {
+      aiSubmitSpy: jest.SpyInstance;
+      resolveContinuationSpy: jest.Mock;
+    } {
+      const configService = new ConfigService({
+        MQTT_URL: brokerUrl,
+        MQTT_CLIENT_ID: `us08-zone-consumer-${randomUUID()}`,
+        MQTT_TOPIC_FRIGATE,
+        AI_RESULT_MAX_ITEMS: '20',
+        AI_RESULT_MAX_METADATA_BYTES: '16384',
+        AI_RESULT_MAX_METADATA_DEPTH: '5',
+        AI_RESULT_MAX_FUTURE_SECONDS: '300',
+      });
+      const eventsRepository = new EventsRepository(pool);
+      const eventMediaRepository = new EventMediaRepository(pool);
+      const mediaService = new MediaService(
+        configService,
+        eventMediaRepository,
+        new UnusedStorageService(),
+      );
+      const detectionTracker = new FrigateDetectionTrackerService(configService);
+      const aiResultsService = new AiResultsService(
+        new AiResultValidator(configService),
+        new AiResultsRepository(new DatabaseService(pool)),
+        {
+          dispatchAvailable: jest.fn().mockResolvedValue(undefined),
+        } as unknown as AiResultOutboxService,
+      );
+      const aiSubmitSpy = jest.spyOn(aiResultsService, 'submit');
+      const zoneResultProducer = new ZoneResultProducerService(aiResultsService);
+      const zoneScheduleService = new ZoneScheduleService();
+      const resolveContinuationSpy = jest.fn().mockResolvedValue(null);
+      const faceCoordinator = {
+        resolveContinuationDedupKey: resolveContinuationSpy,
+        handleTrackEvent: jest.fn().mockResolvedValue(undefined),
+      } as unknown as FaceRecognitionCoordinatorService;
+
+      consumer = new MqttConsumerService(
+        configService,
+        eventsRepository,
+        eventMediaRepository,
+        mediaService,
+        detectionTracker,
+        zoneResultProducer,
+        undefined,
+        zoneScheduleService,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        faceCoordinator,
+      );
+      consumer.connect();
+
+      return { aiSubmitSpy, resolveContinuationSpy };
+    }
+
+    function computeOutsideScheduleWindow(
+      observedAt: Date,
+      timezone: string,
+    ): { activeFrom: string; activeTo: string } {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: timezone,
+        hour: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(observedAt);
+      const currentHour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
+      const startHour = (currentHour + 2) % 24;
+      const endHour = (currentHour + 3) % 24;
+      return {
+        activeFrom: `${String(startHour).padStart(2, '0')}:00`,
+        activeTo: `${String(endHour).padStart(2, '0')}:00`,
+      };
+    }
+
+    it('resolves RESTRICTED_ZONE P1 and waitForFrameMs = 0 against real zones + events DB when entering an active RESTRICTED zone', async () => {
+      const zonesRepo = new ZonesRepository(pool);
+      const { zone, version } = await zonesRepo.create(cameraId, {
+        name: 'Khu vực cấm ban công',
+        slug: 'restricted_balcony',
+        zoneType: 'RESTRICTED',
+        polygon: [
+          [0.1, 0.1],
+          [0.5, 0.1],
+          [0.5, 0.5],
+        ],
+        minDwellSeconds: 2,
+        activeFrom: null,
+        activeTo: null,
+        isEnabled: true,
+      });
+      const appliedVersion = await markCameraZoneConfigSynced(cameraId);
+      expect(appliedVersion).toBe(version);
+
+      publisher = await connectMqttClient(brokerUrl);
+      const { aiSubmitSpy, resolveContinuationSpy } = startZoneAwareConsumer();
+      await waitForSubscription();
+
+      const trackId = `m4-restricted-${randomUUID()}`;
+      const frameTime = Math.floor(Date.now() / 1000);
+      const payload = JSON.stringify({
+        type: 'new',
+        after: {
+          id: trackId,
+          camera: 'cam_living_room',
+          frame_time: frameTime,
+          label: 'person',
+          score: 0.91,
+          current_zones: ['restricted_balcony'],
+          has_snapshot: false,
+          has_clip: false,
+        },
+      });
+
+      await publish(publisher, MQTT_TOPIC_FRIGATE, payload);
+      await waitUntil(async () => {
+        const res = await pool.query<{ ai_label: string | null }>(
+          'SELECT ai_label FROM events WHERE track_id = $1;',
+          [trackId],
+        );
+        return res.rows[0]?.ai_label === 'RESTRICTED_ZONE';
+      }, 'Không ghi nhận RESTRICTED_ZONE từ M4_ZONE receipt');
+
+      const eventResult = await pool.query<RestrictedEventRow>(
+        `SELECT id, event_type, status, priority, zone_id, zone_name,
+                ai_label, confidence, aggregate_version
+         FROM events
+         WHERE track_id = $1
+         LIMIT 1;`,
+        [trackId],
+      );
+      expect(eventResult.rows).toHaveLength(1);
+      const eventRow = eventResult.rows[0];
+      expect(eventRow).toMatchObject({
+        event_type: 'RESTRICTED_ZONE',
+        priority: 'P1',
+        zone_id: zone.id,
+        zone_name: 'Khu vực cấm ban công',
+        ai_label: 'RESTRICTED_ZONE',
+      });
+      expect(Number(eventRow?.confidence)).toBe(0.91);
+      expect(Number(eventRow?.aggregate_version)).toBe(1);
+
+      const receiptResult = await pool.query<ReceiptRow>(
+        `SELECT module, observation_id, status, payload
+         FROM event_ai_result_receipts
+         WHERE event_id = $1;`,
+        [eventRow?.id],
+      );
+      expect(receiptResult.rows).toHaveLength(1);
+      expect(receiptResult.rows[0]).toMatchObject({
+        module: 'M4_ZONE',
+        observation_id: `zone:${zone.id}`,
+        status: 'PROCESSED',
+      });
+      expect(receiptResult.rows[0]?.payload.results?.[0]).toMatchObject({
+        label: 'RESTRICTED_ZONE',
+        metadata: expect.objectContaining({
+          zoneId: zone.id,
+          zoneConfigVersion: appliedVersion,
+          dwellEvidence: 'FRIGATE_CURRENT_ZONE_LOITERING',
+        }),
+      });
+
+      expect(resolveContinuationSpy).toHaveBeenCalledTimes(1);
+      expect(resolveContinuationSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: trackId }),
+        expect.objectContaining({ id: cameraId }),
+        0,
+      );
+      expect(aiSubmitSpy).toHaveBeenCalledTimes(1);
+      expect(aiSubmitSpy).toHaveBeenCalledWith(
+        eventRow?.id,
+        expect.objectContaining({
+          module: 'M4_ZONE',
+          revision: 1,
+        }),
+      );
+    });
+
+    it('does not force RESTRICTED_ZONE P1 or waitForFrameMs = 0 for REST_AREA or outside-schedule RESTRICTED zones', async () => {
+      const zonesRepo = new ZonesRepository(pool);
+      const frameTime = Math.floor(Date.now() / 1000);
+      const outsideWindow = computeOutsideScheduleWindow(
+        new Date(frameTime * 1000),
+        'Asia/Ho_Chi_Minh',
+      );
+
+      await zonesRepo.create(cameraId, {
+        name: 'Ghế nghỉ phòng khách',
+        slug: 'rest_sofa',
+        zoneType: 'REST_AREA',
+        polygon: [
+          [0.2, 0.2],
+          [0.4, 0.2],
+          [0.4, 0.4],
+        ],
+        minDwellSeconds: 2,
+        activeFrom: null,
+        activeTo: null,
+        isEnabled: true,
+      });
+      await zonesRepo.create(cameraId, {
+        name: 'Vùng cấm ngoài giờ',
+        slug: 'restricted_off_hours',
+        zoneType: 'RESTRICTED',
+        polygon: [
+          [0.6, 0.6],
+          [0.8, 0.6],
+          [0.8, 0.8],
+        ],
+        minDwellSeconds: 2,
+        activeFrom: outsideWindow.activeFrom,
+        activeTo: outsideWindow.activeTo,
+        isEnabled: true,
+      });
+      await markCameraZoneConfigSynced(cameraId);
+
+      publisher = await connectMqttClient(brokerUrl);
+      const { aiSubmitSpy, resolveContinuationSpy } = startZoneAwareConsumer();
+      await waitForSubscription();
+
+      const restTrackId = `m4-rest-${randomUUID()}`;
+      const offHoursTrackId = `m4-offhours-${randomUUID()}`;
+
+      await publish(
+        publisher,
+        MQTT_TOPIC_FRIGATE,
+        JSON.stringify({
+          type: 'new',
+          after: {
+            id: restTrackId,
+            camera: 'cam_living_room',
+            frame_time: frameTime,
+            label: 'person',
+            score: 0.86,
+            current_zones: ['rest_sofa'],
+            has_snapshot: false,
+            has_clip: false,
+          },
+        }),
+      );
+      await publish(
+        publisher,
+        MQTT_TOPIC_FRIGATE,
+        JSON.stringify({
+          type: 'new',
+          after: {
+            id: offHoursTrackId,
+            camera: 'cam_living_room',
+            frame_time: frameTime,
+            label: 'person',
+            score: 0.88,
+            current_zones: ['restricted_off_hours'],
+            has_snapshot: false,
+            has_clip: false,
+          },
+        }),
+      );
+
+      await waitUntil(
+        async () =>
+          (await countEventsByTrackId(restTrackId)) === 1 &&
+          (await countEventsByTrackId(offHoursTrackId)) === 1,
+        'Không tạo đủ event cho REST_AREA và zone ngoài lịch',
+      );
+
+      const rowsResult = await pool.query<RestrictedEventRow>(
+        `SELECT id, event_type, status, priority, zone_id, zone_name,
+                ai_label, confidence, aggregate_version
+         FROM events
+         WHERE track_id = ANY($1::text[])
+         ORDER BY created_at ASC;`,
+        [[restTrackId, offHoursTrackId]],
+      );
+      expect(rowsResult.rows).toHaveLength(2);
+      for (const row of rowsResult.rows) {
+        expect(row).toMatchObject({
+          event_type: 'PERSON_DETECTED',
+          priority: 'P3',
+          zone_id: null,
+          ai_label: null,
+        });
+      }
+
+      const receiptsCount = await pool.query<EventCountRow>(
+        'SELECT COUNT(*)::int AS count FROM event_ai_result_receipts;',
+      );
+      expect(receiptsCount.rows[0]?.count).toBe(0);
+      expect(aiSubmitSpy).not.toHaveBeenCalled();
+
+      expect(resolveContinuationSpy).toHaveBeenCalledTimes(2);
+      expect(resolveContinuationSpy).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ id: restTrackId }),
+        expect.objectContaining({ id: cameraId }),
+        1000,
+      );
+      expect(resolveContinuationSpy).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ id: offHoursTrackId }),
+        expect.objectContaining({ id: cameraId }),
+        1000,
+      );
+    });
   });
 });

@@ -307,12 +307,12 @@ export class CamerasRepository {
       )
       ON CONFLICT (camera_id) DO UPDATE SET
         source_type = COALESCE($2::camera_source_type_enum, camera_sources.source_type),
-        rtsp_url = CASE WHEN $3::text IS NOT NULL THEN $3::text ELSE camera_sources.rtsp_url END,
-        video_object_key = CASE WHEN $4::text IS NOT NULL THEN $4::text ELSE camera_sources.video_object_key END,
-        video_original_name = CASE WHEN $5::text IS NOT NULL THEN $5::text ELSE camera_sources.video_original_name END,
+        rtsp_url = CASE WHEN $10::boolean THEN $3::text ELSE camera_sources.rtsp_url END,
+        video_object_key = CASE WHEN $11::boolean THEN $4::text ELSE camera_sources.video_object_key END,
+        video_original_name = CASE WHEN $12::boolean THEN $5::text ELSE camera_sources.video_original_name END,
         video_loop = COALESCE($6::boolean, camera_sources.video_loop),
         transport = COALESCE($7::camera_transport_enum, camera_sources.transport),
-        webcam_device_label = CASE WHEN $8::text IS NOT NULL THEN $8::text ELSE camera_sources.webcam_device_label END,
+        webcam_device_label = CASE WHEN $13::boolean THEN $8::text ELSE camera_sources.webcam_device_label END,
         status = COALESCE($9::camera_source_status_enum, camera_sources.status),
         last_error_code = CASE WHEN $9 IS NULL THEN camera_sources.last_error_code ELSE NULL END,
         last_error_message = CASE WHEN $9 IS NULL THEN camera_sources.last_error_message ELSE NULL END,
@@ -330,6 +330,10 @@ export class CamerasRepository {
       data.transport ?? null,
       data.webcam_device_label ?? null,
       data.status ?? null,
+      data.rtsp_url !== undefined,
+      data.video_object_key !== undefined,
+      data.video_original_name !== undefined,
+      data.webcam_device_label !== undefined,
     ];
 
     const result = await this.pool.query<CameraSourceRecord>(query, values);

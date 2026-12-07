@@ -115,6 +115,40 @@ describe('CamerasRepository', () => {
 
     pool.query.mockResolvedValueOnce({ rows: [{ camera_id: cameraId }] });
     await repo.upsertSource(cameraId, {});
+    expect(pool.query).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        'CASE WHEN $10::boolean THEN $3::text ELSE camera_sources.rtsp_url END',
+      ),
+      [cameraId, null, null, null, null, null, null, null, null, false, false, false, false],
+    );
+
+    pool.query.mockResolvedValueOnce({ rows: [{ camera_id: cameraId }] });
+    await repo.upsertSource(cameraId, {
+      video_object_key: null,
+      video_original_name: null,
+      status: 'NOT_CONFIGURED',
+    });
+    expect(pool.query).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        'CASE WHEN $11::boolean THEN $4::text ELSE camera_sources.video_object_key END',
+      ),
+      [
+        cameraId,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'NOT_CONFIGURED',
+        false,
+        true,
+        true,
+        false,
+      ],
+    );
+
     pool.query.mockResolvedValueOnce({ rows: [{ camera_id: cameraId }] });
     await repo.upsertSource(cameraId, {
       source_type: 'RTSP',
@@ -126,6 +160,40 @@ describe('CamerasRepository', () => {
       webcam_device_label: 'Front',
       status: 'ONLINE',
     });
+    expect(pool.query).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        'CASE WHEN $13::boolean THEN $8::text ELSE camera_sources.webcam_device_label END',
+      ),
+      [
+        cameraId,
+        'RTSP',
+        'rtsp://cam',
+        'k',
+        'v.mp4',
+        false,
+        'UDP',
+        'Front',
+        'ONLINE',
+        true,
+        true,
+        true,
+        true,
+      ],
+    );
+
+    pool.query.mockResolvedValueOnce({ rows: [{ camera_id: cameraId }] });
+    await repo.upsertSource(cameraId, {
+      rtsp_url: null,
+      video_object_key: null,
+      video_original_name: null,
+      webcam_device_label: null,
+    });
+    expect(pool.query).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        'CASE WHEN $12::boolean THEN $5::text ELSE camera_sources.video_original_name END',
+      ),
+      [cameraId, null, null, null, null, null, null, null, null, true, true, true, true],
+    );
 
     pool.query.mockResolvedValueOnce({ rows: [{ camera_id: cameraId }] });
     await expect(repo.findFrigateSettingsByCameraId(cameraId)).resolves.toBeTruthy();

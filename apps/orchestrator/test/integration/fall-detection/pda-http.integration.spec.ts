@@ -597,7 +597,7 @@ describe('PDA HTTP integration with migrated PostgreSQL', () => {
     expect(await readdir(videoDirectory!)).toEqual([]);
   });
 
-  it.failing('PDA-CAM-016-02 rejects an empty MP4 (known gap: currently returns 201)', async () => {
+  it('PDA-CAM-016-02 rejects an empty MP4', async () => {
     const cameraId = await seedCamera(owner.id, 'pda_empty_upload');
     await pool.query('UPDATE cameras SET is_enabled=false WHERE id=$1', [cameraId]);
     const body = new FormData();
