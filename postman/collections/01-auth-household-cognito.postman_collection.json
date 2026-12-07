@@ -1,0 +1,1561 @@
+{
+  "info": {
+    "_postman_id": "10000000-0000-4000-8000-000000000001",
+    "name": "CameraAI API 01 - Auth, Household & Cognito OIDC (Cum 1 - DA)",
+    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "orchestratorBaseUrl",
+      "value": "http://localhost:3001/api/v1"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "authProvider",
+      "value": "jwt"
+    },
+    {
+      "key": "cognitoAuthority",
+      "value": ""
+    },
+    {
+      "key": "cognitoClientId",
+      "value": ""
+    },
+    {
+      "key": "cognitoDomain",
+      "value": ""
+    },
+    {
+      "key": "cognitoRegion",
+      "value": "ap-southeast-1"
+    },
+    {
+      "key": "cognitoScope",
+      "value": "openid email profile"
+    },
+    {
+      "key": "cognitoRedirectUri",
+      "value": ""
+    },
+    {
+      "key": "cognitoRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectAccessToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoDirectRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "cognitoIdToken",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "viewerEmail",
+      "value": ""
+    },
+    {
+      "key": "viewerPassword",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "viewerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "internalToken",
+      "value": ""
+    },
+    {
+      "key": "aiInternalToken",
+      "value": ""
+    },
+    {
+      "key": "ownerUserId",
+      "value": ""
+    },
+    {
+      "key": "residentUserId",
+      "value": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "key": "cameraId",
+      "value": ""
+    },
+    {
+      "key": "createdCameraId",
+      "value": ""
+    },
+    {
+      "key": "cameraSlug",
+      "value": "cam_living_room"
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "createdZoneId",
+      "value": ""
+    },
+    {
+      "key": "createdContactId",
+      "value": ""
+    },
+    {
+      "key": "tempZoneSlug",
+      "value": "pm_rest_default"
+    },
+    {
+      "key": "knownFaceId",
+      "value": ""
+    },
+    {
+      "key": "createdKnownFaceId",
+      "value": ""
+    },
+    {
+      "key": "faceTestScopeId",
+      "value": "00000000-0000-4000-8000-000000000099"
+    },
+    {
+      "key": "faceEmbedBase64",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "sosEventId",
+      "value": ""
+    },
+    {
+      "key": "aiResultId",
+      "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "wellnessScheduleId",
+      "value": ""
+    },
+    {
+      "key": "createdScheduleId",
+      "value": ""
+    },
+    {
+      "key": "wellnessCheckId",
+      "value": ""
+    },
+    {
+      "key": "faceModelVersion",
+      "value": "yunet-2023mar-sface-2021dec"
+    },
+    {
+      "key": "faceImagePath",
+      "value": ""
+    },
+    {
+      "key": "poseImagePath",
+      "value": ""
+    },
+    {
+      "key": "fireImagePath",
+      "value": ""
+    },
+    {
+      "key": "invalidImageFilePath",
+      "value": ""
+    },
+    {
+      "key": "poseNowIso",
+      "value": "2026-10-19T00:00:00.000Z"
+    },
+    {
+      "key": "poseFrameId",
+      "value": "pm-pose-1"
+    },
+    {
+      "key": "fireNowIso",
+      "value": "2026-10-26T00:00:00.000Z"
+    },
+    {
+      "key": "fireFrameId",
+      "value": "pm-fire-1"
+    },
+    {
+      "key": "todayDate",
+      "value": "2026-12-04"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Auth & Household (US-05 / US-25)",
+      "description": "Luong dang nhap, refresh token, lay thong tin user, household va AI modules. Copy tu auth.controller.spec.ts, auth.service.spec.ts, household-ai-modules.spec.ts.",
+      "item": [
+        {
+          "name": "AUTH-001: /auth/me without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Negative test: endpoint bao ve JWT phai tra 401 khi thieu Bearer token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-002: Login with wrong password rejected (401 jwt / 409 cognito)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/login",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Negative test: sai mat khau tra 401 (JWT mode) hoac 409 (Cognito mode)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [401, 409]', () => pm.expect([401, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-003: Login Admin & save accessToken/refreshToken",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/login",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dang nhap tai khoan dev (dung adminEmail / adminPassword tu file environment local). Luu accessToken, refreshToken va ownerUserId. Luu y: o moi truong Cognito (staging/prod), endpoint nay tra 409 — hay dan Cognito accessToken vao bien environment {{accessToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "pm.test('Save tokens in JWT mode or skip gracefully in Cognito mode', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(b.refreshToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(b.tokenType).to.eql('Bearer');",
+                  "    pm.expect(b.user.email).to.be.a('string');",
+                  "    pm.environment.set('accessToken', b.accessToken);",
+                  "    pm.environment.set('refreshToken', b.refreshToken);",
+                  "    pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', b.refreshToken);",
+                  "    pm.collectionVariables.set('ownerUserId', b.user.id);",
+                  "  } else {",
+                  "    console.log('Cognito mode active (409): su dung accessToken da dan thu cong trong Environment.');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-004: Get current user profile (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Xac minh accessToken hop le va tra ve ho so user."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Current user profile valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.expect(b.email).to.be.a('string');",
+                  "  pm.expect(['ADMIN', 'CAREGIVER', 'VIEWER']).to.include(b.role);",
+                  "  pm.collectionVariables.set('ownerUserId', b.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-005: Refresh token rotation (/auth/refresh)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/refresh",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "refresh"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu auth.controller.spec.ts: doi refreshToken lay cap token moi (chi ap dung JWT local; Cognito tra 409)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "pm.test('Rotated tokens saved in JWT mode', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(b.refreshToken).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('accessToken', b.accessToken);",
+                  "    pm.environment.set('refreshToken', b.refreshToken);",
+                  "    pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', b.refreshToken);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-006: /auth/logout without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/logout",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "logout"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-001: Get household summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household"]
+            },
+            "description": "Lay thong tin tong quan ho gia dinh, thanh vien va danh ba khan cap."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Household summary returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  if (Array.isArray(b.members)) {",
+                  "    const viewer = b.members.find((m) => m.role === 'VIEWER');",
+                  "    const target = viewer || b.members[0];",
+                  "    if (target && target.id) pm.collectionVariables.set('residentUserId', target.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-002: Get household AI modules toggles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/ai-modules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "ai-modules"]
+            },
+            "description": "Copy tu household-ai-modules.spec.ts: kiem tra cac co m1Face, m2aFall, m3Fire, m4Zone, m5Wellness."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('AI modules flags present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b).to.have.property('m1Face');",
+                  "  pm.expect(b).to.have.property('m2aFall');",
+                  "  pm.expect(b).to.have.property('m3Fire');",
+                  "  pm.expect(b).to.have.property('m4Zone');",
+                  "  pm.expect(b).to.have.property('m5Wellness');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-003: Get household escalation rules",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/escalation-rules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "escalation-rules"]
+            },
+            "description": "Doc danh sach nguong leo thang cua ho gia dinh hien tai."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Household escalation rules returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data || b).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-004: PUT /household/ai-modules rejects missing fields (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/ai-modules",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "ai-modules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"m1Face\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-005: PUT /household/settings rejects retentionDays=999 (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/settings",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "settings"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"retentionDays\": 999,\n  \"storageQuotaGb\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-006: PUT /household/escalation-rules/:eventType stale version returns 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/escalation-rules/FALL_DETECTED",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "escalation-rules", "FALL_DETECTED"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tLow\": 0.55,\n  \"tHigh\": 0.75,\n  \"tWaitSeconds\": 60,\n  \"expectedVersion\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-007: POST /household/contacts rejects invalid phone format (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/contacts",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "contacts"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bad Contact\",\n  \"phone\": \"invalid-phone\",\n  \"priority\": 3,\n  \"isEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-008: Contact CRUD - create temporary contact (201 or 409 if priority used)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/contacts",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "contacts"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Temp Contact\",\n  \"phone\": \"+84901234567\",\n  \"priority\": 3,\n  \"isEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [201, 409]', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "pm.test('Capture createdContactId when created', () => {",
+                  "  if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('createdContactId', pm.response.json().id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-009: Contact CRUD - update contact (200 or 404)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/contacts/{{createdContactId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "contacts", "{{createdContactId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Temp Contact Updated\",\n  \"phone\": \"+84901234568\",\n  \"priority\": 3,\n  \"isEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-010: Contact CRUD - delete temporary contact (204 or 404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/contacts/{{createdContactId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "contacts", "{{createdContactId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [204, 404]', () => pm.expect([204, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-011: POST /household/members rejects short password (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/members",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "members"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"bad-member@camerai.local\",\n  \"fullName\": \"Bad Member\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-012: PUT /household/members/:id/cameras unknown member returns 404",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/members/00000000-0000-4000-8000-000000000999/cameras",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "members", "00000000-0000-4000-8000-000000000999", "cameras"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"grants\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HOUSEHOLD-013: DELETE /household/members/:id unknown member returns 404",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household/members/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household", "members", "00000000-0000-4000-8000-000000000999"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACCOUNT-001: Get own account settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/account",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["account"]
+            },
+            "description": "Lay thong tin tai khoan va tuy chon thong bao ca nhan."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01B - Cognito Auth & OIDC (US-25)",
+      "description": "Kiem thu dang nhap AWS Cognito cho Staging/Production/Cloud: OIDC discovery, JWKS, USER_PASSWORD_AUTH (InitiateAuth), OAuth2 PKCE (nut Get New Access Token trong Postman), Refresh Token va cac ca tu choi token sai (ID token, thieu scope openid, tampered JWT). Copy tu cognito-verifier.spec.ts & tools/cd/smoke.sh.",
+      "item": [
+        {
+          "name": "COGNITO-001: Read /auth/config & assert Cognito settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/config",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "config"]
+            },
+            "description": "Xac nhan backend dang chay provider=cognito va trich xuat authority, clientId, domain, scope."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cognito provider & metadata present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.provider).to.eql('cognito');",
+                  "  pm.expect(b.cognito).to.be.an('object');",
+                  "  pm.expect(b.cognito.authority).to.include('cognito-idp.');",
+                  "  pm.expect(b.cognito.clientId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.cognito.domain).to.include('https://');",
+                  "  pm.expect(b.cognito.scope).to.include('openid');",
+                  "  pm.collectionVariables.set('cognitoAuthority', b.cognito.authority);",
+                  "  pm.collectionVariables.set('cognitoClientId', b.cognito.clientId);",
+                  "  pm.collectionVariables.set('cognitoDomain', b.cognito.domain);",
+                  "  pm.collectionVariables.set('cognitoScope', b.cognito.scope);",
+                  "  const m = b.cognito.authority.match(/cognito-idp\\.([^.]+)\\.amazonaws\\.com/);",
+                  "  if (m) pm.collectionVariables.set('cognitoRegion', m[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-002: OIDC Discovery (.well-known/openid-configuration)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cognitoAuthority}}/.well-known/openid-configuration",
+              "host": ["{{cognitoAuthority}}"],
+              "path": [".well-known", "openid-configuration"]
+            },
+            "description": "Kiem tra Cognito User Pool ho tro OIDC + PKCE (S256) va RS256."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('OIDC discovery supports RS256 & PKCE S256', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.authorization_endpoint).to.include('/oauth2/authorize');",
+                  "  pm.expect(b.token_endpoint).to.include('/oauth2/token');",
+                  "  pm.expect(b.jwks_uri).to.include('jwks.json');",
+                  "  pm.expect(b.id_token_signing_alg_values_supported).to.include('RS256');",
+                  "  pm.expect(b.code_challenge_methods_supported).to.include('S256');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-003: Fetch Cognito JWKS public keys",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cognitoAuthority}}/.well-known/jwks.json",
+              "host": ["{{cognitoAuthority}}"],
+              "path": [".well-known", "jwks.json"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JWKS contains RSA RS256 signing keys', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.keys).to.be.an('array').and.not.empty;",
+                  "  pm.expect(b.keys[0].kty).to.eql('RSA');",
+                  "  pm.expect(b.keys[0].alg).to.eql('RS256');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-004: Direct Login via Cognito USER_PASSWORD_AUTH (InitiateAuth)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+              }
+            ],
+            "url": {
+              "raw": "https://cognito-idp.{{cognitoRegion}}.amazonaws.com/",
+              "host": ["https:"],
+              "path": ["cognito-idp.{{cognitoRegion}}.amazonaws.com"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AuthFlow\": \"USER_PASSWORD_AUTH\",\n  \"ClientId\": \"{{cognitoClientId}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{adminEmail}}\",\n    \"PASSWORD\": \"{{adminPassword}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dang nhap truc tiep voi AWS Cognito User Pool bang email/password (tuong duong aws cognito-idp initiate-auth trong smoke.sh). Luu y: token tu InitiateAuth khong mang scope openid nen chi dung xac minh credential va test ca am tinh COGNITO-008/009; de goi /auth/me hay dung COGNITO-006 (OAuth2 PKCE) hoac COGNITO-007 (refresh_token)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cognito InitiateAuth returned AccessToken, IdToken, RefreshToken', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.AuthenticationResult).to.be.an('object');",
+                  "  pm.expect(b.AuthenticationResult.AccessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.AuthenticationResult.IdToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.AuthenticationResult.RefreshToken).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('cognitoDirectAccessToken', b.AuthenticationResult.AccessToken);",
+                  "  pm.collectionVariables.set('cognitoIdToken', b.AuthenticationResult.IdToken);",
+                  "  pm.collectionVariables.set('cognitoDirectRefreshToken', b.AuthenticationResult.RefreshToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-005: Negative - Cognito wrong password returns NotAuthorizedException",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+              }
+            ],
+            "url": {
+              "raw": "https://cognito-idp.{{cognitoRegion}}.amazonaws.com/",
+              "host": ["https:"],
+              "path": ["cognito-idp.{{cognitoRegion}}.amazonaws.com"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AuthFlow\": \"USER_PASSWORD_AUTH\",\n  \"ClientId\": \"{{cognitoClientId}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{adminEmail}}\",\n    \"PASSWORD\": \"WrongCognitoPassword123!\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Cognito returns NotAuthorizedException', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.__type).to.include('NotAuthorizedException');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-006: OAuth2 PKCE Interactive Login -> GET /auth/me (Use \"Get New Access Token\")",
+          "request": {
+            "auth": {
+              "type": "oauth2",
+              "oauth2": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code_with_pkce",
+                  "type": "string"
+                },
+                {
+                  "key": "authUrl",
+                  "value": "{{cognitoDomain}}/oauth2/authorize",
+                  "type": "string"
+                },
+                {
+                  "key": "accessTokenUrl",
+                  "value": "{{cognitoDomain}}/oauth2/token",
+                  "type": "string"
+                },
+                {
+                  "key": "clientId",
+                  "value": "{{cognitoClientId}}",
+                  "type": "string"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{cognitoRedirectUri}}",
+                  "type": "string"
+                },
+                {
+                  "key": "scope",
+                  "value": "{{cognitoScope}}",
+                  "type": "string"
+                },
+                {
+                  "key": "challengeAlgorithm",
+                  "value": "S256",
+                  "type": "string"
+                },
+                {
+                  "key": "client_authentication",
+                  "value": "body",
+                  "type": "string"
+                },
+                {
+                  "key": "addTokenTo",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "DUNG TREN POSTMAN DESKTOP: Mo tab Authorization -> bam nut \"Get New Access Token\" -> dang nhap Cognito Hosted UI -> bam \"Use Token\" -> bam Send. Postman tu dong thuc hien Authorization Code + PKCE (S256) voi scope \"openid email profile\" va goi /auth/me."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Authenticated user profile returned via Cognito OAuth2 PKCE', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.expect(b.email).to.be.a('string');",
+                  "  pm.expect(['ADMIN', 'CAREGIVER', 'VIEWER']).to.include(b.role);",
+                  "  pm.collectionVariables.set('ownerUserId', b.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-007: Exchange Cognito Refresh Token (/oauth2/token) & save accessToken",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoDomain}}/oauth2/token",
+              "host": ["{{cognitoDomain}}"],
+              "path": ["oauth2", "token"]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{cognitoClientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{cognitoRefreshToken}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "description": "Copy tu tools/cd/smoke.sh: doi {{cognitoRefreshToken}} (tu luong OAuth2 PKCE) lay access_token moi co scope openid va tu dong luu vao {{accessToken}} de chay toan bo Collection Runner."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Exchanged Cognito refresh_token for openid access_token', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.token_type).to.eql('Bearer');",
+                  "  pm.environment.set('accessToken', b.access_token);",
+                  "  pm.collectionVariables.set('accessToken', b.access_token);",
+                  "  if (b.id_token) pm.collectionVariables.set('cognitoIdToken', b.id_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-008: Negative - Reject Cognito ID token on /auth/me (401 INVALID_TOKEN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cognitoIdToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Copy tu cognito-verifier.spec.ts: Orchestrator chi chap nhan token_use=access, gui ID token phai bi tu choi 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_TOKEN', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-ORCH-001: POST /auth/cognito-token rejects unknown clientId (400 / 409 jwt)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/cognito-token",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "cognito-token"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"Password@123\",\n  \"clientId\": \"invalid-client-id-check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu cognito-password-auth.service.spec.ts (nhanh main): backend tu choi clientId khong nam trong allowlist voi 400 INVALID_CLIENT_ID (hoac 409 neu dang chay jwt local)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [400, 409]', () => pm.expect([400, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-ORCH-002: POST /auth/cognito-token rejects wrong password (401 / 409 jwt)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/cognito-token",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "cognito-token"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"WrongPassword123!\",\n  \"clientId\": \"{{cognitoClientId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Copy tu cognito-password-auth.service.spec.ts (nhanh main): sai mat khau tra 401 INVALID_CREDENTIALS (hoac 409 neu dang chay jwt local)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [401, 409]', () => pm.expect([401, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-ORCH-003: POST /auth/cognito-token inline login & save accessToken (main)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/cognito-token",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "cognito-token"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"clientId\": \"{{cognitoClientId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Endpoint moi tren nhanh main (AuthController.cognitoToken): proxy server-side toi Cognito USER_PASSWORD_AUTH va tra ve access_token/id_token/refresh_token. Luu tu dong vao {{accessToken}} de chay toan bo Collection Runner tren Cognito!"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "pm.test('Cognito tokens saved when AUTH_PROVIDER=cognito', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.access_token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(b.token_type).to.eql('Bearer');",
+                  "    pm.environment.set('accessToken', b.access_token);",
+                  "    pm.collectionVariables.set('accessToken', b.access_token);",
+                  "    pm.collectionVariables.set('cognitoDirectAccessToken', b.access_token);",
+                  "    if (b.id_token) pm.collectionVariables.set('cognitoIdToken', b.id_token);",
+                  "    if (b.refresh_token) pm.collectionVariables.set('cognitoDirectRefreshToken', b.refresh_token);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-009: Verify /auth/me accepts USER_PASSWORD_AUTH access_token on main (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cognitoDirectAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Tren nhanh main, CognitoVerifierService chap nhan scope [\"openid\", \"aws.cognito.signin.user.admin\"], nen access_token tu POST /auth/cognito-token hoac InitiateAuth goi duoc /auth/me (200 OK; tra 403 neu user Cognito chua map cognito_sub trong DB)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));",
+                  "pm.test('Token accepted by CognitoVerifierService on main', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.id).to.be.a('string');",
+                  "    pm.expect(['ADMIN', 'CAREGIVER', 'VIEWER']).to.include(b.role);",
+                  "  } else {",
+                  "    pm.expect(pm.response.json().error.code).to.eql('USER_NOT_PROVISIONED');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-010: Negative - Local /auth/login rejected in Cognito mode (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/login",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Xac nhan endpoint local /auth/login tra 409 AUTH_PROVIDER_MISMATCH khi he thong bat Cognito."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is AUTH_PROVIDER_MISMATCH', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AUTH_PROVIDER_MISMATCH');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COGNITO-011: Negative - Tampered / invalid JWT rejected on /auth/me (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer local.invalid.signature"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_TOKEN', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
