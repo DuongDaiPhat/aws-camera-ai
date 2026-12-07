@@ -30,4 +30,59 @@ describe('essential fire event information', () => {
     ])
       expect(html).toContain(value);
   });
+
+  it('renders NOTIFIED/RESOLVED/CLOSED status tones, statusHistory lastUpdate, and null fallbacks', () => {
+    const resolvedEvent = toUIEventItem({
+      id: 'fire-res',
+      eventType: 'FIRE_SMOKE_DETECTED',
+      status: 'RESOLVED',
+      priority: 'P0',
+      detectedAt: '2026-10-27T09:06:43Z',
+      confidence: null,
+    });
+    const resolvedHtml = renderToStaticMarkup(
+      <FireEventSummary
+        event={resolvedEvent}
+        detail={{
+          ...resolvedEvent,
+          source: 'AI_SERVICE',
+          trackId: null,
+          aiResults: [],
+          media: [],
+          statusHistory: [
+            {
+              fromStatus: 'NOTIFIED',
+              toStatus: 'RESOLVED',
+              createdAt: '2026-10-27T09:08:00Z',
+              actorName: 'Minh',
+              actorType: 'USER',
+            },
+          ],
+        }}
+        statusLabel="Đã xác nhận an toàn"
+      />,
+    );
+    expect(resolvedHtml).toContain('Chưa gán camera');
+    expect(resolvedHtml).toContain('Chưa gán khu vực');
+    expect(resolvedHtml).toContain('Đang đồng bộ…');
+    expect(resolvedHtml).toContain('Minh');
+
+    const notifiedHtml = renderToStaticMarkup(
+      <FireEventSummary
+        event={{ ...resolvedEvent, status: 'NOTIFIED' }}
+        detail={null}
+        statusLabel="Chờ xác nhận"
+      />,
+    );
+    expect(notifiedHtml).toContain('Chờ xác nhận');
+
+    const closedHtml = renderToStaticMarkup(
+      <FireEventSummary
+        event={{ ...resolvedEvent, status: 'CLOSED' }}
+        detail={null}
+        statusLabel="Đã đóng"
+      />,
+    );
+    expect(closedHtml).toContain('Đã đóng');
+  });
 });

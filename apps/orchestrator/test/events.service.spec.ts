@@ -514,4 +514,69 @@ describe('EventsService (US-06)', () => {
       expect(dto3.isFalseAlarm).toBe('invalid');
     });
   });
+
+  describe('triggerSos, publishCommittedUpdate, permission Forbidden, and SSE error resilience', () => {
+    it('forbids viewing event when actor is not allowed, publishes committed updates, and triggers SOS', async () => {
+      eventsRepository.findEventDetailById.mockResolvedValueOnce({ id: 'evt-hidden' } as never);
+      (eventsRepository as unknown as { canViewEvent: jest.Mock }).canViewEvent = jest
+        .fn()
+        .mockResolvedValueOnce(false);
+      await expect(
+        service.getEvent('evt-hidden', {
+          sub: 'u1',
+          email: 'caregiver@test',
+          role: 'CAREGIVER',
+          tokenType: 'access',
+          jti: 'jti-1',
+        }),
+      ).rejects.toThrow('Bạn không có quyền xem yêu cầu này');
+
+      const sosRecord = {
+        ...mockRecord,
+        id: 'sos-1',
+        event_type: 'WELLNESS_TIMEOUT' as const,
+        status: 'ESCALATED' as const,
+        priority: 'P1' as const,
+      };
+      (eventsRepository as unknown as { createSosEvent: jest.Mock }).createSosEvent = jest
+        .fn()
+        .mockResolvedValueOnce('sos-1')
+        .mockResolvedValueOnce('sos-missing');
+      eventsRepository.findEventSummaryById
+        .mockResolvedValueOnce(sosRecord)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(sosRecord);
+
+      const sosSummary = await service.triggerSos('viewer-1', { note: 'Can giup' });
+      expect(sosSummary.id).toBe('sos-1');
+
+      await expect(service.triggerSos('viewer-1', {})).rejects.toThrow(NotFoundException);
+
+      await service.publishCommittedUpdate('sos-1');
+    });
+
+    it('drops SSE events safely when canReceiveEvent rejects', async () => {
+      const { firstValueFrom, timer, take } = await import('rxjs');
+      tokenService.verifyAccessToken.mockResolvedValueOnce({
+        sub: 'u1',
+        email: 'u1@test',
+        role: 'VIEWER',
+        tokenType: 'access',
+        jti: 'j1',
+      });
+      (eventsRepository as unknown as { canReceiveEvent: jest.Mock }).canReceiveEvent = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('db fail'))
+        .mockResolvedValueOnce(true);
+
+      const stream$ = await service.streamEvents('valid-token');
+      const received: unknown[] = [];
+      const sub = stream$.pipe(take(1)).subscribe((msg) => received.push(msg));
+      service.emitEvent({ id: 'e-fail' } as never, 'event.created', ['u1']);
+      service.emitEvent({ id: 'e-ok' } as never, 'event.created', ['u1']);
+      await firstValueFrom(timer(30));
+      sub.unsubscribe();
+      expect(received).toHaveLength(1);
+    });
+  });
 });

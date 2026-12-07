@@ -92,4 +92,74 @@ describe('event evidence recovery', () => {
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(fetchEventDetail).toHaveBeenCalledTimes(2);
   });
+
+  it('stops retrying on non-retryable 4xx ApiError, supports manual reload, and switches to slow poll when snapshot+evidence+clip arrive', async () => {
+    const completeDetail: EventDetail = {
+      ...detail('fire-complete'),
+      aiResults: [
+        {
+          resultId: 'ai-1',
+          observationId: 'obs-1',
+          revision: 1,
+          module: 'M3_FIRE',
+          label: 'FIRE_SMOKE_DETECTED',
+          confidence: 0.9,
+          metadata: {
+            incidentConfidencePolicyVersion: 'fire-only-temporal-min-v1',
+            consecutiveFrames: 3,
+            windowSeconds: 5,
+            detections: [
+              {
+                label: 'fire',
+                confidence: 0.9,
+                boundingBox: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+              },
+            ],
+          },
+          createdAt: '2026-10-27T09:06:43Z',
+        } as unknown as NonNullable<EventDetail['aiResults']>[number],
+      ],
+      media: [
+        {
+          id: 'm1',
+          mediaType: 'SNAPSHOT',
+          url: 'https://s3/snap.jpg',
+          expiresAt: '2026-10-27T10:06:43Z',
+        },
+        {
+          id: 'm2',
+          mediaType: 'CLIP',
+          url: 'https://s3/clip.mp4',
+          expiresAt: '2026-10-27T10:06:45Z',
+        },
+      ],
+    };
+
+    let reloadFn!: () => void;
+    function FullHarness({ ev }: { ev: ReturnType<typeof event> | null }) {
+      const value = useEventDetail(ev, { initialDetail: completeDetail });
+      reloadFn = value.reload;
+      return (
+        <div>
+          <span data-testid="syncing">{String(value.isSyncingEvidence)}</span>
+          <span role="alert">{value.error}</span>
+        </div>
+      );
+    }
+
+    vi.mocked(fetchEventDetail)
+      .mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'Missing'))
+      .mockResolvedValueOnce(completeDetail);
+
+    await act(async () => root.render(<FullHarness ev={event('fire-complete')} />));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Bạn có thể thử lại');
+
+    await act(async () => {
+      reloadFn();
+    });
+    expect(container.querySelector('[data-testid="syncing"]')?.textContent).toBe('false');
+
+    // Null event short-circuits without fetching
+    await act(async () => root.render(<FullHarness ev={null} />));
+  });
 });

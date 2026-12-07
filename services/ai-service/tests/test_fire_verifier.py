@@ -1,6 +1,6 @@
 """Tests for Stage-2 local ONNX context classifier (`FireVerifier`) and FireService integration."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -158,3 +158,170 @@ def test_model_manifest_registers_stage2_fire_verifier_metadata() -> None:
     assert verifier["sizeBytes"] > 0
     sha256 = verifier["sha256"]
     assert len(sha256) == 64 and all(ch in "0123456789abcdef" for ch in sha256)
+
+
+def test_verifier_load_validation_branches_and_crop_edge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    from app.services import fire_verifier as fv
+
+    # Empty image crop fallback
+    empty_crop = extract_context_crop(
+        np.zeros((0, 0, 3), dtype=np.uint8),
+        FireBoundingBox(x=0.1, y=0.1, width=0.2, height=0.2),
+    )
+    assert empty_crop.shape == (VERIFIER_INPUT_SIZE, VERIFIER_INPUT_SIZE, 3)
+
+    # Invalid SHA-256 format rejected
+    v_bad_sha = FireVerifier(
+        Settings(_env_file=None, fire_verifier_enabled=True, fire_verifier_model_sha256="short")
+    )
+    assert v_bad_sha.is_loaded is False
+    with pytest.raises(FireDetectorError) as err:
+        v_bad_sha._load()
+    assert err.value.code == "MODEL_NOT_LOADED"
+
+    model_file = tmp_path / "verifier.onnx"
+    model_file.write_bytes(b"verifier-bytes")
+    digest = hashlib.sha256(b"verifier-bytes").hexdigest()
+
+    def make_session(
+        in_count=1,
+        out_count=1,
+        in_shape=None,
+        out_shape=None,
+        in_type="tensor(float)",
+        out_type="tensor(float)",
+        run_fn=None,
+    ):
+        in_shape = (
+            [1, 3, VERIFIER_INPUT_SIZE, VERIFIER_INPUT_SIZE] if in_shape is None else in_shape
+        )
+        out_shape = [1, 2] if out_shape is None else out_shape
+        return SimpleNamespace(
+            get_inputs=lambda: [
+                SimpleNamespace(name="x", shape=in_shape, type=in_type) for _ in range(in_count)
+            ],
+            get_outputs=lambda: [
+                SimpleNamespace(name="y", shape=out_shape, type=out_type) for _ in range(out_count)
+            ],
+            run=run_fn or (lambda _o, _i: [np.array([[-3.0, 3.0]], dtype=np.float32)]),
+        )
+
+    for bad_sess in [
+        make_session(in_count=2),
+        make_session(in_shape=[1, 3, 128, 128]),
+        make_session(out_shape=[1, 3]),
+        make_session(out_type="tensor(int32)"),
+    ]:
+        monkeypatch.setattr(fv.ort, "InferenceSession", lambda *a, _s=bad_sess, **kw: _s)
+        v = FireVerifier(
+            Settings(
+                _env_file=None,
+                fire_verifier_enabled=True,
+                fire_verifier_model_path=str(model_file),
+                fire_verifier_model_sha256=digest,
+            )
+        )
+        with pytest.raises(FireDetectorError):
+            v._load()
+
+    # Valid load + cached _load() + non-fire & below-threshold pass-through + score_box error
+    valid_sess = make_session(
+        run_fn=lambda _o, _i: (_ for _ in ()).throw(RuntimeError("ort crash"))
+    )
+    monkeypatch.setattr(fv.ort, "InferenceSession", lambda *a, **kw: valid_sess)
+    v_ok = FireVerifier(
+        Settings(
+            _env_file=None,
+            fire_verifier_enabled=True,
+            fire_verifier_model_path=str(model_file),
+            fire_verifier_model_sha256=digest,
+        )
+    )
+    assert v_ok._load() is valid_sess
+    assert v_ok.is_loaded is True
+    assert v_ok._load() is valid_sess  # cached path
+
+    with pytest.raises(FireDetectorError) as inf_err:
+        v_ok.score_box(_sample_image(), FireBoundingBox(x=0.2, y=0.2, width=0.2, height=0.2))
+    assert inf_err.value.code == "FIRE_INFERENCE_FAILED"
+
+    low_fire = FireDetection(
+        label="fire",
+        confidence=0.2,
+        bounding_box=FireBoundingBox(x=0.2, y=0.2, width=0.2, height=0.2),
+    )
+    assert v_ok.filter_detections(_sample_image(), [low_fire]) == [low_fire]
+    assert v_ok.filter_detections(None, [low_fire]) == [low_fire]
+
+
+def test_fire_service_disabled_capacity_timeout_oversize_and_confirmed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.fire_detector import FireImageTooLargeError
+
+    frame = FireFrame(
+        camera_slug="cam-svc", source_session_id="s1", frame_id="f1", observed_at=datetime.now(UTC)
+    )
+
+    # 1. m3_enabled=False -> MODEL_NOT_LOADED
+    disabled_svc = FireService(Settings(_env_file=None, m3_enabled=False))
+    res_disabled = disabled_svc.process(frame, _sample_jpeg())
+    assert res_disabled.error is not None and res_disabled.error.code == "MODEL_NOT_LOADED"
+
+    # 2. Capacity exhausted -> PROVIDER_UNAVAILABLE
+    busy_svc = FireService(
+        Settings(_env_file=None, m3_enabled=True, fire_max_concurrent_requests=1)
+    )
+    busy_svc.slots.acquire(blocking=False)
+    try:
+        res_busy = busy_svc.process(frame, _sample_jpeg())
+        assert res_busy.error is not None and res_busy.error.code == "PROVIDER_UNAVAILABLE"
+    finally:
+        busy_svc.slots.release()
+
+    # 3. Request deadline exceeded -> TIMEOUT + FireImageTooLargeError re-raises and resets tracker
+    svc = FireService(Settings(_env_file=None, m3_enabled=True, fire_request_timeout_ms=1))
+    monkeypatch.setattr(
+        svc.detector, "detect", lambda _d: (_ for _ in ()).throw(FireImageTooLargeError("too big"))
+    )
+    with pytest.raises(FireImageTooLargeError):
+        svc.process(frame, _sample_jpeg())
+
+    def slow_detect(_d):
+        import time
+
+        time.sleep(0.02)
+        return []
+
+    monkeypatch.setattr(svc.detector, "detect", slow_detect)
+    res_timeout = svc.process(frame, _sample_jpeg())
+    assert res_timeout.error is not None and res_timeout.error.code == "TIMEOUT"
+
+    # 4. Successful 3-frame confirmation logs CONFIRMED
+    ok_svc = FireService(Settings(_env_file=None, m3_enabled=True))
+    monkeypatch.setattr(
+        ok_svc.detector,
+        "detect",
+        lambda _d: [
+            FireDetection(
+                label="fire",
+                confidence=0.92,
+                bounding_box=FireBoundingBox(x=0.2, y=0.2, width=0.2, height=0.2),
+            )
+        ],
+    )
+    base_t = datetime.now(UTC)
+    last_res = None
+    for i in range(3):
+        f_i = FireFrame(
+            camera_slug="cam-ok",
+            source_session_id="s1",
+            frame_id=f"f-{i}",
+            observed_at=base_t + timedelta(milliseconds=(i - 2) * 100),
+        )
+        last_res = ok_svc.process(f_i, _sample_jpeg())
+    assert last_res is not None and last_res.confirmed is True

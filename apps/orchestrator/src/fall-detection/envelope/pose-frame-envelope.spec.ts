@@ -138,4 +138,38 @@ describe('unpackPoseFrameEnvelope', () => {
     // Assert
     expect(result).toBeNull();
   });
+
+  it('returns null for empty required fields, malformed persons, or out-of-range boxes', () => {
+    const emptySession = createValidHeader();
+    emptySession.sourceSessionId = '';
+    expect(unpackPoseFrameEnvelope(packEnvelope(emptySession, Buffer.from([])))).toBeNull();
+
+    const nonObjectPerson = { ...createValidHeader(), persons: [null] };
+    expect(unpackPoseFrameEnvelope(packEnvelope(nonObjectPerson, Buffer.from([])))).toBeNull();
+
+    const badPersonFields = createValidHeader();
+    badPersonFields.persons[0] = {
+      trackId: 123 as unknown as string,
+      boundingBox: null as never,
+      observedAt: 1,
+    };
+    expect(unpackPoseFrameEnvelope(packEnvelope(badPersonFields, Buffer.from([])))).toBeNull();
+
+    const emptyTrack = createValidHeader();
+    emptyTrack.persons[0].trackId = '';
+    expect(unpackPoseFrameEnvelope(packEnvelope(emptyTrack, Buffer.from([])))).toBeNull();
+
+    const nonNumBox = createValidHeader();
+    nonNumBox.persons[0].boundingBox = {
+      x: '0.1' as unknown as number,
+      y: 0.2,
+      width: 0.3,
+      height: 0.4,
+    };
+    expect(unpackPoseFrameEnvelope(packEnvelope(nonNumBox, Buffer.from([])))).toBeNull();
+
+    const outOfRangeBox = createValidHeader();
+    outOfRangeBox.persons[0].boundingBox = { x: 0.8, y: 0.2, width: 0.5, height: 0.4 };
+    expect(unpackPoseFrameEnvelope(packEnvelope(outOfRangeBox, Buffer.from([])))).toBeNull();
+  });
 });

@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { fetchEvents, subscribeEventsStream } from '@/lib/events-client';
+import { closeEvent, confirmEvent, fetchEvents, subscribeEventsStream } from '@/lib/events-client';
 import { generateSimulatedLiveEvent } from '@/lib/mock-events';
 import type { UIEventItem } from '@/types';
 import { calculateCounts, filterEvents, useEvents } from './useEvents';
@@ -11,6 +11,8 @@ vi.mock('@/lib/events-client', async (original) => ({
   ...(await original<typeof import('@/lib/events-client')>()),
   fetchEvents: vi.fn(),
   subscribeEventsStream: vi.fn(),
+  confirmEvent: vi.fn(),
+  closeEvent: vi.fn(),
 }));
 
 function fire(status: UIEventItem['status'], cameraName = 'Bep'): UIEventItem {
@@ -128,5 +130,84 @@ it('shows new live events and replaces updated events in place without another n
     vi.useRealTimers();
     fetchList.mockReset();
     subscribe.mockReset();
+  }
+});
+
+it('handles confirmOk, confirmHelp, closeEmergency, toggleFalseAlarm, pagination, INFO filter, and error reload', async () => {
+  vi.useFakeTimers();
+  const fetchList = vi.mocked(fetchEvents);
+  const subscribe = vi.mocked(subscribeEventsStream);
+  const confirmMock = vi.mocked(confirmEvent);
+  const closeMock = vi.mocked(closeEvent);
+  const items = Array.from({ length: 7 }, (_, i) => ({
+    ...fire(i === 0 ? 'LOGGED_ONLY' : 'NOTIFIED'),
+    id: `ev-${i}`,
+    priority: (i === 0 ? 'P3' : 'P0') as UIEventItem['priority'],
+  }));
+  expect(filterEvents(items, 'INFO', 'ALL').map((e) => e.id)).toEqual(['ev-0']);
+
+  fetchList
+    .mockRejectedValueOnce(new Error('load fail'))
+    .mockResolvedValue({ events: items, total: 7 });
+  subscribe.mockReturnValue(vi.fn());
+
+  const root = createRoot(document.createElement('div'));
+  let state!: ReturnType<typeof useEvents>;
+  function Events() {
+    state = useEvents();
+    return null;
+  }
+
+  try {
+    await act(async () => root.render(createElement(Events)));
+    expect(state.error).toContain('load fail');
+
+    await act(async () => state.reload());
+    expect(state.paginatedEvents).toHaveLength(5);
+
+    act(() => {
+      state.setPageSize(2);
+      state.setCurrentPage(2);
+    });
+    expect(state.currentPage).toBe(2);
+    expect(state.paginatedEvents).toHaveLength(2);
+
+    act(() => {
+      state.setActiveFilterTab('URGENT');
+      state.setSelectedZone('phong-khach');
+      state.resetFilters();
+    });
+    expect(state.activeFilterTab).toBe('ALL');
+
+    // Actions succeed & mutate items
+    confirmMock.mockResolvedValueOnce({} as never).mockResolvedValueOnce({} as never);
+    closeMock.mockResolvedValueOnce({} as never);
+    await act(async () => state.confirmOk('ev-1', 'ok'));
+    expect(state.events.find((e) => e.id === 'ev-1')?.status).toBe('RESOLVED');
+
+    await act(async () => state.confirmHelp('ev-2', 'help'));
+    expect(state.events.find((e) => e.id === 'ev-2')?.status).toBe('ESCALATED');
+
+    await act(async () => state.closeEmergency('ev-2', 'done'));
+    expect(state.events.find((e) => e.id === 'ev-2')?.status).toBe('CLOSED');
+
+    act(() => state.toggleFalseAlarm('ev-3'));
+    expect(state.events.find((e) => e.id === 'ev-3')?.isFalseAlarm).toBe(true);
+
+    // Failures call reload and rethrow
+    confirmMock
+      .mockRejectedValueOnce(new Error('ok err'))
+      .mockRejectedValueOnce(new Error('help err'));
+    closeMock.mockRejectedValueOnce(new Error('close err'));
+    await expect(act(async () => state.confirmOk('ev-4'))).rejects.toThrow('ok err');
+    await expect(act(async () => state.confirmHelp('ev-4'))).rejects.toThrow('help err');
+    await expect(act(async () => state.closeEmergency('ev-4'))).rejects.toThrow('close err');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    fetchList.mockReset();
+    subscribe.mockReset();
+    confirmMock.mockReset();
+    closeMock.mockReset();
   }
 });

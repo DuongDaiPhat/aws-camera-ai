@@ -1176,4 +1176,132 @@ describe('MqttConsumerService (US-03, US-04)', () => {
       }),
     );
   });
+
+  it('connects to MQTT broker, routes poseFrames/cameraFrames/events, and disconnects cleanly', async () => {
+    const { EventEmitter } = await import('node:events');
+    const mqtt = (await import('mqtt')).default;
+    const fakeClient = Object.assign(new EventEmitter(), {
+      subscribe: jest.fn((_topics: string[], cb: (err?: Error) => void) => cb()),
+      end: jest.fn(),
+    });
+    const connectSpy = jest.spyOn(mqtt, 'connect').mockReturnValue(fakeClient as never);
+
+    const sampleAvailableFrame = jest.fn().mockRejectedValueOnce(new Error('sample fail'));
+    const handlePoseFrame = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('pose fail'))
+      .mockResolvedValue(undefined);
+    const acceptTimestampedFrame = jest
+      .fn()
+      .mockReturnValueOnce({
+        header: { cameraSlug: 'cam1', persons: [{ trackId: 't1' }] },
+      })
+      .mockReturnValueOnce(null);
+    const enqueuePlayback = jest.fn();
+    const enqueueWellness = jest.fn();
+    const trackFrames = jest.fn();
+
+    Object.assign(service, {
+      frigateMedia: { acceptTimestampedFrame },
+      faceCoordinator: { sampleAvailableFrame },
+      poseFrameConsumer: { handlePoseFrame },
+      playbackFrames: { enqueue: enqueuePlayback },
+      wellnessSource: { enqueueFrame: enqueueWellness },
+      detectionTracker: { track: jest.fn(), frames: { accept: trackFrames } },
+    });
+
+    service.onModuleInit();
+    fakeClient.emit('connect');
+    // Cover subscribe error callback branch too
+    fakeClient.subscribe.mockImplementationOnce((_t: string[], cb: (err?: Error) => void) =>
+      cb(new Error('sub err')),
+    );
+    fakeClient.emit('connect');
+    fakeClient.emit('error', new Error('broker down'));
+
+    // Pose frames topic -> face sampling + poseFrameConsumer catch paths
+    fakeClient.emit('message', 'frigate/camerai/pose/frames', Buffer.from('pose-buf'));
+    fakeClient.emit('message', 'frigate/camerai/pose/frames', Buffer.from('pose-buf-2'));
+
+    // Camera frames telemetry topic -> >128 KiB ignored, valid JSON forwarded, bad JSON caught
+    fakeClient.emit('message', 'frigate/camerai/frames', Buffer.alloc(128 * 1024 + 1));
+    fakeClient.emit('message', 'frigate/camerai/frames', Buffer.from('{"camera":"cam1"}'));
+    fakeClient.emit('message', 'frigate/camerai/frames', Buffer.from('{bad-json'));
+
+    // Frigate events topic -> triggers processingQueue and catches errors safely
+    const handleSpy = jest
+      .spyOn(service, 'handleMessage')
+      .mockRejectedValueOnce(new Error('queue err'));
+    fakeClient.emit('message', 'frigate/events', Buffer.from('{}'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(trackFrames).toHaveBeenCalledTimes(1);
+    expect(enqueuePlayback).toHaveBeenCalledTimes(1);
+    expect(enqueueWellness).toHaveBeenCalledTimes(1);
+    expect(handleSpy).toHaveBeenCalled();
+
+    service.onModuleDestroy();
+    service.disconnect();
+    expect(fakeClient.end).toHaveBeenCalledTimes(1);
+    connectSpy.mockRestore();
+  });
+
+  it('enqueues BullMQ face job when faceCoordinator is absent and logs SSE emit failure', async () => {
+    const camera = {
+      id: 'cam-uuid-face',
+      name: 'Hall',
+      slug: 'cam_hall',
+      owner_user_id: 'owner-face-1',
+      ai_m1_face_enabled: true,
+      ai_m4_zone_enabled: false,
+    };
+    eventsRepository.findCameraBySlug.mockResolvedValueOnce(camera);
+    eventsRepository.createEvent.mockResolvedValueOnce(
+      createEvent({
+        id: 'evt-face-q',
+        camera_id: camera.id,
+        event_type: 'PERSON_DETECTED',
+        priority: 'P3',
+      }),
+    );
+    eventsRepository.findEventSummaryById.mockRejectedValueOnce(new Error('sse query err'));
+    (
+      eventsRepository as unknown as { getSyncedFaceCollectionVersion: jest.Mock }
+    ).getSyncedFaceCollectionVersion = jest.fn().mockResolvedValueOnce(3);
+    const faceQueueAdd = jest.fn().mockResolvedValueOnce(undefined);
+
+    Object.assign(service, {
+      faceCoordinator: undefined,
+      faceQueue: { add: faceQueueAdd },
+      eventsService: { toEventSummary: jest.fn(), emitEvent: jest.fn() },
+    });
+
+    await service.handleMessage(
+      'frigate/events',
+      Buffer.from(
+        JSON.stringify({
+          type: 'new',
+          after: {
+            id: 'track-q-1',
+            camera: 'cam_hall',
+            start_time: 1726387200.5,
+            frame_time: 1726387201.0,
+            label: 'person',
+            score: 0.9,
+            has_snapshot: false,
+          },
+        }),
+      ),
+    );
+
+    expect(faceQueueAdd).toHaveBeenCalledWith(
+      'match_face',
+      expect.objectContaining({
+        eventId: 'evt-face-q',
+        trackId: 'track-q-1',
+        cameraSlug: 'cam_hall',
+        collectionVersion: 3,
+      }),
+    );
+  });
 });

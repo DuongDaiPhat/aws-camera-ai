@@ -110,4 +110,60 @@ describe('EventsController (US-06)', () => {
     expect(service.closeEvent).toHaveBeenCalledWith('evt-1', 'user-1', dto);
     expect(result).toBe(mockResult);
   });
+
+  it('routes getEventStats, getEvent, triggerSos, and optional request auth cleanly', async () => {
+    const req = { auth: { sub: 'user-2' } } as AuthenticatedRequest;
+    service.listEvents.mockResolvedValueOnce({
+      data: [],
+      meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    });
+    await controller.listEvents({ page: 1, pageSize: 20 }, req);
+    expect(service.listEvents).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 }, req.auth);
+
+    service.getStats.mockResolvedValueOnce({ totalEvents: 0 } as never);
+    await controller.getEventStats({ windowHours: 24 }, req);
+    expect(service.getStats).toHaveBeenCalledWith(24, req.auth);
+
+    service.getStats.mockResolvedValueOnce({ totalEvents: 1 } as never);
+    await controller.getEventStats({ windowHours: 12 });
+    expect(service.getStats).toHaveBeenLastCalledWith(12);
+
+    service.getEvent.mockResolvedValueOnce({ id: 'evt-1' } as never);
+    await controller.getEvent('evt-1', req);
+    expect(service.getEvent).toHaveBeenCalledWith('evt-1', req.auth);
+
+    service.getEvent.mockResolvedValueOnce({ id: 'evt-2' } as never);
+    await controller.getEvent('evt-2');
+    expect(service.getEvent).toHaveBeenLastCalledWith('evt-2');
+
+    (service as unknown as { triggerSos: jest.Mock }).triggerSos = jest
+      .fn()
+      .mockResolvedValueOnce({ id: 'sos-1' });
+    await expect(controller.triggerSos({ note: 'Help' }, req)).resolves.toEqual({ id: 'sos-1' });
+    await expect(controller.triggerSos({}, {} as AuthenticatedRequest)).resolves.toBeUndefined();
+  });
+
+  it('validates GetEventStatsQueryDto and ListEventsQueryDto transforms', async () => {
+    const { plainToInstance } = await import('class-transformer');
+    const { GetEventStatsQueryDto } = await import('../src/events/dto/get-event-stats-query.dto');
+    const { ListEventsQueryDto } = await import('../src/events/dto/list-events-query.dto');
+
+    const statsDto = plainToInstance(GetEventStatsQueryDto, { windowHours: '48' });
+    expect(statsDto.windowHours).toBe(48);
+
+    const listDto = plainToInstance(ListEventsQueryDto, {
+      page: '2',
+      pageSize: '10',
+      eventType: 'FALL_DETECTED',
+      status: ['DETECTED'],
+      priority: 'P1',
+      urgentFirst: 'false',
+    });
+    expect(listDto.page).toBe(2);
+    expect(listDto.pageSize).toBe(10);
+    expect(listDto.eventType).toEqual(['FALL_DETECTED']);
+    expect(listDto.status).toEqual(['DETECTED']);
+    expect(listDto.priority).toEqual(['P1']);
+    expect(listDto.urgentFirst).toBe(false);
+  });
 });

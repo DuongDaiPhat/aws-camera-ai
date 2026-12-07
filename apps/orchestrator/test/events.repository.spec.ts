@@ -261,4 +261,80 @@ describe('EventsRepository (US-03, US-06)', () => {
       expect(res).toBeNull();
     });
   });
+
+  describe('remaining visibility, zone, dedup, collection sync, and SOS branches', () => {
+    it('checks canReceiveEvent, canViewEvent, findEligibleZones, findEventByDedupKey, updateEvent, and face collection version', async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rowCount: 1 }) // canReceiveEvent -> canViewEvent
+        .mockResolvedValueOnce({ rowCount: 1 }) // canReceiveEvent via recipients
+        .mockResolvedValueOnce({ rowCount: 0 }) // canViewEvent false
+        .mockResolvedValueOnce({ rows: [{ id: 'z1' }] }) // findEligibleZones
+        .mockResolvedValueOnce({ rows: [{ id: 'e1' }] }) // findEventByDedupKey
+        .mockResolvedValueOnce({ rows: [] }) // findEventByDedupKey null
+        .mockResolvedValueOnce({ rows: [{ id: 'e2' }] }) // updateEvent
+        .mockResolvedValueOnce({ rows: [] }) // updateEvent null
+        .mockResolvedValueOnce({ rows: [{ synced_version: 7 }] }) // synced version
+        .mockResolvedValueOnce({ rows: [] }); // default version 1
+
+      await expect(repository.canReceiveEvent('u1', ['r1'], 'evt-1')).resolves.toBe(true);
+      await expect(repository.canReceiveEvent('u1', ['r1'])).resolves.toBe(true);
+      await expect(repository.canViewEvent('u1', 'evt-2')).resolves.toBe(false);
+      await expect(repository.findEligibleZones('cam-1', [])).resolves.toEqual([]);
+      await expect(repository.findEligibleZones('cam-1', ['z1'])).resolves.toEqual([{ id: 'z1' }]);
+      await expect(repository.findEventByDedupKey('dk-1')).resolves.toEqual({ id: 'e1' });
+      await expect(repository.findEventByDedupKey('missing')).resolves.toBeNull();
+      await expect(
+        repository.updateEvent({
+          eventId: 'e2',
+          cameraId: 'cam-1',
+          zoneId: null,
+          eventType: 'PERSON_DETECTED',
+          priority: 'P3',
+          detectionConfidence: 0.85,
+        }),
+      ).resolves.toEqual({ id: 'e2' });
+      await expect(
+        repository.updateEvent({
+          eventId: 'missing',
+          cameraId: 'cam-1',
+          zoneId: 'z1',
+          zoneName: 'Zone',
+          eventType: 'RESTRICTED_ZONE',
+          priority: 'P1',
+          detectionConfidence: 0.9,
+        }),
+      ).resolves.toBeNull();
+      await expect(repository.getSyncedFaceCollectionVersion('owner-1')).resolves.toBe(7);
+      await expect(repository.getSyncedFaceCollectionVersion('owner-2')).resolves.toBe(1);
+    });
+
+    it('creates SOS event with status history and notifications, and rolls back when actor is missing', async () => {
+      const client = { query: jest.fn(), release: jest.fn() };
+      (mockPool as unknown as { connect: jest.Mock }).connect = jest.fn().mockResolvedValue(client);
+
+      client.query
+        .mockResolvedValueOnce({}) // BEGIN
+        .mockResolvedValueOnce({
+          rows: [{ id: 'u1', full_name: 'Viewer One', household_owner_id: 'owner-1' }],
+        })
+        .mockResolvedValueOnce({ rows: [{ id: 'sos-evt-1' }] }) // INSERT events
+        .mockResolvedValueOnce({}) // history
+        .mockResolvedValueOnce({}) // notifications
+        .mockResolvedValueOnce({}); // COMMIT
+
+      await expect(repository.createSosEvent('u1', ' Help me ')).resolves.toBe('sos-evt-1');
+      expect(client.release).toHaveBeenCalledTimes(1);
+
+      client.query
+        .mockResolvedValueOnce({}) // BEGIN
+        .mockResolvedValueOnce({ rows: [] }) // user not found
+        .mockResolvedValueOnce({}); // ROLLBACK
+
+      await expect(repository.createSosEvent('missing-user')).rejects.toThrow(
+        'Active user not found for SOS event',
+      );
+      expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+      expect(client.release).toHaveBeenCalledTimes(2);
+    });
+  });
 });
