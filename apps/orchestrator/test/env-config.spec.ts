@@ -33,4 +33,17 @@ describe('env-config helpers', () => {
     expect(readNonEmptyConfigString(config, 'BLANK', 'default')).toBe('default');
     expect(readNonEmptyConfigString(config, 'VALID', 'default')).toBe('frigate/camerai/frames');
   });
+
+  it('accepts a positive decimal number and falls back on null or infinite values', () => {
+    const config = new ConfigService({
+      TEST_CONFIG_POSITIVE_DECIMAL: 2.5,
+      TEST_CONFIG_NULL: null,
+      TEST_CONFIG_INFINITE: Infinity,
+    });
+
+    expect(readPositiveConfigNumber(config, 'TEST_CONFIG_POSITIVE_DECIMAL', 100)).toBe(2.5);
+    expect(readPositiveConfigNumber(config, 'TEST_CONFIG_NULL', 100)).toBe(100);
+    expect(readPositiveConfigNumber(config, 'TEST_CONFIG_INFINITE', 100)).toBe(100);
+    expect(readNonEmptyConfigString(config, 'TEST_CONFIG_NULL', 'default')).toBe('default');
+  });
 });

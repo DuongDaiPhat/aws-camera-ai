@@ -1,7 +1,9 @@
 import { HttpStatus } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
-import { SQSClient } from '@aws-sdk/client-sqs';
+import { GetQueueAttributesCommand, SQSClient } from '@aws-sdk/client-sqs';
+import { InternalTokenGuard } from '../src/ai-results/internal-token.guard';
 import { DatabaseService } from '../src/database/database.service';
 import { SmokeController } from '../src/health/smoke.controller';
 import { SmokeService } from '../src/health/smoke.service';
@@ -45,9 +47,20 @@ function createDatabaseMock(mode = 'bullmq', userCount = 3) {
   return { query } as unknown as DatabaseService & { query: jest.Mock };
 }
 
+const cognitoConfig = {
+  AUTH_PROVIDER: 'cognito',
+  COGNITO_USER_POOL_ID: 'ap-southeast-1_4WQxu8bnB',
+  COGNITO_CLIENT_ID: 'fixture-client',
+  COGNITO_DOMAIN: 'https://example.auth.ap-southeast-1.amazoncognito.com',
+  FACE_JOB_TRANSPORT: 'bullmq',
+  FACE_PROVIDER: 'local',
+  NOTIFICATION_DRIVER: 'local',
+};
+
 describe('SmokeService', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   it('trả về ok khi database, jwt auth, storage và bullmq hoạt động bình thường', async () => {
@@ -247,9 +260,130 @@ describe('SmokeService', () => {
       else process.env.APP_VERSION = prevVersion;
     }
   });
+
+  it('degrades on malformed Cognito keys and avoids returning provider payload content', async () => {
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ keys: { kid: 'fixture-private' } }));
+    const service = new SmokeService(
+      new ConfigService(cognitoConfig),
+      createDatabaseMock(),
+      createStorageMock(),
+    );
+    const result = await service.check();
+    expect(result.status).toBe('degraded');
+    expect(result.checks.auth).toEqual({
+      status: 'error',
+      reason: 'Cognito JWKS returned no keys',
+    });
+  });
+
+  it('applies a 5-second abort signal to JWKS and leaves unrelated checks successful', async () => {
+    jest.useFakeTimers();
+    const timeoutSignal = jest.spyOn(AbortSignal, 'timeout').mockImplementation((timeout) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), timeout);
+      return controller.signal;
+    });
+    let signal: AbortSignal | null | undefined;
+    jest.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      signal = init?.signal;
+      return new Promise((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(new Error('JWKS timed out')), {
+          once: true,
+        });
+      });
+    });
+    const service = new SmokeService(
+      new ConfigService(cognitoConfig),
+      createDatabaseMock(),
+      createStorageMock(),
+    );
+    const resultPromise = service.check();
+
+    await jest.advanceTimersByTimeAsync(4999);
+    expect(signal?.aborted).toBe(false);
+    expect(timeoutSignal).toHaveBeenCalledWith(5000);
+    await jest.advanceTimersByTimeAsync(1);
+    const result = await resultPromise;
+    expect(signal?.aborted).toBe(true);
+    expect(result).toMatchObject({
+      status: 'degraded',
+      checks: {
+        database: { status: 'ok' },
+        auth: { status: 'error', reason: 'JWKS timed out' },
+        storage: { status: 'ok' },
+        cloudQueue: { status: 'ok' },
+      },
+    });
+  });
+
+  it('still returns degraded when the storage probe and its cleanup both reject', async () => {
+    const storage = createStorageMock({
+      download: jest.fn().mockRejectedValue(new Error('download failed')),
+      delete: jest.fn().mockRejectedValue(new Error('cleanup failed')),
+    });
+    const service = new SmokeService(
+      new ConfigService({
+        AUTH_PROVIDER: 'jwt',
+        JWT_SECRET: 'fixture-jwt',
+        STORAGE_PROVIDER: 'minio',
+        FACE_JOB_TRANSPORT: 'bullmq',
+      }),
+      createDatabaseMock(),
+      storage,
+    );
+    const result = await service.check();
+    expect(result.status).toBe('degraded');
+    expect(result.checks.storage).toEqual({ status: 'error', reason: 'download failed' });
+    expect(storage.delete).toHaveBeenCalledWith('_smoke/orchestrator-smoke.txt');
+    expect(storage.getPresignedUrl).not.toHaveBeenCalled();
+  });
+
+  it('destroys the SQS client after a failed results-queue probe and hides sensitive error content', async () => {
+    const results = 'https://sqs.ap-southeast-1.amazonaws.com/123456789012/results';
+    const send = jest
+      .spyOn(SQSClient.prototype, 'send')
+      .mockRejectedValue(
+        new Error('endpoint https://fixture.example.test/queue?private=value') as never,
+      );
+    const destroy = jest.spyOn(SQSClient.prototype, 'destroy').mockImplementation(() => undefined);
+    const service = new SmokeService(
+      new ConfigService({
+        AUTH_PROVIDER: 'jwt',
+        JWT_SECRET: 'fixture-jwt',
+        STORAGE_PROVIDER: 's3',
+        S3_BUCKET: 'fixture-media',
+        AWS_REGION: 'ap-southeast-1',
+        FACE_JOB_TRANSPORT: 'sqs',
+        FACE_PROVIDER: 'local',
+        NOTIFICATION_DRIVER: 'local',
+        APPLICATION_RESULTS_CONSUMER_ENABLED: 'false',
+        FACE_JOBS_QUEUE_URL: 'https://sqs.ap-southeast-1.amazonaws.com/123456789012/face',
+        NOTIFICATION_JOBS_QUEUE_URL:
+          'https://sqs.ap-southeast-1.amazonaws.com/123456789012/notification',
+        APPLICATION_RESULTS_QUEUE_URL: results,
+      }),
+      createDatabaseMock('sqs'),
+      createStorageMock(),
+    );
+
+    const result = await service.check();
+    expect(send).toHaveBeenCalledTimes(1);
+    const command = send.mock.calls[0][0] as GetQueueAttributesCommand;
+    expect(command).toBeInstanceOf(GetQueueAttributesCommand);
+    expect(command.input).toEqual({ QueueUrl: results, AttributeNames: ['QueueArn'] });
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('degraded');
+    expect(result.checks.cloudQueue).toEqual({ status: 'error', reason: 'Error' });
+  });
 });
 
 describe('SmokeController', () => {
+  it('applies the internal token guard to the readiness route', () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, SmokeController)).toEqual([InternalTokenGuard]);
+  });
+
   it('đặt HTTP 200 khi ok và 503 khi degraded', async () => {
     const statusMock = jest.fn();
     const res = { status: statusMock } as unknown as Response;

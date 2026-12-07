@@ -19,4 +19,12 @@ describe('dashboard alert status', () => {
     expect(render(null)).toContain('Đang đồng bộ trạng thái cảnh báo.');
     expect(render(null)).not.toContain('Không có cảnh báo đang chờ xử lý.');
   });
+
+  it('caps the visible badge above 99 while keeping the full accessible count', () => {
+    const markup = render(100);
+
+    expect(markup).toContain('>99+</span>');
+    expect(markup).toContain('aria-label="Xem 100 cảnh báo đang chờ xử lý"');
+    expect(markup).toContain('100 cảnh báo đang chờ xử lý.');
+  });
 });

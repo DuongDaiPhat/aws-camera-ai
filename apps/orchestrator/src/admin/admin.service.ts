@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -18,16 +19,20 @@ import { AdminRepository } from './admin.repository';
 
 const SENSITIVE_KEY_PATTERN = /(password|token|secret|credential|authorization|cookie)/i;
 
+function sanitizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeValue(item));
+  }
+  if (value && typeof value === 'object') {
+    return sanitizeMetadata(value as Record<string, unknown>);
+  }
+  return value;
+}
+
 function sanitizeMetadata(meta: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(meta)) {
-    if (SENSITIVE_KEY_PATTERN.test(key)) {
-      result[key] = '[REDACTED]';
-    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-      result[key] = sanitizeMetadata(value as Record<string, unknown>);
-    } else {
-      result[key] = value;
-    }
+    result[key] = SENSITIVE_KEY_PATTERN.test(key) ? '[REDACTED]' : sanitizeValue(value);
   }
   return result;
 }
@@ -119,9 +124,15 @@ export class AdminService {
     if (actorId.toLowerCase() === targetUserId.toLowerCase() && !isActive) {
       throw new ConflictException('Không thể tự khóa tài khoản quản trị đang đăng nhập.');
     }
-    const updated = await this.repo.updateUserActiveStatus(actorId, targetUserId, isActive);
-    if (!updated) throw new NotFoundException('Không tìm thấy tài khoản.');
-    return updated;
+    const outcome = await this.repo.updateUserActiveStatus(actorId, targetUserId, isActive);
+    if (outcome.status === 'actor_forbidden') {
+      throw new ForbiddenException('Tài khoản quản trị không còn quyền hoạt động.');
+    }
+    if (outcome.status === 'last_admin') {
+      throw new ConflictException('Không thể tạm khóa tài khoản quản trị hoạt động cuối cùng.');
+    }
+    if (outcome.status === 'not_found') throw new NotFoundException('Không tìm thấy tài khoản.');
+    return outcome.user;
   }
 
   async updateHouseholdQuota(

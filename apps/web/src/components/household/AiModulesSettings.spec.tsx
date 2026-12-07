@@ -46,26 +46,26 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+    value: true,
+    configurable: true,
+  });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  vi.clearAllMocks();
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 describe('AiModulesSettings', () => {
-  let host: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
-      value: true,
-      configurable: true,
-    });
-    host = document.createElement('div');
-    document.body.append(host);
-    root = createRoot(host);
-    vi.clearAllMocks();
-  });
-
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    host.remove();
-  });
-
   it('shows loading state then renders all 5 modules with status and server availability badges', async () => {
     const req = deferred<HouseholdAiModulesSettings>();
     mocks.getHouseholdAiModules.mockReturnValueOnce(req.promise);
@@ -159,4 +159,74 @@ describe('AiModulesSettings', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Caregiver only');
     expect(m1Checkbox.checked).toBe(false);
   });
+});
+
+it('disables editing during save and restores the server-persisted off/on switches after remount', async () => {
+  const updated = makeSettings({ m1Face: false, m3Fire: true });
+  const save = deferred<HouseholdAiModulesSettings>();
+  mocks.getHouseholdAiModules.mockResolvedValueOnce(makeSettings()).mockResolvedValueOnce(updated);
+  mocks.saveHouseholdAiModules.mockReturnValueOnce(save.promise);
+  await act(async () => root.render(<AiModulesSettings />));
+  const checkbox = (name: string) => host.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  const submit = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+  await act(async () => checkbox('m1Face').click());
+  await act(async () => checkbox('m1Face').click());
+  expect(submit().disabled).toBe(true);
+  await act(async () => checkbox('m1Face').click());
+  await act(async () => checkbox('m3Fire').click());
+  await act(async () => submit().click());
+  expect(mocks.saveHouseholdAiModules).toHaveBeenCalledWith({
+    m1Face: false,
+    m2aFall: true,
+    m3Fire: true,
+    m4Zone: true,
+    m5Wellness: false,
+  });
+  expect(submit().disabled).toBe(true);
+  expect(submit().textContent).toBe('Đang lưu…');
+  expect([...host.querySelectorAll('input')].every((input) => input.disabled)).toBe(true);
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  await act(async () => save.resolve(updated));
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('Đã lưu cấu hình');
+
+  await act(async () => root.render(null));
+  await act(async () => root.render(<AiModulesSettings />));
+  expect(mocks.getHouseholdAiModules).toHaveBeenCalledTimes(2);
+  expect(checkbox('m1Face').checked).toBe(false);
+  expect(checkbox('m3Fire').checked).toBe(true);
+  expect(submit().disabled).toBe(true);
+  expect(host.querySelector('[role="status"]')).toBeNull();
+});
+
+it('aborts pending settings reads when the view is removed', async () => {
+  const request = deferred<HouseholdAiModulesSettings>();
+  mocks.getHouseholdAiModules.mockReturnValueOnce(request.promise);
+  await act(async () => root.render(<AiModulesSettings />));
+  const signal: AbortSignal = mocks.getHouseholdAiModules.mock.calls[0][0];
+  expect(signal.aborted).toBe(false);
+  await act(async () => root.render(null));
+  expect(signal.aborted).toBe(true);
+  await act(async () => request.reject(new DOMException('Aborted', 'AbortError')));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('shows a safe fallback for non-Error API rejections on read and save', async () => {
+  mocks.getHouseholdAiModules.mockRejectedValueOnce(null).mockResolvedValueOnce(makeSettings());
+  mocks.saveHouseholdAiModules.mockRejectedValueOnce(null);
+  await act(async () => root.render(<AiModulesSettings />));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    'Không tải được cấu hình module AI.',
+  );
+  expect(host.querySelector('form')).toBeNull();
+  await act(async () => root.render(null));
+  await act(async () => root.render(<AiModulesSettings />));
+  const checkbox = host.querySelector<HTMLInputElement>('[name="m1Face"]')!;
+  await act(async () => checkbox.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    'Không thể lưu cấu hình module AI.',
+  );
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  expect(checkbox.checked).toBe(false);
 });

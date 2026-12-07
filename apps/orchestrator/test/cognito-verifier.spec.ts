@@ -32,37 +32,35 @@ describe('Cognito access-token verification with real signatures', () => {
   let service: CognitoVerifierService;
 
   beforeEach(() => {
-    const verifier = CognitoJwtVerifier.create({
-      userPoolId: pool,
-      clientId: client,
-      tokenUse: 'access',
-      scope: 'openid',
-    });
-    verifier.cacheJwks({
-      keys: [
-        {
-          ...publicKey.export({ format: 'jwk' }),
-          kty: 'RSA',
-          kid: 'lab-key',
-          alg: 'RS256',
-          use: 'sig',
-        },
-      ],
-    });
-    jest
-      .spyOn(CognitoJwtVerifier, 'create')
-      .mockReturnValue(verifier as ReturnType<typeof CognitoJwtVerifier.create>);
+    const create = jest.spyOn(CognitoJwtVerifier, 'create');
     service = new CognitoVerifierService(
       new ConfigService({ COGNITO_USER_POOL_ID: pool, COGNITO_CLIENT_ID: client }),
+    );
+    const verifier = create.mock.results[0].value as ReturnType<typeof CognitoJwtVerifier.create>;
+    verifier.cacheJwks(
+      {
+        keys: [
+          {
+            ...publicKey.export({ format: 'jwk' }),
+            kty: 'RSA',
+            kid: 'lab-key',
+            alg: 'RS256',
+            use: 'sig',
+          },
+        ],
+      },
+      pool,
     );
   });
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('accepts a correctly signed access token without contacting AWS', async () => {
+  it('UT-ORCH-AUTH-002 returns verified Cognito claims from a correctly signed access token', async () => {
     await expect(service.verifyAccessToken(token())).resolves.toMatchObject({
+      iss: issuer,
       sub: 'cognito-user',
       token_use: 'access',
+      client_id: client,
     });
   });
 

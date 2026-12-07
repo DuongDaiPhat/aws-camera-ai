@@ -6,15 +6,18 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import CallbackPage from './page';
 import { completeCognitoLogin } from '@/lib/cognito-session';
 import { consumeLoginEntrance } from '@/lib/login-entrance';
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh: vi.fn() }) }));
+import { setAccessToken } from '@/lib/api-client';
+import { clearBrowserSession, SESSION_COOKIE } from '@/lib/auth-session';
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/cognito-session', () => ({ completeCognitoLogin: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ setAccessToken: vi.fn() }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 describe('Cognito login entrance', () => {
   beforeEach(() => {
     consumeLoginEntrance();
-    replace.mockReset();
+    clearBrowserSession();
+    vi.clearAllMocks();
     vi.mocked(completeCognitoLogin).mockReset();
   });
   it('queues the same one-use entrance only after a successful callback', async () => {
@@ -45,7 +48,10 @@ describe('Cognito login entrance', () => {
           }),
         ),
       );
-      expect(replace).toHaveBeenCalledWith('/');
+      expect(setAccessToken).toHaveBeenCalledWith('test-access-token');
+      expect(document.cookie).toContain(`${SESSION_COOKIE}=active`);
+      expect(router.replace).toHaveBeenCalledWith('/');
+      expect(router.refresh).toHaveBeenCalledOnce();
       expect(consumeLoginEntrance()).not.toBeNull();
       expect(consumeLoginEntrance()).toBeNull();
     } finally {
@@ -60,10 +66,30 @@ describe('Cognito login entrance', () => {
     try {
       await act(async () => root.render(<CallbackPage />));
       expect(consumeLoginEntrance()).toBeNull();
-      expect(replace).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(setAccessToken).not.toHaveBeenCalled();
+      expect(document.cookie).not.toContain(SESSION_COOKIE);
       expect(host.textContent).toContain('Không hoàn tất');
     } finally {
       await act(async () => root.unmount());
     }
+  });
+
+  it('ignores a successful callback that resolves after the page is unmounted', async () => {
+    let resolve!: (value: User) => void;
+    vi.mocked(completeCognitoLogin).mockReturnValueOnce(
+      new Promise((res) => {
+        resolve = res;
+      }),
+    );
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<CallbackPage />));
+    await act(async () => root.unmount());
+    await act(async () => resolve({ access_token: 'late-access' } as User));
+    expect(setAccessToken).not.toHaveBeenCalled();
+    expect(document.cookie).not.toContain(SESSION_COOKIE);
+    expect(consumeLoginEntrance()).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

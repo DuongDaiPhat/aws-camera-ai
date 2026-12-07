@@ -23,6 +23,47 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('mobile admin header', () => {
+  it('renders the mobile admin title and opens navigation through the supplied menu', async () => {
+    const openMenu = vi.fn();
+    const viewEvents = vi.fn();
+    await act(async () =>
+      root.render(
+        <TopHeader
+          mobileOnly
+          menuControl={
+            <button type="button" onClick={openMenu}>
+              Mở menu quản trị
+            </button>
+          }
+          userName="An"
+          pageTitle="Nhật ký kiểm toán"
+          isDashboard={false}
+          showCalendar={false}
+          notificationControl={false}
+          onViewEvents={viewEvents}
+        />,
+      ),
+    );
+
+    const header = container.querySelector('header');
+    expect(header?.getAttribute('data-mobile-only')).toBe('true');
+    expect(header?.getAttribute('data-mobile-bar')).toBe('true');
+    expect(header?.querySelector('h1')?.textContent).toBe('Nhật ký kiểm toán');
+    expect(header?.querySelector('p')?.textContent).toContain('Xin chào, An.');
+    expect(container.querySelector('[aria-label="Lịch tuần"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Mở lịch"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Xem cảnh báo"]')).toBeNull();
+    const menu = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Mở menu quản trị',
+    );
+    expect(menu).toBeDefined();
+    await act(async () => menu!.click());
+    expect(openMenu).toHaveBeenCalledOnce();
+    expect(viewEvents).not.toHaveBeenCalled();
+  });
+});
+
 describe('header calendar and filters', () => {
   it('opens and collapses the mobile calendar with the same accessible toggle', async () => {
     await act(async () => root.render(<TopHeader />));
@@ -61,6 +102,46 @@ describe('header calendar and filters', () => {
     await act(async () => vi.advanceTimersByTime(60_000));
     expect(container.querySelector('[aria-current="date"] time')?.getAttribute('dateTime')).toBe(
       '2027-01-01',
+    );
+  });
+
+  it('requests the previous week in fixed calendar mode and reflects the controlled date', async () => {
+    const selectDate = vi.fn();
+    const today = new Date(2026, 11, 31, 12);
+    const previousWeek = new Date(2026, 11, 24, 12);
+    await act(async () =>
+      root.render(
+        <TopHeader
+          collapseCalendarOnMobile={false}
+          selectedDate={today}
+          onSelectDate={selectDate}
+        />,
+      ),
+    );
+
+    expect(container.querySelector('[aria-label="Mở lịch"]')).toBeNull();
+    expect(container.querySelector('[data-collapsible]')?.getAttribute('data-collapsible')).toBe(
+      'false',
+    );
+    const back = container.querySelector<HTMLButtonElement>('[aria-label="Tuần trước"]')!;
+    await act(async () => back.click());
+    expect(selectDate).toHaveBeenCalledOnce();
+    expect(selectDate).toHaveBeenCalledWith(previousWeek);
+    expect(container.querySelector('[aria-pressed="true"] time')?.getAttribute('datetime')).toBe(
+      '2026-12-31',
+    );
+
+    await act(async () =>
+      root.render(
+        <TopHeader
+          collapseCalendarOnMobile={false}
+          selectedDate={previousWeek}
+          onSelectDate={selectDate}
+        />,
+      ),
+    );
+    expect(container.querySelector('[aria-pressed="true"] time')?.getAttribute('datetime')).toBe(
+      '2026-12-24',
     );
   });
 
