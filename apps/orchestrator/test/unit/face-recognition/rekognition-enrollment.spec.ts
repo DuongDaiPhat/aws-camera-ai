@@ -455,6 +455,58 @@ describe('US-24 KnownFacesService Rekognition orchestration & reconciliation', (
       `${STAGING_PREFIX}${OWNER_ID}`,
       '127.0.0.1',
       'jest',
+      OWNER_ID,
+    );
+  });
+
+  it('preserves caregiver actorId while scoping owner in remove() and update()', async () => {
+    const caregiverId = '44444444-4444-4444-8444-444444444444';
+    jest.spyOn(repository, 'householdOwner').mockResolvedValue(OWNER_ID);
+    jest.spyOn(repository, 'findRekognitionTarget').mockResolvedValueOnce({
+      id: FACE_ROW_ID,
+      provider: 'REKOGNITION',
+      collectionId: `${STAGING_PREFIX}${OWNER_ID}`,
+      faceIds: ['rek-face-1'],
+    });
+    const removeRek = jest.spyOn(repository, 'removeRekognition').mockResolvedValue(undefined);
+    await expect(service.remove(caregiverId, FACE_ROW_ID, '10.0.0.1', 'ua')).resolves.toBe(true);
+    expect(removeRek).toHaveBeenCalledWith(
+      OWNER_ID,
+      FACE_ROW_ID,
+      `${STAGING_PREFIX}${OWNER_ID}`,
+      '10.0.0.1',
+      'ua',
+      caregiverId,
+    );
+
+    jest.spyOn(repository, 'findRekognitionTarget').mockResolvedValueOnce({
+      id: FACE_ROW_ID,
+      provider: 'LOCAL',
+      collectionId: null,
+      faceIds: [],
+    });
+    const removeLocal = jest.spyOn(repository, 'remove').mockResolvedValue(undefined);
+    await expect(service.remove(caregiverId, FACE_ROW_ID, null, null)).resolves.toBe(true);
+    expect(removeLocal).toHaveBeenCalledWith(OWNER_ID, FACE_ROW_ID, null, null, caregiverId);
+
+    const updateSpy = jest.spyOn(repository, 'update').mockResolvedValue(undefined);
+    jest.spyOn(repository, 'list').mockResolvedValueOnce([
+      {
+        id: FACE_ROW_ID,
+        personName: 'Updated',
+        provider: 'REKOGNITION',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        recognitionStatus: 'READY',
+      },
+    ]);
+    await service.update(caregiverId, FACE_ROW_ID, { personName: 'Updated' });
+    expect(updateSpy).toHaveBeenCalledWith(
+      OWNER_ID,
+      FACE_ROW_ID,
+      { personName: 'Updated' },
+      caregiverId,
+      `${STAGING_PREFIX}${OWNER_ID}`,
     );
   });
 

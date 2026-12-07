@@ -80,13 +80,59 @@ describe('KnownFacesRepository', () => {
       repo.update(OWNER, FACE_ID, { personName: 'Alice', linkedUserId: VIEWER_ID }),
     ).rejects.toMatchObject({ status: 404 });
 
-    // REKOGNITION bumpCloudCollectionVersion
+    // REKOGNITION bumpCloudCollectionVersion: row with rekognition_collection_id -> UPSERT
+    clientQuery
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            provider: 'REKOGNITION',
+            model_version: 'rekognition-7.0',
+            embedding_dim: null,
+            rekognition_collection_id: 'argusai-staging-owner-' + OWNER,
+          },
+        ],
+      })
+      .mockResolvedValue({ rows: [] });
+    await repo.update(OWNER, FACE_ID, { personName: ' Alice ', relationship: '  ' }, 'actor-1');
+    expect(clientQuery).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO cloud_face_collections'),
+      [OWNER, 'argusai-staging-owner-' + OWNER],
+    );
+
+    // REKOGNITION bumpCloudCollectionVersion: null row collection_id, missing collection row + fallback -> UPDATE then UPSERT
+    clientQuery.mockReset();
+    clientQuery
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            provider: 'REKOGNITION',
+            model_version: 'rekognition-7.0',
+            embedding_dim: null,
+            rekognition_collection_id: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValue({ rows: [] });
+    await repo.update(OWNER, FACE_ID, { personName: 'Alice 2' }, 'actor-1', 'fallback-col');
+    expect(clientQuery).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO cloud_face_collections'),
+      [OWNER, 'fallback-col'],
+    );
+
+    // REKOGNITION bumpCloudCollectionVersion: null row collection_id, existing collection row -> UPDATE only
+    clientQuery.mockReset();
     clientQuery
       .mockResolvedValueOnce({
         rows: [{ provider: 'REKOGNITION', model_version: 'rekognition-7.0', embedding_dim: null }],
       })
+      .mockResolvedValueOnce({ rows: [{ version: 2 }] })
       .mockResolvedValue({ rows: [] });
-    await repo.update(OWNER, FACE_ID, { personName: ' Alice ', relationship: '  ' });
+    await repo.update(OWNER, FACE_ID, { personName: 'Alice 3' });
+    expect(clientQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO cloud_face_collections'),
+      expect.anything(),
+    );
 
     // LOCAL bump
     clientQuery
@@ -172,7 +218,13 @@ describe('KnownFacesRepository', () => {
         rows: [{ model_version: 'm1', embedding_dim: 1, provider: 'LOCAL' }],
       })
       .mockResolvedValue({ rows: [] });
-    await repo.remove(OWNER, FACE_ID, '127.0.0.1', 'agent');
+    await repo.remove(OWNER, FACE_ID, '127.0.0.1', 'agent', 'caregiver-1');
+    expect(clientQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_logs'), [
+      'caregiver-1',
+      FACE_ID,
+      '127.0.0.1',
+      'agent',
+    ]);
   });
 
   it('handles precheckCreate, createRekognition, findRekognitionTarget, removeRekognition, deactivateRekognition, and replaceRekognitionFaces', async () => {
@@ -356,7 +408,13 @@ describe('KnownFacesRepository', () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: FACE_ID, provider: 'REKOGNITION' }] })
       .mockResolvedValue({ rows: [] });
-    await repo.removeRekognition(OWNER, FACE_ID, 'c1', '1.1.1.1', 'ua');
+    await repo.removeRekognition(OWNER, FACE_ID, 'c1', '1.1.1.1', 'ua', 'caregiver-1');
+    expect(clientQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_logs'), [
+      'caregiver-1',
+      FACE_ID,
+      '1.1.1.1',
+      'ua',
+    ]);
 
     // deactivateRekognition: 404, non-REKOGNITION 503, success
     clientQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
