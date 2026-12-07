@@ -16,7 +16,7 @@ from PIL import Image
 from app.config import Settings, get_settings
 from app.main import app
 from app.models.face import CollectionFace, EmbedResponse, FaceAssessResponse, SyncRequest
-from app.routers.face import get_embedder, get_quality_assessor, get_slots
+from app.routers.face import get_embedder, get_matcher, get_quality_assessor, get_slots
 from app.services.embedding_codec import decode, encode
 from app.services.face_collection import FaceCollection
 from app.services.face_embedder import FaceEmbedder
@@ -442,4 +442,178 @@ def test_router_returns_503_when_slots_stay_busy_past_timeout(
     finally:
         for _ in acquired:
             slots.release()
+        get_slots.cache_clear()
+
+
+def test_codec_readonly_and_invalid_raw_payload_bytes() -> None:
+    import base64
+
+    vec = decode(encode(np.array([3.0, 4.0], dtype=np.float32)), 2)
+    assert vec.flags.writeable is False
+    zero_payload = base64.b64encode(np.zeros(2, dtype="<f4").tobytes()).decode("ascii")
+    nan_payload = base64.b64encode(np.array([float("nan"), 1.0], dtype="<f4").tobytes()).decode(
+        "ascii"
+    )
+    for bad in (zero_payload, nan_payload):
+        with pytest.raises(ValueError):
+            decode(bad, 2)
+
+
+def test_collection_sync_order_idempotency_and_missing_embedding() -> None:
+    store = FaceCollection()
+    owner = uuid4()
+    f1 = CollectionFace(
+        known_face_id=uuid4(),
+        person_name="Alice",
+        embedding_base64=encode(np.array([1.0, 0.0], dtype=np.float32)),
+    )
+    f2 = CollectionFace(
+        known_face_id=uuid4(),
+        person_name="Bob",
+        embedding_base64=encode(np.array([0.0, 1.0], dtype=np.float32)),
+    )
+    req1 = SyncRequest(
+        owner_scope_id=owner, version=1, model_version="test", embedding_dim=2, faces=[f1, f2]
+    )
+    req2 = SyncRequest(
+        owner_scope_id=owner, version=1, model_version="test", embedding_dim=2, faces=[f2, f1]
+    )
+    assert store.sync(req1).loaded == 2
+    assert store.sync(req2).loaded == 2
+
+    missing_emb = CollectionFace(known_face_id=uuid4(), person_name="NoVec", embedding_base64=None)
+    with pytest.raises(ValueError):
+        store.sync(
+            SyncRequest(
+                owner_scope_id=owner,
+                version=2,
+                model_version="test",
+                embedding_dim=2,
+                faces=[missing_emb],
+            )
+        )
+
+
+def test_embedder_load_large_image_scaling_and_error_branches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from pathlib import Path
+
+    import cv2
+
+    det_file = tmp_path / "det.onnx"
+    emb_file = tmp_path / "emb.onnx"
+    det_file.write_bytes(b"det")
+    emb_file.write_bytes(b"emb")
+
+    detector_mock = Mock()
+    detector_mock.detect.return_value = (
+        1,
+        np.asarray([[80.0, 80.0, 80.0, 80.0]], dtype=np.float32),
+    )
+    recognizer_mock = Mock()
+    recognizer_mock.alignCrop.return_value = np.zeros((112, 112, 3), dtype=np.uint8)
+    recognizer_mock.feature.return_value = np.ones((1, 128), dtype=np.float32)
+
+    monkeypatch.setattr(cv2.FaceDetectorYN, "create", Mock(return_value=detector_mock))
+    monkeypatch.setattr(cv2.FaceRecognizerSF, "create", Mock(return_value=recognizer_mock))
+
+    settings = Settings(
+        _env_file=None,
+        face_provider="local",
+        face_detector_path=str(det_file),
+        face_embedder_path=str(emb_file),
+    )
+    service = FaceEmbedder(settings)
+
+    # Large image (> 640px) exercises resize + coordinate rescaling and _load()
+    large_out = io.BytesIO()
+    Image.new("RGB", (800, 600)).save(large_out, format="PNG")
+    res = service.embed(large_out.getvalue(), None)
+    assert res.error is None
+    assert res.embedding_dim == 128
+    assert res.faces[0].width == pytest.approx(100.0 / 800.0)
+    detector_mock.setInputSize.assert_called_with((640, 480))
+
+    # Unsupported format (GIF) -> IMAGE_DECODE_FAILED
+    gif_out = io.BytesIO()
+    Image.new("RGB", (40, 40)).save(gif_out, format="GIF")
+    assert service.embed(gif_out.getvalue(), None).error.code == "IMAGE_DECODE_FAILED"
+
+    # Non-local provider -> MODEL_NOT_LOADED
+    rek_service = FaceEmbedder(Settings(_env_file=None, face_provider="rekognition"))
+    assert rek_service.embed(picture(), None).error.code == "MODEL_NOT_LOADED"
+
+    # OpenCV runtime failure -> PROVIDER_UNAVAILABLE
+    detector_mock.detect.side_effect = cv2.error("opencv failure")
+    assert service.embed(picture(), None).error.code == "PROVIDER_UNAVAILABLE"
+
+    assert Path(det_file).is_file()
+
+
+def test_router_factories_auth_edge_and_sync_invalid_embedding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.routers import face
+
+    get_embedder.cache_clear()
+    get_matcher.cache_clear()
+    get_quality_assessor.cache_clear()
+    get_slots.cache_clear()
+    try:
+        monkeypatch.setattr(
+            face, "get_settings", lambda: Settings(_env_file=None, ai_internal_token="")
+        )
+        assert isinstance(get_embedder(), FaceEmbedder)
+        assert isinstance(get_matcher(), FaceMatcher)
+        assert isinstance(get_quality_assessor(), FaceQualityAssessor)
+
+        client = TestClient(app)
+        # Empty server token fails closed (401 even if header is provided)
+        assert (
+            client.post(
+                "/face/embed",
+                files={"image": ("x.png", picture())},
+                headers={"X-Internal-Token": "anything"},
+            ).status_code
+            == 401
+        )
+
+        monkeypatch.setattr(
+            face, "get_settings", lambda: Settings(_env_file=None, ai_internal_token="secret-token")
+        )
+        # Wrong token fails 401
+        assert (
+            client.post(
+                "/face/embed",
+                files={"image": ("x.png", picture())},
+                headers={"X-Internal-Token": "wrong-token"},
+            ).status_code
+            == 401
+        )
+        # Invalid base64 embedding triggers ValueError -> 422 INVALID_EMBEDDING
+        bad_sync = {
+            "ownerScopeId": str(uuid4()),
+            "version": 1,
+            "modelVersion": Settings(_env_file=None).face_model_version,
+            "embeddingDim": 128,
+            "faces": [
+                {
+                    "knownFaceId": str(uuid4()),
+                    "personName": "Invalid",
+                    "embeddingBase64": "not-valid-base64!",
+                }
+            ],
+        }
+        sync_res = client.post(
+            "/face/collection/sync",
+            json=bad_sync,
+            headers={"X-Internal-Token": "secret-token"},
+        )
+        assert sync_res.status_code == 422
+        assert sync_res.json()["detail"] == "INVALID_EMBEDDING"
+    finally:
+        get_embedder.cache_clear()
+        get_matcher.cache_clear()
+        get_quality_assessor.cache_clear()
         get_slots.cache_clear()

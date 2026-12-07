@@ -132,4 +132,137 @@ describe('AI result outbox (US-11)', () => {
       eventsService.emitEvent.mock.invocationCallOrder[0],
     );
   });
+
+  it('validates config, lifecycle timer, wellness.identity, invalid payloads, skip statuses, and missing event errors', async () => {
+    expect(
+      () =>
+        new AiResultOutboxService(
+          { getOrThrow: (): string => '0' } as unknown as ConfigService,
+          repository as unknown as AiResultsRepository,
+          eventsRepository as unknown as EventsRepository,
+          eventsService as unknown as EventsService,
+          escalationEngine as unknown as EscalationEngineService,
+        ),
+    ).toThrow('phải là số nguyên dương.');
+
+    // Lifecycle & re-entrancy guard
+    jest.useFakeTimers();
+    try {
+      repository.claimOutboxMessage.mockResolvedValue(null);
+      worker.onModuleInit();
+      await jest.advanceTimersByTimeAsync(3);
+      expect(repository.claimOutboxMessage).toHaveBeenCalled();
+      worker.onModuleDestroy();
+      worker.onModuleDestroy(); // no-op when timer already cleared
+    } finally {
+      jest.useRealTimers();
+    }
+
+    // Outer claimOutboxMessage error is caught and logged
+    repository.claimOutboxMessage.mockReset().mockRejectedValueOnce(new Error('claim failed'));
+    await expect(worker.dispatchAvailable()).resolves.toBeUndefined();
+
+    // Re-entrancy guard skips concurrent dispatchAvailable
+    Object.assign(worker, { isDispatching: true });
+    repository.claimOutboxMessage.mockClear();
+    await worker.dispatchAvailable();
+    expect(repository.claimOutboxMessage).not.toHaveBeenCalled();
+    Object.assign(worker, { isDispatching: false });
+
+    // wellness.identity without optional wellnessSource -> releaseOutboxMessage
+    const wellnessMsg = {
+      id: messageId,
+      event_id: eventId,
+      aggregate_version: '1',
+      message_type: 'wellness.identity',
+      payload: { eventId },
+    };
+    repository.claimOutboxMessage
+      .mockReset()
+      .mockResolvedValueOnce(wellnessMsg)
+      .mockResolvedValue(null);
+    await worker.dispatchAvailable();
+    expect(repository.releaseOutboxMessage).toHaveBeenCalledWith(
+      messageId,
+      3,
+      'Wellness identity consumer unavailable',
+    );
+
+    // wellness.identity with wellnessSource -> associateIdentity + markOutboxProcessed
+    const wellnessSource = { associateIdentity: jest.fn().mockResolvedValue(undefined) };
+    const wellnessWorker = new AiResultOutboxService(
+      { getOrThrow: (): string => '3' } as unknown as ConfigService,
+      repository as unknown as AiResultsRepository,
+      eventsRepository as unknown as EventsRepository,
+      eventsService as unknown as EventsService,
+      escalationEngine as unknown as EscalationEngineService,
+      wellnessSource as never,
+    );
+    repository.claimOutboxMessage
+      .mockReset()
+      .mockResolvedValueOnce(wellnessMsg)
+      .mockResolvedValue(null);
+    await wellnessWorker.dispatchAvailable();
+    expect(wellnessSource.associateIdentity).toHaveBeenCalledWith({ eventId });
+    expect(repository.markOutboxProcessed).toHaveBeenCalledWith(messageId);
+
+    // Missing escalation snapshot -> releaseOutboxMessage
+    repository.claimOutboxMessage
+      .mockReset()
+      .mockResolvedValueOnce(escalationMessage)
+      .mockResolvedValue(null);
+    repository.findEscalationSnapshot.mockResolvedValueOnce(null);
+    await worker.dispatchAvailable();
+    expect(repository.releaseOutboxMessage).toHaveBeenLastCalledWith(
+      messageId,
+      3,
+      expect.stringContaining(`Không tìm thấy event ${eventId}`),
+    );
+
+    // Invalid escalation candidate payloads
+    for (const badPayload of [
+      null,
+      { candidates: 'not-array' },
+      { candidates: [{ eventType: 'BAD_TYPE' }] },
+    ]) {
+      repository.claimOutboxMessage
+        .mockReset()
+        .mockResolvedValueOnce({ ...escalationMessage, payload: badPayload })
+        .mockResolvedValue(null);
+      repository.findEscalationSnapshot.mockResolvedValueOnce(snapshot);
+      await worker.dispatchAvailable();
+      expect(repository.releaseOutboxMessage).toHaveBeenLastCalledWith(
+        messageId,
+        3,
+        expect.stringContaining('Outbox evaluate-escalation'),
+      );
+    }
+
+    // Skips evaluation for NOTIFIED / AI_FAILED with 0 candidates
+    repository.markOutboxProcessed.mockClear();
+    repository.claimOutboxMessage
+      .mockReset()
+      .mockResolvedValueOnce(escalationMessage)
+      .mockResolvedValueOnce({ ...escalationMessage, id: 'msg-2', payload: { candidates: [] } })
+      .mockResolvedValue(null);
+    repository.findEscalationSnapshot
+      .mockResolvedValueOnce({ ...snapshot, status: 'NOTIFIED' })
+      .mockResolvedValueOnce({ ...snapshot, status: 'AI_FAILED', confidence: null });
+    await worker.dispatchAvailable();
+    expect(repository.markOutboxProcessed).toHaveBeenCalledTimes(2);
+
+    // dispatchEventUpdate missing event summary -> releaseOutboxMessage
+    repository.claimOutboxMessage
+      .mockReset()
+      .mockResolvedValueOnce({ ...escalationMessage, message_type: 'event.updated' })
+      .mockResolvedValue(null);
+    repository.findEscalationSnapshot.mockResolvedValueOnce(snapshot);
+    eventsRepository.findEventSummaryById.mockResolvedValueOnce(null);
+    await worker.dispatchAvailable();
+    expect(repository.releaseOutboxMessage).toHaveBeenLastCalledWith(
+      messageId,
+      3,
+      expect.stringContaining(`Không tìm thấy event ${eventId}`),
+    );
+  });
 });

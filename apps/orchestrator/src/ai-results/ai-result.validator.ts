@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { isISO8601 } from 'class-validator';
 import type { PersonStatus } from '@cam/contracts';
 import type { AiResultItemDto, SubmitAiResultDto } from './dto/submit-ai-result.dto';
 import type {
@@ -140,6 +141,9 @@ export class AiResultValidator {
 
   private validateProcessedAt(processedAt: string): void {
     const processedTime = Date.parse(processedAt);
+    if (Number.isNaN(processedTime) || !isISO8601(processedAt, { strict: true })) {
+      this.reject('INVALID_PROCESSED_AT', 'processedAt không phải thời điểm ISO-8601 hợp lệ.');
+    }
     if (processedTime > Date.now() + this.maxFutureSeconds * 1_000) {
       this.reject('INVALID_PROCESSED_AT', 'processedAt nằm quá xa trong tương lai.');
     }

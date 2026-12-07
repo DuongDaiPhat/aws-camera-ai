@@ -845,6 +845,16 @@ describe('US-24 KnownFacesService Rekognition orchestration & reconciliation', (
     } finally {
       jest.useRealTimers();
     }
+
+    // Rekognition create with explicit faceSelections passes indexes to validateSingleFaces
+    jest.spyOn(repository, 'precheckCreate').mockResolvedValue(undefined);
+    jest.spyOn(repository, 'createRekognition').mockResolvedValue(FACE_ROW_ID);
+    jest.spyOn(repository, 'list').mockResolvedValue([updatedFace]);
+    rekognition.validateSingleFaces.mockClear();
+    await service.create(OWNER_ID, { personName: 'Selected', faceSelections: '[0]' }, [
+      jpegUpload(),
+    ]);
+    expect(rekognition.validateSingleFaces).toHaveBeenCalledWith(expect.any(Array), [0]);
   });
 });
 

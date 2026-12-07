@@ -1,6 +1,10 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ReceiveMessageCommand, SendMessageCommand } from '@aws-sdk/client-sqs';
+import {
+  ReceiveMessageCommand,
+  SendMessageCommand,
+  SQSServiceException,
+} from '@aws-sdk/client-sqs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CloudQueueService } from '../src/cloud-queue/cloud-queue.service';
@@ -800,5 +804,113 @@ describe('cloud queue safety', () => {
         disposition: 'ACCEPTED',
       }),
     );
+  });
+
+  it('covers cloud-config error branches and CloudQueueService listener, wakeLoop, definite SQS rejection, and m1_face_enabled=false STALE', async () => {
+    expect(() => readCloudConfig(new ConfigService({ NOTIFICATION_DRIVER: 'sns' }))).toThrow(
+      'NOTIFICATION_DRIVER must be local or sqs',
+    );
+
+    expect(() =>
+      readCloudConfig(new ConfigService({ ...cloud, FACE_JOBS_QUEUE_URL: 'not-a-url' })),
+    ).toThrow('Invalid cloud queue URL');
+
+    expect(() =>
+      readCloudConfig(
+        new ConfigService({
+          ...cloud,
+          FACE_JOBS_QUEUE_URL: 'https://sqs.ap-southeast-1.amazonaws.com/999999999999/face',
+        }),
+      ),
+    ).toThrow('Cloud queues must belong to one account');
+
+    // registerRecognitionResultListener, wakeLoop clearing delay, buildUploadedFaceJobEnvelope disabled guard
+    const bullQueues = new CloudQueueService(
+      new ConfigService({ FACE_JOB_TRANSPORT: 'bullmq' }),
+      { query: jest.fn(), transaction: jest.fn() } as unknown as DatabaseService,
+      {} as FrigateMediaAdapter,
+      {} as IStorageService,
+      {} as AiResultsService,
+      {} as NotificationCloudService,
+    );
+    const listener = { onRecognitionResult: jest.fn() };
+    bullQueues.registerRecognitionResultListener(listener);
+    const delayTimer = setTimeout(() => undefined, 5000);
+    const wakeFn = jest.fn();
+    Object.assign(bullQueues, { delay: delayTimer, wake: wakeFn });
+    (bullQueues as unknown as { wakeLoop: () => void }).wakeLoop();
+    expect(wakeFn).toHaveBeenCalledTimes(1);
+
+    await expect(
+      (
+        bullQueues as unknown as {
+          buildUploadedFaceJobEnvelope: (i: unknown) => Promise<unknown>;
+        }
+      ).buildUploadedFaceJobEnvelope({}),
+    ).rejects.toThrow('Face SQS transport not enabled');
+
+    // Definite SQS rejection on exhausted notification.job
+    const notifRow = {
+      id: '44444444-4444-4444-8444-444444444444',
+      kind: 'notification.job',
+      attempts: 0,
+      last_error: null,
+      envelope: { type: 'notification.job' },
+    };
+    const sqsDenied = Object.assign(new Error('Access denied'), {
+      $fault: 'client',
+      $metadata: { attempts: 1, httpStatusCode: 403 },
+      name: 'AccessDenied',
+    });
+    Object.setPrototypeOf(sqsDenied, SQSServiceException.prototype);
+    const rejQuery = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [notifRow] })
+      .mockResolvedValueOnce({ rows: [{ status: 'FAILED' }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const rejSvc = service(rejQuery).queues;
+    Object.assign(rejSvc, { sqs: { send: jest.fn().mockRejectedValueOnce(sqsDenied) } });
+    await rejSvc.dispatchOne();
+    expect(rejQuery.mock.calls[1]?.[1]).toEqual([notifRow.id, 'SQS_SEND_REJECTED']);
+    expect(rejQuery.mock.calls[2]?.[1]).toEqual([notifRow.id, true]);
+
+    // applyResult with m1_face_enabled === false marks receipt STALE and skips ai.submit
+    const knownRes = parseEnvelope(fixture('face-result-known.valid.json'));
+    if (knownRes.type !== 'face.result') throw new Error('bad fixture');
+    const kp = knownRes.payload;
+    const disabledQuery = jest
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: kp.jobId,
+            kind: 'face.job',
+            event_id: knownRes.correlationId,
+            owner_user_id: kp.ownerScopeId,
+            current_owner: kp.ownerScopeId,
+            result_id: kp.body.resultId,
+            camera_id: kp.cameraId,
+            camera_slug: 'cam_front',
+            current_collection_version: kp.body.collectionVersion,
+            m1_face_enabled: false,
+            envelope: {
+              payload: {
+                trackId: 'track-1',
+                sourceSessionId: 'cam_front:1700000000.000000',
+                observationId: kp.body.observationId,
+                revision: kp.body.revision,
+                collectionVersion: kp.body.collectionVersion,
+              },
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ identical: true }] })
+      .mockResolvedValue({ rows: [] });
+    const disabledMock = service(disabledQuery);
+    await disabledMock.queues.applyResult(knownRes);
+    expect(disabledMock.ai.submit).not.toHaveBeenCalled();
+    expect(disabledQuery.mock.calls[3]?.[1]?.[3]).toBe('STALE');
   });
 });

@@ -31,4 +31,16 @@ describe('face/person association', () => {
       ),
     ).toBe(true);
   });
+
+  it('returns false when own track is absent or face lies outside head region', () => {
+    expect(
+      faceBelongsToPerson(
+        { ...context, trackId: 'missing-track' },
+        { x: 0.2, y: 0.15, width: 0.1, height: 0.1 },
+      ),
+    ).toBe(false);
+
+    // Face near feet (ry > 0.45) is rejected
+    expect(faceBelongsToPerson(context, { x: 0.25, y: 0.7, width: 0.1, height: 0.1 })).toBe(false);
+  });
 });

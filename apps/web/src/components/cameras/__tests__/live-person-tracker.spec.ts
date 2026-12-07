@@ -279,4 +279,124 @@ describe('LivePersonTracker', () => {
     expect(tick2).toBeGreaterThan(tick1);
     expect(tick3).toBeGreaterThan(tick2);
   });
+
+  it('filters out invalid, non-person, non-finite, and zero-area detections', () => {
+    const tracker = new LivePersonTracker();
+    tracker.update([
+      {
+        frameTime: 1000,
+        detections: [
+          { id: '', label: 'person', confidence: 0.9, box: [0.1, 0.1, 0.5, 0.4] },
+          { id: 'car-1', label: 'car', confidence: 0.9, box: [0.1, 0.1, 0.5, 0.4] },
+          { id: 'short-box', label: 'person', confidence: 0.9, box: [0.1, 0.1, 0.5] },
+          { id: 'nan-box', label: 'person', confidence: 0.9, box: [0.1, Number.NaN, 0.5, 0.4] },
+          { id: 'zero-w', label: 'person', confidence: 0.9, box: [0.1, 0.4, 0.5, 0.4] },
+          { id: 'inv-h', label: 'person', confidence: 0.9, box: [0.6, 0.1, 0.5, 0.4] },
+          { id: 'valid-p', label: 'person', confidence: 0.8, box: [0.1, 0.2, 0.5, 0.4] },
+        ],
+      },
+    ]);
+
+    const people = tracker.get(1000);
+    expect(people).toHaveLength(1);
+    expect(people[0].id).toBe('valid-p');
+  });
+
+  it('falls back to frameTime when observedAt is undefined and smoothly blends confidence', () => {
+    const tracker = new LivePersonTracker();
+    tracker.update([
+      { frameTime: 1000, detections: [{ ...detection(0.2, 0.2, 'p1'), confidence: 0.5 }] },
+    ]);
+    tracker.update([
+      { frameTime: 1200, detections: [{ ...detection(0.21, 0.2, 'p1'), confidence: 1.0 }] },
+    ]);
+
+    const result = tracker.get(1200);
+    expect(result).toHaveLength(1);
+    // Confidence EMA: 0.5 + (1.0 - 0.5) * 0.3 = 0.65
+    expect(result[0].confidence).toBeCloseTo(0.65, 6);
+  });
+
+  it('rejects reassociation when area ratio or distance exceeds gating and selects best candidate', () => {
+    const tracker = new LivePersonTracker();
+    tracker.update([
+      frame(1000, [detection(0.05, 0.12, 'left-person'), detection(0.75, 0.12, 'right-person')]),
+    ]);
+
+    // Large wide box far from right-person (areaRatio > 2.5 and far) should create a new track
+    tracker.update([
+      frame(1100, [
+        detection(0.05, 0.12, 'left-person'),
+        {
+          id: 'new-large',
+          label: 'person',
+          confidence: 0.9,
+          box: [0.05, 0.35, 0.95, 0.7],
+          observedAt: undefined,
+        },
+      ]),
+    ]);
+    const ids = tracker
+      .get(1100)
+      .map((p) => p.id)
+      .sort();
+    expect(ids).toEqual(['left-person', 'new-large', 'right-person']);
+  });
+
+  it('fades velocity lead between 280ms and 520ms, drops lead at 520ms, and clamps to frame bounds', () => {
+    const tracker = new LivePersonTracker();
+    // Move right rapidly near the right edge so lead clamping activates
+    tracker.update([frame(1000, [detection(0.62, 0.2, 'edge-runner', 1000)])], 1000);
+    tracker.update([frame(1100, [detection(0.68, 0.2, 'edge-runner', 1100)])], 1100);
+    tracker.update([frame(1200, [detection(0.74, 0.2, 'edge-runner', 1200)])], 1200);
+
+    // Within hold window (< 520ms) and inside fade window [280, 520): lead decays smoothly toward target
+    const peakLead = tracker.get(1400, undefined, 200, 1400)[0].x;
+    const fadedLead = tracker.get(1650, undefined, 200, 1650)[0].x;
+    expect(peakLead).toBeGreaterThanOrEqual(0.74);
+    expect(peakLead).toBeLessThanOrEqual(0.8);
+    expect(fadedLead).toBeLessThanOrEqual(peakLead);
+
+    // At >= 520ms render elapsed while still within TRACK_HOLD_MS (650ms): lead disappears back to target
+    const noLead = tracker.get(1750, undefined, 200, 1750)[0].x;
+    expect(noLead).toBeCloseTo(0.74, 2);
+  });
+
+  it('resets velocity on out-of-range observation intervals (<40ms or >650ms) and direction reversal', () => {
+    const tracker = new LivePersonTracker();
+    tracker.update([frame(1000, [detection(0.2, 0.2, 'p1', 1000)])], 1000);
+    tracker.update([frame(1100, [detection(0.25, 0.2, 'p1', 1100)])], 1100);
+    tracker.update([frame(1200, [detection(0.3, 0.2, 'p1', 1200)])], 1200);
+
+    // obsDtMs = 20 (< 40ms) should reset velocity lead immediately
+    tracker.update([frame(1220, [detection(0.35, 0.2, 'p1', 1220)])], 1220);
+    expect(tracker.get(1220, undefined, 200, 1220)[0].x).toBeCloseTo(0.35, 5);
+
+    // Re-establish sustained motion then reverse direction
+    tracker.update([frame(1320, [detection(0.4, 0.2, 'p1', 1320)])], 1320);
+    tracker.update([frame(1420, [detection(0.45, 0.2, 'p1', 1420)])], 1420);
+    tracker.update([frame(1520, [detection(0.4, 0.2, 'p1', 1520)])], 1520);
+    expect(tracker.get(1536, undefined, 200, 1536)[0].x).toBeCloseTo(0.4, 5);
+  });
+
+  it('covers stationary adaptive tau bands, size tau, zero dt, and invalid fit sanitization', () => {
+    const tracker = new LivePersonTracker();
+    tracker.update([frame(1000, [detection(0.3, 0.2, 'p1', 1000)])], 1000);
+    // dt === 0 returns unchanged display geometry
+    const sameTick = tracker.get(1000, { width: Number.NaN, height: -2 }, 0, 1000)[0];
+    expect(sameTick.x).toBeCloseTo(0.3, 6);
+    expect(sameTick.width).toBeCloseTo(0.2, 6);
+
+    // Medium stationary displacement (relativeMovement ~ 0.15) hits tauPos=35 and large size change (>25%) hits tauSize=45
+    tracker.update([frame(1200, [detection(0.33, 0.3, 'p1', 1200)])], 1200);
+    const moved = tracker.get(1220, { width: 1.5, height: 0.5 }, 0, 1220)[0];
+    expect(moved.x).toBeGreaterThan(0.3);
+    expect(moved.width).toBeGreaterThan(0.2);
+    expect(moved.height).toBeCloseTo(0.8 * 0.5, 4);
+
+    // Tiny displacement inside deadband keeps display steady
+    tracker.update([frame(1400, [detection(0.3302, 0.3002, 'p1', 1400)])], 1400);
+    const settled = tracker.get(1420, undefined, 0, 1420)[0];
+    expect(settled.x).toBeGreaterThan(0.3);
+  });
 });

@@ -1,5 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
+import type { DatabaseService } from '../src/database/database.service';
 import {
   FaceRecognitionWorker,
   type MatchFaceJob,
@@ -240,6 +241,76 @@ describe('FaceRecognitionWorker (US-10 -> US-11)', () => {
         matchedPersonName: 'Alice',
         similarity: 0.94,
         disposition: 'ACCEPTED',
+      }),
+    );
+  });
+
+  it('rejects SQS transport mode, respects M1 toggle in DB (before & after AI), handles HTTP/fetch/coordinator errors, and forwards sourceSessionId', async () => {
+    const sqsWorker = new FaceRecognitionWorker(
+      { getCroppedSnapshot } as unknown as FrigateMediaAdapter,
+      { get: jest.fn(() => 'sqs') } as unknown as ConfigService,
+      { submit } as unknown as AiResultsService,
+    );
+    await expect(sqsWorker.process(faceJob())).rejects.toThrow(
+      'BullMQ face processing disabled in SQS mode',
+    );
+
+    // M1 disabled in DB before processing
+    const dbQuery = jest.fn().mockResolvedValueOnce({ rows: [{ enabled: false }] });
+    const dbWorker = new FaceRecognitionWorker(
+      { getCroppedSnapshot } as unknown as FrigateMediaAdapter,
+      { get: jest.fn((_k: string, fallback?: string) => fallback) } as unknown as ConfigService,
+      { submit } as unknown as AiResultsService,
+      undefined,
+      { query: dbQuery } as unknown as DatabaseService,
+    );
+    await dbWorker.process(faceJob());
+    expect(getCroppedSnapshot).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+
+    // M1 enabled before AI, then disabled before handleAiResult submits
+    dbQuery
+      .mockResolvedValueOnce({ rows: [{ enabled: true }] })
+      .mockResolvedValueOnce({ rows: [{ enabled: false }] });
+    getCroppedSnapshot.mockResolvedValueOnce(Buffer.from('jpg'));
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce({ ok: false, status: 500 } as Response);
+    await dbWorker.process(faceJob());
+    expect(submit).not.toHaveBeenCalled();
+
+    // Empty crop buffer -> IMAGE_DECODE_FAILED, and coordinator error is caught cleanly
+    const onRecognitionResult = jest.fn().mockRejectedValueOnce(new Error('coord down'));
+    const coordWorker = new FaceRecognitionWorker(
+      { getCroppedSnapshot } as unknown as FrigateMediaAdapter,
+      { get: jest.fn((_k: string, fallback?: string) => fallback) } as unknown as ConfigService,
+      { submit } as unknown as AiResultsService,
+      { onRecognitionResult },
+      { query: jest.fn().mockResolvedValue({ rows: [] }) } as unknown as DatabaseService,
+    );
+    getCroppedSnapshot.mockResolvedValueOnce(Buffer.alloc(0));
+    await expect(
+      coordWorker.process(faceJob({ sourceSessionId: 'cam:123' })),
+    ).resolves.toBeUndefined();
+    expect(submit).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        error: { code: 'IMAGE_DECODE_FAILED', message: 'Không lấy được ảnh từ Frigate' },
+      }),
+    );
+    expect(onRecognitionResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        personStatus: 'UNDETERMINED',
+        errorCode: 'IMAGE_DECODE_FAILED',
+      }),
+    );
+
+    // HTTP error in callAiService falls back to TIMEOUT technical error with sourceSessionId preserved on success
+    getCroppedSnapshot.mockResolvedValueOnce(Buffer.from('jpg'));
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce({ ok: false, status: 503 } as Response);
+    await worker.process(faceJob({ sourceSessionId: 'cam:456' }));
+    expect(submit).toHaveBeenLastCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        error: { code: 'TIMEOUT', message: 'Lỗi kết nối AI hoặc quá giờ' },
       }),
     );
   });

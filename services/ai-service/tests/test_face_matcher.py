@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import app
-from app.models.face import CollectionFace, EmbedResponse, InferenceError, SyncRequest
+from app.models.face import BoundingBox, CollectionFace, EmbedResponse, InferenceError, SyncRequest
 from app.services.embedding_codec import encode
-from app.services.face_collection import FaceCollection
+from app.services.face_collection import CollectionSnapshot, FaceCollection
 from app.services.face_embedder import FaceEmbedder
 from app.services.face_matcher import FaceMatcher
 
@@ -166,3 +166,69 @@ def test_match_api_serializes_quality_result_and_rejects_invalid_threshold(
             assert response.status_code == 422
     finally:
         face.get_slots.cache_clear()
+
+
+def test_matcher_missing_embedding_invalid_vector_bounding_box_and_multi_face_selection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner_id = uuid4()
+    high_face_id = uuid4()
+    low_face_id = uuid4()
+    collection = FaceCollection()
+    box = BoundingBox(x=0.1, y=0.2, width=0.3, height=0.4)
+
+    embedder = Mock(spec=FaceEmbedder)
+    matcher = FaceMatcher(embedder, collection)
+
+    # Embedder returns no error but missing embedding -> NO_EMBEDDING
+    embedder.embed.return_value = EmbedResponse(
+        model_version="test",
+        selected_face_index=0,
+        faces=[box],
+        embedding_base64=None,
+        embedding_dim=None,
+    )
+    no_emb = matcher.match(b"crop", uuid4(), owner_id, 1, threshold=0.6)
+    assert no_emb.error is not None
+    assert no_emb.error.code == "NO_EMBEDDING"
+    assert no_emb.bounding_box == box
+
+    # Multiple faces in snapshot: zero-norm face skipped, higher-sim first face kept over lower-sim second face
+    zero_face_id = uuid4()
+    collection._snapshots[(owner_id, "test")] = CollectionSnapshot(
+        version=3,
+        fingerprint="fp",
+        dimension=2,
+        faces=(
+            (zero_face_id, "Zero", np.array([0.0, 0.0], dtype=np.float32)),
+            (high_face_id, "High", np.array([0.9, 0.4358899], dtype=np.float32)),
+            (low_face_id, "Low", np.array([-1.0, 0.0], dtype=np.float32)),
+        ),
+    )
+    embedder.embed.return_value = EmbedResponse(
+        model_version="test",
+        selected_face_index=0,
+        faces=[box],
+        embedding_base64=encode(np.array([1.0, 0.0], dtype=np.float32)),
+        embedding_dim=2,
+    )
+    matched = matcher.match(b"crop", uuid4(), owner_id, 3, threshold=0.9)
+    assert matched.person_status == "KNOWN"
+    assert matched.matched_known_face_id == high_face_id
+    assert matched.matched_person_name == "High"
+    assert matched.similarity == pytest.approx(0.9)
+    assert matched.bounding_box == box
+
+    # Boundary: threshold=0.9001 -> UNKNOWN
+    below = matcher.match(b"crop", uuid4(), owner_id, 3, threshold=0.9001)
+    assert below.person_status == "UNKNOWN"
+    assert below.matched_known_face_id is None
+
+    # Defensive guard: decode returning zero-norm query vector -> INVALID_EMBEDDING
+    monkeypatch.setattr(
+        "app.services.face_matcher.decode",
+        lambda _b64, _dim: np.array([0.0, 0.0], dtype=np.float32),
+    )
+    invalid_q = matcher.match(b"crop", uuid4(), owner_id, 3, threshold=0.6)
+    assert invalid_q.error is not None
+    assert invalid_q.error.code == "INVALID_EMBEDDING"

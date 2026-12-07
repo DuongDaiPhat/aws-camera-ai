@@ -182,4 +182,369 @@ describe('AiResultValidator (US-11)', () => {
     });
     expect(() => validator.validate(EVENT_ID, dto)).toThrow(BadRequestException);
   });
+
+  it('validates constructor positive integers and all submission/item/module rejection branches', () => {
+    expect(
+      () =>
+        new AiResultValidator(
+          new ConfigService({
+            AI_RESULT_MAX_ITEMS: '0',
+            AI_RESULT_MAX_METADATA_BYTES: '16384',
+            AI_RESULT_MAX_METADATA_DEPTH: '5',
+            AI_RESULT_MAX_FUTURE_SECONDS: '300',
+          }),
+        ),
+    ).toThrow('AI_RESULT_MAX_ITEMS phải là số nguyên dương.');
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ eventId: '99999999-9999-4999-8999-999999999999' }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ processedAt: new Date(Date.now() + 600_000).toISOString() }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ results: Array.from({ length: 21 }, () => faceItem()) }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ error: { code: 'ERR', message: 'err' }, results: [faceItem()] }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(EVENT_ID, faceSubmission({ error: null, results: [] })),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(EVENT_ID, faceSubmission({ results: [faceItem({ module: 'M3_FIRE' })] })),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(EVENT_ID, faceSubmission({ results: [faceItem({ confidence: 1.5 })] })),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          results: [faceItem({ boundingBox: { x: -0.1, y: 0, width: 0.2, height: 0.2 } })],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ results: [faceItem({ metadata: { big: 'a'.repeat(20_000) } })] }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          results: [
+            faceItem({
+              metadata: { a: { b: { c: { d: { e: { f: 1 } } } } } },
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          results: [faceItem({ metadata: { nested: [{ access_token: 'secret' }] } })],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+  });
+
+  it('validates M1_FACE KNOWN, empty-collection-v1, error/identity mismatches, M4_ZONE valid, and other AI modules', () => {
+    const knownFaceId = '44444444-4444-4444-8444-444444444444';
+    expect(
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          personStatus: 'KNOWN',
+          matchedKnownFaceId: knownFaceId,
+          results: [
+            faceItem({
+              label: 'KNOWN',
+              confidence: 0.92,
+              metadata: { similarity: 0.92, confidencePolicyVersion: 'similarity-v1' },
+            }),
+          ],
+        }),
+      ).matchedKnownFaceId,
+    ).toBe(knownFaceId);
+
+    expect(
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          personStatus: 'UNKNOWN',
+          results: [
+            faceItem({
+              label: 'UNKNOWN',
+              confidence: 1,
+              metadata: { similarity: null, confidencePolicyVersion: 'empty-collection-v1' },
+            }),
+          ],
+        }),
+      ).results[0]?.confidence,
+    ).toBe(1);
+
+    // M1 error with personStatus -> INVALID_FACE_ERROR
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          personStatus: 'UNKNOWN',
+          results: [],
+          error: { code: 'ERR', message: 'err' },
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // M1 missing personStatus -> INVALID_FACE_RESULT
+    expect(() => validator.validate(EVENT_ID, faceSubmission({ personStatus: undefined }))).toThrow(
+      BadRequestException,
+    );
+
+    // M1 label != personStatus -> INVALID_FACE_RESULT
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ personStatus: 'KNOWN', matchedKnownFaceId: knownFaceId }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // KNOWN without matchedKnownFaceId -> INVALID_FACE_IDENTITY
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          personStatus: 'KNOWN',
+          matchedKnownFaceId: null,
+          results: [
+            faceItem({
+              label: 'KNOWN',
+              confidence: 0.9,
+              metadata: { similarity: 0.9, confidencePolicyVersion: 'v1' },
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // Missing confidencePolicyVersion -> INVALID_FACE_METADATA
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({ results: [faceItem({ metadata: { similarity: 0.2 } })] }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // UNDETERMINED with non-null confidence -> INVALID_FACE_SCORE
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          personStatus: 'UNDETERMINED',
+          results: [
+            faceItem({
+              label: 'UNDETERMINED',
+              confidence: 0.5,
+              metadata: { similarity: null, confidencePolicyVersion: 'v1' },
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // UNKNOWN with null confidence or missing similarity (non-empty-collection) -> INVALID_FACE_SCORE
+    expect(() =>
+      validator.validate(EVENT_ID, faceSubmission({ results: [faceItem({ confidence: null })] })),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          results: [
+            faceItem({
+              confidence: 0.8,
+              metadata: { similarity: null, confidencePolicyVersion: 'v1' },
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // Valid M4_ZONE standard dwell & loitering
+    expect(
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          module: 'M4_ZONE',
+          personStatus: undefined,
+          results: [
+            Object.assign(new AiResultItemDto(), {
+              module: 'M4_ZONE',
+              label: 'RESTRICTED_ZONE',
+              confidence: 0.9,
+              boundingBox: null,
+              metadata: {
+                scheduleActive: true,
+                scoreSource: 'FRIGATE_PERSON_DETECTION',
+                dwellSeconds: 5,
+                minDwellSeconds: 2,
+              },
+            }),
+          ],
+        }),
+      ).module,
+    ).toBe('M4_ZONE');
+    expect(
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          module: 'M4_ZONE',
+          personStatus: undefined,
+          results: [
+            Object.assign(new AiResultItemDto(), {
+              module: 'M4_ZONE',
+              label: 'RESTRICTED_ZONE',
+              confidence: 0.9,
+              boundingBox: null,
+              metadata: {
+                scheduleActive: true,
+                scoreSource: 'FRIGATE_PERSON_DETECTION',
+                dwellEvidence: 'FRIGATE_CURRENT_ZONE_LOITERING',
+                enteredAt: null,
+                dwellSeconds: null,
+                minDwellSeconds: 2,
+                zoneConfigVersion: 7,
+                observedAt: new Date().toISOString(),
+              },
+            }),
+          ],
+        }),
+      ).module,
+    ).toBe('M4_ZONE');
+
+    // M4_ZONE with error -> INVALID_ZONE_RESULT
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          module: 'M4_ZONE',
+          personStatus: undefined,
+          results: [],
+          error: { code: 'ERR', message: 'fail' },
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    // Other modules valid label vs personStatus vs invalid label
+    expect(
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          module: 'M2A_FALL',
+          personStatus: undefined,
+          results: [
+            Object.assign(new AiResultItemDto(), {
+              module: 'M2A_FALL',
+              label: 'FALL_DETECTED',
+              confidence: 0.91,
+              boundingBox: null,
+              metadata: {},
+            }),
+          ],
+        }),
+      ).module,
+    ).toBe('M2A_FALL');
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          module: 'M2A_FALL',
+          personStatus: 'UNKNOWN',
+          results: [
+            Object.assign(new AiResultItemDto(), {
+              module: 'M2A_FALL',
+              label: 'FALL_DETECTED',
+              confidence: 0.91,
+              boundingBox: null,
+              metadata: {},
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validator.validate(
+        EVENT_ID,
+        faceSubmission({
+          module: 'M3_FIRE',
+          personStatus: undefined,
+          results: [
+            Object.assign(new AiResultItemDto(), {
+              module: 'M3_FIRE',
+              label: 'WRONG_LABEL',
+              confidence: 0.91,
+              boundingBox: null,
+              metadata: {},
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(BadRequestException);
+  });
+
+  it('rejects unparseable or non-ISO-8601 processedAt and accepts valid ISO-8601 timestamps', () => {
+    for (const invalidProcessedAt of ['not-a-date', '', 'May 1, 2026', '2026-02-30T10:00:00Z']) {
+      let caught: unknown;
+      try {
+        validator.validate(EVENT_ID, faceSubmission({ processedAt: invalidProcessedAt }));
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect((caught as BadRequestException).getResponse()).toMatchObject({
+        error: { code: 'INVALID_PROCESSED_AT' },
+      });
+    }
+
+    for (const validProcessedAt of [
+      '2026-09-23T10:00:00.000Z',
+      '2026-09-23T10:00:00.123456Z',
+      '2026-10-18T00:00:16Z',
+      '2026-09-23T10:00:00+07:00',
+    ]) {
+      const validated = validator.validate(
+        EVENT_ID,
+        faceSubmission({ processedAt: validProcessedAt }),
+      );
+      expect(validated.processedAt).toBe(validProcessedAt);
+    }
+  });
 });
