@@ -77,6 +77,7 @@ export class KnownFacesRepository {
     id: string,
     input: UpdateKnownFaceDto,
     actorId = owner,
+    collectionId?: string,
   ): Promise<void> {
     await this.db.transaction(async (client) => {
       if (input.linkedUserId) {
@@ -91,8 +92,9 @@ export class KnownFacesRepository {
         provider: 'LOCAL' | 'REKOGNITION';
         model_version: string;
         embedding_dim: number | null;
+        rekognition_collection_id: string | null;
       }>(
-        `UPDATE known_faces SET person_name=$3,relationship=CASE WHEN $6 THEN $4 ELSE relationship END,linked_user_id=CASE WHEN $7 THEN $5 ELSE linked_user_id END WHERE id=$1 AND owner_user_id=$2 RETURNING provider,model_version,embedding_dim`,
+        `UPDATE known_faces SET person_name=$3,relationship=CASE WHEN $6 THEN $4 ELSE relationship END,linked_user_id=CASE WHEN $7 THEN $5 ELSE linked_user_id END WHERE id=$1 AND owner_user_id=$2 RETURNING provider,model_version,embedding_dim,rekognition_collection_id`,
         [
           id,
           owner,
@@ -106,7 +108,12 @@ export class KnownFacesRepository {
       const updated = result.rows[0];
       if (!updated) throw faceError(404, 'NOT_FOUND', 'Không tìm thấy người quen trong hộ.');
       if (updated.provider === 'REKOGNITION') {
-        await this.bumpCloudCollectionVersion(client, owner);
+        await this.bumpCloudCollectionVersion(
+          client,
+          owner,
+          updated.rekognition_collection_id,
+          collectionId,
+        );
       } else if (updated.embedding_dim !== null) {
         await this.bump(client, owner, updated.model_version, updated.embedding_dim);
       }
@@ -181,7 +188,13 @@ export class KnownFacesRepository {
     }
   }
 
-  async remove(owner: string, id: string, ip: string | null, agent: string | null): Promise<void> {
+  async remove(
+    owner: string,
+    id: string,
+    ip: string | null,
+    agent: string | null,
+    actorId = owner,
+  ): Promise<void> {
     await this.db.transaction(async (client) => {
       await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [owner]);
       const result = await client.query<{
@@ -203,7 +216,7 @@ export class KnownFacesRepository {
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, ip_address, user_agent)
         VALUES ($1, 'KNOWN_FACE_DELETED', 'KNOWN_FACE', $2, $3, $4)`,
-        [owner, id, ip, agent?.slice(0, 512) ?? null],
+        [actorId, id, ip, agent?.slice(0, 512) ?? null],
       );
       await this.bump(client, owner, face.model_version, face.embedding_dim);
     });
@@ -343,6 +356,7 @@ export class KnownFacesRepository {
     collectionId: string,
     ip: string | null,
     agent: string | null,
+    actorId = owner,
   ): Promise<void> {
     await this.db.transaction(async (client) => {
       await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [owner]);
@@ -367,7 +381,7 @@ export class KnownFacesRepository {
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, ip_address, user_agent)
         VALUES ($1, 'KNOWN_FACE_DELETED', 'KNOWN_FACE', $2, $3, $4)`,
-        [owner, id, ip, agent?.slice(0, 512) ?? null],
+        [actorId, id, ip, agent?.slice(0, 512) ?? null],
       );
     });
   }
@@ -495,11 +509,23 @@ export class KnownFacesRepository {
     );
   }
 
-  private async bumpCloudCollectionVersion(client: PoolClient, owner: string): Promise<void> {
-    await client.query(
-      `UPDATE cloud_face_collections SET version = version + 1 WHERE owner_user_id = $1`,
+  private async bumpCloudCollectionVersion(
+    client: PoolClient,
+    owner: string,
+    rowCollectionId?: string | null,
+    fallbackCollectionId?: string,
+  ): Promise<void> {
+    if (rowCollectionId) {
+      await this.upsertCloudCollection(client, owner, rowCollectionId);
+      return;
+    }
+    const updated = await client.query<{ version: number }>(
+      `UPDATE cloud_face_collections SET version = version + 1 WHERE owner_user_id = $1 RETURNING version`,
       [owner],
     );
+    if (!updated.rows[0] && fallbackCollectionId) {
+      await this.upsertCloudCollection(client, owner, fallbackCollectionId);
+    }
   }
 
   private async bump(

@@ -143,6 +143,15 @@ describe('US-09 orchestration', () => {
       id: 'id-empty',
     });
   });
+
+  it('giữ nguyên actorId của caregiver khi remove ở chế độ local', async () => {
+    jest.spyOn(repository, 'householdOwner').mockResolvedValue('owner');
+    const removeSpy = jest.spyOn(repository, 'remove').mockResolvedValue(undefined);
+    jest.spyOn(sync, 'sync').mockResolvedValue(true);
+
+    await expect(service.remove('caregiver', 'face-1', '127.0.0.1', 'jest')).resolves.toBe(true);
+    expect(removeSpy).toHaveBeenCalledWith('owner', 'face-1', '127.0.0.1', 'jest', 'caregiver');
+  });
 });
 
 describe('KnownFacesGuard and numeric config fallback', () => {
