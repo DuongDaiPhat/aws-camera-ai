@@ -155,7 +155,7 @@ const stack = {
       command: [
         '-r',
         './apps/orchestrator/node_modules/ts-node/register',
-        'apps/orchestrator/test/fire-telegram-live-host.ts',
+        'apps/orchestrator/test/support/harnesses/fire-telegram-live-host.ts',
       ],
       ports: ['127.0.0.1::3001'],
       environment: {

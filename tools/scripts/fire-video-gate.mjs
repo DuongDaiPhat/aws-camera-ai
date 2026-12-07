@@ -253,7 +253,7 @@ if (recovery) {
   stack.services.gate.command = [
     '-r',
     './apps/orchestrator/node_modules/ts-node/register',
-    'apps/orchestrator/test/fire-runtime-host.ts',
+    'apps/orchestrator/test/support/harnesses/fire-runtime-host.ts',
   ];
   Object.assign(stack.services.gate.environment, {
     FIRE_RUNTIME_GATE: 'isolated',

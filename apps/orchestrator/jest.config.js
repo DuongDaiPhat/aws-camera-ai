@@ -6,7 +6,7 @@ module.exports = {
   testRegex: '^(?!.*\\.integration\\.spec\\.ts$).*\\.spec\\.ts$',
   transform: { '^.+\\.ts$': 'ts-jest' },
   moduleNameMapper: {
-    '^@nestjs/bullmq$': '<rootDir>/test/mocks/nestjs-bullmq.ts',
+    '^@nestjs/bullmq$': '<rootDir>/test/support/mocks/nestjs-bullmq.ts',
   },
   collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/**/*.module.ts'],
   coverageDirectory: './coverage',
