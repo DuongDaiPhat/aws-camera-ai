@@ -161,6 +161,8 @@ const stack = {
         FIRE_MODEL_PATH: `/app/models/${model.filename}`,
         FIRE_MODEL_SHA256: model.sha256,
         FIRE_MODEL_VERSION: model.modelVersion,
+        FIRE_MAX_FRAME_GAP_SECONDS: '2',
+        FIRE_FRAME_MAX_AGE_SECONDS: '2',
         FIRE_CPU_THREADS: '2',
       },
       volumes: [bind(join(root, 'services/ai-service/models'), '/app/models')],
@@ -181,6 +183,10 @@ const stack = {
         bind(
           join(root, 'infra/frigate/frame-metadata/fire_publisher.py'),
           '/opt/camerai-frame-metadata/fire_publisher.py',
+        ),
+        bind(
+          join(root, 'infra/frigate/frame-metadata/track_stabilizer.py'),
+          '/opt/camerai-frame-metadata/track_stabilizer.py',
         ),
         bind(
           join(root, 'infra/frigate/frame-metadata/service'),
