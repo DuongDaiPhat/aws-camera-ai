@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import {
   CognitoIdentityProviderClient,
@@ -19,10 +19,43 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 import YAML from 'yaml';
 import { AdminModule } from '../../../src/admin/admin.module';
 import { AdminRepository } from '../../../src/admin/admin.repository';
+import { AiResultsModule } from '../../../src/ai-results/ai-results.module';
+import { AiResultsService } from '../../../src/ai-results/ai-results.service';
 import { AuthModule } from '../../../src/auth/auth.module';
 import type { UserRole } from '../../../src/auth/auth.types';
 import { CognitoVerifierService } from '../../../src/auth/cognito-verifier.service';
 import { DatabaseModule, PG_POOL } from '../../../src/database/database.module';
+import { DatabaseService } from '../../../src/database/database.service';
+import { CamerasRepository } from '../../../src/cameras/cameras.repository';
+import { EventsModule } from '../../../src/events/events.module';
+import { EventsRepository } from '../../../src/events/events.repository';
+import { EventsService } from '../../../src/events/events.service';
+import {
+  FaceRecognitionWorker,
+  type MatchFaceJob,
+} from '../../../src/face-recognition/face-recognition.worker';
+import { PoseFrameConsumer } from '../../../src/fall-detection/consumer/pose-frame.consumer';
+import { FallIncidentCoordinator } from '../../../src/fall-detection/coordinator/fall-incident.coordinator';
+import { PoseInferenceAdapter } from '../../../src/fall-detection/adapter/pose-inference.adapter';
+import { RestAreaEvaluator } from '../../../src/fall-detection/evaluator/rest-area.evaluator';
+import { FallIncidentRepository } from '../../../src/fall-detection/repository/fall-incident.repository';
+import { FireAiClient } from '../../../src/fire/fire-ai.client';
+import { FireConfig } from '../../../src/fire/fire.config';
+import { FireIncidentsRepository } from '../../../src/fire/fire-incidents.repository';
+import { FireProcessorService } from '../../../src/fire/fire-processor.service';
+import { FireTelemetry } from '../../../src/fire/fire-telemetry.service';
+import { FrigateDetectionTrackerService } from '../../../src/frigate/frigate-detection-tracker.service';
+import { MqttConsumerService } from '../../../src/ingestion/mqtt-consumer.service';
+import { ZoneResultProducerService } from '../../../src/ingestion/zone-result-producer.service';
+import { EventMediaRepository } from '../../../src/media/event-media.repository';
+import { FrigateMediaAdapter } from '../../../src/media/frigate-media.adapter';
+import { MediaService } from '../../../src/media/media.service';
+import { WellnessService } from '../../../src/wellness/wellness.service';
+import { WellnessSourceAdapter } from '../../../src/wellness/wellness-source.adapter';
+import { ZonesModule } from '../../../src/zones/zones.module';
+import { ZonesRepository } from '../../../src/zones/zones.repository';
+import { ZoneScheduleService } from '../../../src/zones/zone-schedule.service';
+import type { Job } from 'bullmq';
 import { HealthModule } from '../../../src/health/health.module';
 import { HouseholdModule } from '../../../src/household/household.module';
 import { STORAGE_SERVICE, type IStorageService } from '../../../src/storage/storage.interface';
@@ -103,6 +136,9 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
   let ownerB: Actor;
   let viewerA: Actor;
   let cameraB: string;
+  const inferenceCalls = { face: 0, pose: 0, fire: 0 };
+  let faceArrived: (() => void) | undefined;
+  let releaseFace: Promise<void> | undefined;
 
   async function request(path: string, options: HttpOptions = {}): Promise<Response> {
     const { method = 'GET', token, cookie, headers = {}, body } = options;
@@ -175,6 +211,86 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
       .start();
 
     httpStub = createServer(async (req, res) => {
+      // Scripted HTTP inference checks the module boundary, not model accuracy.
+      if (
+        req.method === 'POST' &&
+        ['/face/match', '/pose/fall', '/fire/detect'].includes(req.url ?? '')
+      ) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const form = await new Request('http://fixture.test', {
+          method: 'POST',
+          headers: { 'content-type': String(req.headers['content-type']) },
+          body: Buffer.concat(chunks),
+        }).formData();
+        const field = (key: string): string => String(form.get(key));
+        let body: object;
+        if (req.url === '/face/match') {
+          inferenceCalls.face++;
+          faceArrived?.();
+          if (releaseFace) await releaseFace;
+          body = {
+            requestId: randomUUID(),
+            collectionVersion: Number(field('collectionVersion')),
+            personStatus: 'UNKNOWN',
+            modelVersion: 'c1-http-fixture',
+            processedAt: new Date().toISOString(),
+            similarity: null,
+            labelConfidence: 0.9,
+            confidencePolicyVersion: 'v1',
+            qualityReason: null,
+            matchedKnownFaceId: null,
+            matchedPersonName: null,
+            error: null,
+          };
+        } else if (req.url === '/pose/fall') {
+          inferenceCalls.pose++;
+          body = {
+            trackId: field('trackId'),
+            cameraSlug: field('cameraSlug'),
+            sourceSessionId: field('sourceSessionId'),
+            frameId: field('frameId'),
+            observedAt: field('frameTimestamp'),
+            poseAvailable: true,
+            state: 'MONITORING',
+            reason: 'UPRIGHT',
+            modelVersion: 'c1-http-fixture',
+            processedAt: new Date().toISOString(),
+            error: null,
+          };
+        } else {
+          inferenceCalls.fire++;
+          const fire = new FireConfig(app!.get(ConfigService));
+          body = {
+            confirmed: false,
+            detections: [],
+            modelVersion: fire.modelVersion,
+            processedAt: new Date().toISOString(),
+            cameraSlug: field('cameraSlug'),
+            sourceSessionId: field('sourceSessionId'),
+            frameId: field('frameId'),
+            observedAt: field('frameTimestamp'),
+            isReplay: false,
+            consecutiveFrames: 0,
+            requiredFrames: 3,
+            maxConfidence: null,
+            episodeId: null,
+            firstQualifiedAt: null,
+            confirmedAt: null,
+            windowSeconds: fire.windowSeconds,
+            maxFrameGapSeconds: fire.gapSeconds,
+            thresholdUsed: fire.threshold,
+            qualifyingFrameIds: [],
+            qualifyingFrameTimestamps: [],
+            incidentConfidence: null,
+            confidencePolicyVersion: 'fire-only-temporal-min-v1',
+            reason: 'NEGATIVE',
+            error: null,
+          };
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+        return;
+      }
       if (req.url === '/health') {
         res.writeHead(aiHealthy ? 200 : 503).end();
         return;
@@ -231,6 +347,13 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
       FACE_JOB_TRANSPORT: 'bullmq',
       NOTIFICATION_DRIVER: 'local',
       TELEGRAM_ENABLED: 'false',
+      AI_INTERNAL_TOKEN: 'c1-fixture-internal',
+      M2A_ENABLED: 'true',
+      M3_ENABLED: 'true',
+      M5_ENABLED: 'true',
+      POSE_MAX_STALE_FRAME_SECONDS: '5',
+      POSE_REQUEST_TIMEOUT_MS: '5000',
+      FALL_IMMOBILITY_SECONDS: '3',
     };
 
     const module = await Test.createTestingModule({
@@ -247,6 +370,9 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
         HouseholdModule,
         AdminModule,
         HealthModule,
+        EventsModule,
+        AiResultsModule,
+        ZonesModule,
       ],
     })
       .overrideProvider(STORAGE_SERVICE)
@@ -810,6 +936,595 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     expect(smokeOk.checks.auth).toMatchObject({ status: 'ok', detail: 'provider=jwt' });
     expect(smokeOk.checks.storage.status).toBe('ok');
     expect(smokeOk.checks.cloudQueue).toMatchObject({ status: 'ok', detail: 'mode=bullmq' });
+  });
+
+  const allFlags = { m1Face: true, m2aFall: true, m3Fire: true, m4Zone: true, m5Wellness: true };
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+
+  async function freshHousehold(): Promise<{ owner: Actor; camera: string; slug: string }> {
+    const suffix = randomUUID().replaceAll('-', '');
+    const owner = await seedActor(`qa-da-${suffix}@example.test`, 'CAREGIVER');
+    const slug = `qa_da_${suffix}`;
+    const camera = await seedCamera(owner.id, slug);
+    return { owner, camera, slug };
+  }
+
+  async function flags(owner: Actor, patch: Partial<typeof allFlags> = {}): Promise<void> {
+    await readJson(
+      await request('/household/ai-modules', {
+        method: 'PUT',
+        token: owner.token,
+        body: { ...allFlags, ...patch },
+      }),
+      200,
+    );
+  }
+
+  async function seedEvent(camera: string, track = randomUUID()): Promise<string> {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO events (id, camera_id, event_type, priority, source, track_id, dedup_key, detected_at)
+      VALUES ($1, $2, 'PERSON_DETECTED', 'P3', 'FRIGATE', $3, $4, now())`,
+      [id, camera, track, `qa-da:${id}`],
+    );
+    return id;
+  }
+
+  async function runFace(fixture: Awaited<ReturnType<typeof freshHousehold>>): Promise<string> {
+    const track = randomUUID();
+    const event = await seedEvent(fixture.camera, track);
+    const worker = new FaceRecognitionWorker(
+      app!.get(FrigateMediaAdapter),
+      app!.get(ConfigService),
+      app!.get(AiResultsService),
+      undefined,
+      app!.get(DatabaseService),
+    );
+    await worker.process({
+      data: {
+        eventId: event,
+        trackId: track,
+        cameraSlug: fixture.slug,
+        ownerScopeId: fixture.owner.id,
+        collectionVersion: 1,
+        imageBase64: jpeg.toString('base64'),
+      },
+    } as Job<MatchFaceJob, void, string>);
+    return event;
+  }
+
+  it('PDA-JWT-013 verifies rotation responses and the single active successor in PostgreSQL', async () => {
+    const { owner } = await freshHousehold();
+    const responses = await Promise.all(
+      [0, 1].map(() =>
+        request('/auth/refresh', {
+          method: 'POST',
+          cookie: owner.cookie,
+          body: {},
+        }),
+      ),
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 401]);
+    const winner = responses.find((response) => response.status === 200)!;
+    const tokens = await readJson<{ accessToken: string }>(winner, 200);
+    expect(tokens.accessToken).toEqual(expect.any(String));
+    expect(tokens.accessToken.length).toBeGreaterThan(0);
+    const successorCookie = (winner.headers.get('set-cookie') ?? '').split(';')[0];
+    expect(successorCookie).toMatch(/^camerai_refresh=.+/);
+    expect(successorCookie).not.toBe(owner.cookie);
+    const rows = (
+      await pool.query(
+        `SELECT id, revoked_at, replaced_by_token_id FROM auth_refresh_tokens WHERE user_id=$1`,
+        [owner.id],
+      )
+    ).rows;
+    expect(rows).toHaveLength(2);
+    const active = rows.filter((row) => row.revoked_at === null);
+    expect(active).toHaveLength(1);
+    expect(rows.find((row) => row.revoked_at !== null).replaced_by_token_id).toBe(active[0].id);
+    expect(
+      (await request('/auth/refresh', { method: 'POST', cookie: owner.cookie, body: {} })).status,
+    ).toBe(401);
+    expect(
+      await readJson(await request('/auth/me', { token: tokens.accessToken }), 200),
+    ).toMatchObject({ id: owner.id });
+    expect(
+      (await request('/auth/refresh', { method: 'POST', cookie: successorCookie, body: {} }))
+        .status,
+    ).toBe(200);
+  });
+
+  it('PDA-RBAC-007 revokes existing-session camera list, detail, zones, clip URL and new live URL access', async () => {
+    // Keep the cache window deterministic; database transactions, HTTP and timers remain real.
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const fixture = await freshHousehold();
+      const viewer = await seedActor(
+        `qa-view-${randomUUID()}@example.test`,
+        'VIEWER',
+        fixture.owner.id,
+      );
+      const event = await seedEvent(fixture.camera);
+      await pool.query(
+        `INSERT INTO event_media (event_id,media_type,bucket,object_key,content_type,duration_ms)
+      VALUES ($1,'CLIP','qa-da','qa-da/clip.mp4','video/mp4',1000)`,
+        [event],
+      );
+      const grant = (grants: object[]) =>
+        request(`/household/members/${viewer.id}/cameras`, {
+          method: 'PUT',
+          token: fixture.owner.token,
+          body: { grants },
+        });
+      expect(
+        (await grant([{ cameraId: fixture.camera, canLive: true, canPlayback: true }])).status,
+      ).toBe(200);
+      const paths = [
+        `/cameras/${fixture.camera}`,
+        `/cameras/${fixture.camera}/zones`,
+        `/events/${event}/media`,
+        `/cameras/${fixture.camera}/debug-stream`,
+      ];
+      for (const path of paths)
+        expect((await request(path, { token: viewer.token })).status).toBe(200);
+      const unaffected = await seedActor(
+        `qa-unaffected-${randomUUID()}@example.test`,
+        'VIEWER',
+        fixture.owner.id,
+      );
+      expect(
+        (
+          await request(`/household/members/${unaffected.id}/cameras`, {
+            method: 'PUT',
+            token: fixture.owner.token,
+            body: { grants: [{ cameraId: fixture.camera, canLive: true, canPlayback: true }] },
+          })
+        ).status,
+      ).toBe(200);
+      const before = await readJson<{ data: Array<{ id: string }> }>(
+        await request('/cameras', { token: viewer.token }),
+        200,
+      );
+      expect(before.data.map((c) => c.id)).toContain(fixture.camera);
+      expect((await grant([])).status).toBe(200);
+      expect(
+        (await pool.query('SELECT * FROM camera_access_grants WHERE user_id=$1', [viewer.id])).rows,
+      ).toHaveLength(0);
+      const after = await readJson<{ data: Array<{ id: string }> }>(
+        await request('/cameras', { token: viewer.token }),
+        200,
+      );
+      expect(after.data.map((c) => c.id)).not.toContain(fixture.camera);
+      for (const path of paths) {
+        const response = await request(path, { token: viewer.token });
+        expect({ path, status: response.status }).toEqual({ path, status: 403 });
+        expect(await response.text()).not.toContain('storage.example.test');
+      }
+      const debugPath = `/cameras/${fixture.camera}/debug-stream`;
+      const repeated = await Promise.all(
+        [0, 1, 2].map(() => request(debugPath, { token: viewer.token })),
+      );
+      expect(repeated.map((response) => response.status)).toEqual([403, 403, 403]);
+      expect((await request(debugPath, { token: unaffected.token })).status).toBe(200);
+      expect(
+        (await grant([{ cameraId: fixture.camera, canLive: true, canPlayback: true }])).status,
+      ).toBe(200);
+      for (const path of paths)
+        expect((await request(path, { token: viewer.token })).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('PDA-AI-005 isolates household flags and M1 processing between two migrated households', async () => {
+    const a = await freshHousehold(),
+      b = await freshHousehold();
+    await flags(a.owner, { m1Face: false });
+    const before = inferenceCalls.face;
+    await runFace(a);
+    expect(inferenceCalls.face).toBe(before);
+    const eventB = await runFace(b);
+    expect(inferenceCalls.face).toBe(before + 1);
+    expect(
+      (await pool.query('SELECT ai_results FROM events WHERE id=$1', [eventB])).rows[0].ai_results,
+    ).not.toEqual([]);
+    const settingsB = await readJson(
+      await request('/household/ai-modules', { token: b.owner.token }),
+      200,
+    );
+    expect(settingsB).toMatchObject(allFlags);
+  });
+
+  it('PDA-AI-006 PDA-AI-006-02 blocks new M1 inference and DB results while off then processes a fresh job after re-enable', async () => {
+    const fixture = await freshHousehold();
+    const before = inferenceCalls.face;
+    const first = await runFace(fixture);
+    expect(inferenceCalls.face).toBe(before + 1);
+    expect(
+      (await pool.query('SELECT ai_results FROM events WHERE id=$1', [first])).rows[0].ai_results,
+    ).not.toEqual([]);
+    await flags(fixture.owner, { m1Face: false });
+    const disabled = await runFace(fixture);
+    expect(inferenceCalls.face).toBe(before + 1);
+    expect(
+      (await pool.query('SELECT ai_results FROM events WHERE id=$1', [disabled])).rows[0]
+        .ai_results,
+    ).toEqual([]);
+    await flags(fixture.owner);
+    const resumed = await runFace(fixture);
+    expect(inferenceCalls.face).toBe(before + 2);
+    expect(
+      (await pool.query('SELECT ai_results FROM events WHERE id=$1', [resumed])).rows[0].ai_results,
+    ).not.toEqual([]);
+  });
+
+  it('PDA-AI-007 gates the real pose consumer and HTTP evaluator using committed household M2a flags', async () => {
+    const fixture = await freshHousehold();
+    const config = app!.get(ConfigService);
+    const coordinator = new FallIncidentCoordinator(
+      config,
+      new RestAreaEvaluator(app!.get(ZonesRepository)),
+      new PoseInferenceAdapter(config),
+      new FallIncidentRepository(pool),
+      app!.get(AiResultsService),
+      app!.get(MediaService),
+    );
+    const consumer = new PoseFrameConsumer(config, new CamerasRepository(pool), coordinator);
+    const send = async (): Promise<void> => {
+      const at = Date.now() / 1000;
+      const header = Buffer.from(
+        JSON.stringify({
+          schemaVersion: 1,
+          cameraSlug: fixture.slug,
+          sourceSessionId: 'qa-da-pose',
+          frameId: randomUUID(),
+          frameTimestamp: at,
+          frameWidth: 640,
+          frameHeight: 480,
+          persons: [
+            {
+              trackId: randomUUID(),
+              observedAt: at,
+              boundingBox: { x: 0.1, y: 0.1, width: 0.4, height: 0.8 },
+            },
+          ],
+        }),
+      );
+      const length = Buffer.alloc(4);
+      length.writeUInt32BE(header.length);
+      await consumer.handlePoseFrame(Buffer.concat([length, header, jpeg]));
+    };
+    try {
+      const before = inferenceCalls.pose;
+      await send();
+      expect(inferenceCalls.pose).toBe(before + 1);
+      await flags(fixture.owner, { m2aFall: false });
+      await send();
+      expect(inferenceCalls.pose).toBe(before + 1);
+      await flags(fixture.owner);
+      await send();
+      expect(inferenceCalls.pose).toBe(before + 2);
+    } finally {
+      consumer.onModuleDestroy();
+    }
+  });
+
+  it('PDA-AI-008 PDA-AI-008-02 gates real fire processing before inference and resumes with a fresh frame', async () => {
+    const fixture = await freshHousehold();
+    const config = app!.get(ConfigService),
+      fire = new FireConfig(config),
+      telemetry = new FireTelemetry(fire);
+    const processor = new FireProcessorService(
+      fire,
+      new FireAiClient(config, fire),
+      new FireIncidentsRepository(app!.get(DatabaseService)),
+      app!.get(MediaService),
+      app!.get(EventsService),
+      telemetry,
+    );
+    const send = () =>
+      processor.process({
+        header: {
+          schemaVersion: 1,
+          cameraSlug: fixture.slug,
+          sourceSessionId: randomUUID(),
+          frameId: randomUUID(),
+          frameTimestamp: new Date().toISOString(),
+          frameWidth: 640,
+          frameHeight: 480,
+        },
+        image: jpeg,
+      });
+    try {
+      const before = inferenceCalls.fire;
+      await send();
+      expect(inferenceCalls.fire).toBe(before + 1);
+      await flags(fixture.owner, { m3Fire: false });
+      await send();
+      expect(inferenceCalls.fire).toBe(before + 1);
+      expect(
+        (await pool.query('SELECT * FROM fire_incidents WHERE camera_id=$1', [fixture.camera]))
+          .rows,
+      ).toHaveLength(0);
+      await flags(fixture.owner);
+      await send();
+      expect(inferenceCalls.fire).toBe(before + 2);
+      expect(telemetry.counters.staleFrames).toBe(0);
+      expect(telemetry.counters.processedFrames).toBe(2);
+      expect(telemetry.counters.processingErrors).toBe(0);
+    } finally {
+      processor.onModuleDestroy();
+    }
+  });
+
+  it('PDA-AI-009 prevents M4 receipts while off, preserves polygon and resumes restricted-zone processing', async () => {
+    const fixture = await freshHousehold();
+    const polygon = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ];
+    const zone = (
+      await pool.query(
+        `INSERT INTO zones (camera_id,name,slug,zone_type,polygon,min_dwell_seconds)
+      VALUES ($1,'QA zone','qa_zone','RESTRICTED',$2::jsonb,0) RETURNING id`,
+        [fixture.camera, JSON.stringify(polygon)],
+      )
+    ).rows[0];
+    await pool.query(
+      "UPDATE camera_frigate_settings SET sync_status='SYNCED',applied_version=config_version WHERE camera_id=$1",
+      [fixture.camera],
+    );
+    const config = app!.get(ConfigService);
+    const consumer = new MqttConsumerService(
+      config,
+      app!.get(EventsRepository),
+      app!.get(EventMediaRepository),
+      app!.get(MediaService),
+      new FrigateDetectionTrackerService(config),
+      new ZoneResultProducerService(app!.get(AiResultsService)),
+      undefined,
+      new ZoneScheduleService(),
+    );
+    const send = async (): Promise<Record<string, unknown>> => {
+      const track = randomUUID(),
+        now = Date.now() / 1000;
+      await consumer.handleMessage(
+        'frigate/events',
+        Buffer.from(
+          JSON.stringify({
+            type: 'new',
+            before: null,
+            after: {
+              id: track,
+              camera: fixture.slug,
+              label: 'person',
+              score: 0.9,
+              top_score: 0.9,
+              frame_time: now,
+              start_time: now,
+              current_zones: ['qa_zone'],
+              entered_zones: ['qa_zone'],
+              has_snapshot: false,
+              has_clip: false,
+            },
+          }),
+        ),
+      );
+      const rows = (
+        await pool.query('SELECT event_type,ai_results FROM events WHERE track_id=$1', [track])
+      ).rows;
+      expect(rows).toHaveLength(1);
+      return rows[0];
+    };
+    expect(await send()).toMatchObject({ event_type: 'RESTRICTED_ZONE' });
+    await flags(fixture.owner, { m4Zone: false });
+    expect(await send()).toEqual({ event_type: 'PERSON_DETECTED', ai_results: [] });
+    expect(
+      (await pool.query('SELECT polygon FROM zones WHERE id=$1', [zone.id])).rows[0].polygon,
+    ).toEqual(polygon);
+    await flags(fixture.owner);
+    const resumed = await send();
+    expect(resumed.event_type).toBe('RESTRICTED_ZONE');
+    expect(resumed.ai_results).toEqual(
+      expect.arrayContaining([expect.objectContaining({ module: 'M4_ZONE' })]),
+    );
+  });
+
+  it('PDA-AI-010 PDA-AI-010-02 blocks camera wellness evidence while off, keeps schedule CRUD and accepts fresh evidence after re-enable', async () => {
+    const fixture = await freshHousehold();
+    const resident = await seedActor(
+      `qa-res-${randomUUID()}@example.test`,
+      'VIEWER',
+      fixture.owner.id,
+    );
+    const face = (
+      await pool.query(
+        `INSERT INTO known_faces (owner_user_id,linked_user_id,person_name,provider,embedding,embedding_dim)
+      VALUES ($1,$2,'QA resident','LOCAL',$3,1) RETURNING id`,
+        [fixture.owner.id, resident.id, Buffer.alloc(4)],
+      )
+    ).rows[0];
+    await pool.query(
+      'UPDATE users SET telegram_user_id=100001,telegram_chat_id=100001,telegram_linked_at=now() WHERE id=$1',
+      [resident.id],
+    );
+    const track = randomUUID(),
+      identity = await seedEvent(fixture.camera, track);
+    await pool.query(
+      "UPDATE events SET person_status='KNOWN',matched_known_face_id=$2 WHERE id=$1",
+      [identity, face.id],
+    );
+    // A previously verified M1 identity fixture lets the real source adapter persist observations/presence.
+    await pool.query(
+      `INSERT INTO resident_wellness_track_links
+      (camera_id,source_session_id,track_id,owner_user_id,resident_user_id,known_face_id,identity_event_id,observed_at,valid_until)
+      VALUES ($1,'qa-da-wellness',$2,$3,$4,$5,$6,now()-interval '1 second',now()+interval '30 seconds')`,
+      [fixture.camera, track, fixture.owner.id, resident.id, face.id, identity],
+    );
+    const wellness = app!.get(WellnessService),
+      source = app!.get(WellnessSourceAdapter);
+    const actor = {
+      sub: fixture.owner.id,
+      email: fixture.owner.email,
+      role: 'CAREGIVER' as const,
+      tokenType: 'access' as const,
+      jti: randomUUID(),
+    };
+    const send = () =>
+      source.acceptFrame({
+        camera: fixture.slug,
+        objects: [
+          {
+            id: track,
+            label: 'person',
+            isMoving: true,
+            observedAt: Date.now() / 1000,
+            sourceSessionId: 'qa-da-wellness',
+            box: [0.1, 0.1, 0.4, 0.8],
+          },
+        ],
+      });
+    const count = async (): Promise<number> =>
+      (
+        await pool.query(
+          'SELECT count(*)::int AS n FROM resident_wellness_source_evidence WHERE camera_id=$1',
+          [fixture.camera],
+        )
+      ).rows[0].n;
+    const observations = async (): Promise<number> =>
+      (
+        await pool.query(
+          'SELECT count(*)::int AS n FROM resident_wellness_observations WHERE camera_id=$1',
+          [fixture.camera],
+        )
+      ).rows[0].n;
+    await send();
+    expect(await count()).toBe(1);
+    expect(await observations()).toBe(1);
+    await flags(fixture.owner, { m5Wellness: false });
+    await send();
+    expect(await count()).toBe(1);
+    expect(await observations()).toBe(1);
+    const schedule = await wellness.createSchedule(actor, {
+      residentUserId: resident.id,
+      checkAt: '09:00',
+      cameraIds: [fixture.camera],
+    });
+    expect((await wellness.listSchedules(actor)).map((s) => s.id)).toContain(schedule.id);
+    await flags(fixture.owner);
+    await send();
+    expect(await count()).toBe(2);
+    expect(await observations()).toBe(2);
+  });
+
+  it('PDA-AI-012 drops an in-flight M1 result after the disable commit and preserves previously stored evidence', async () => {
+    const fixture = await freshHousehold();
+    const beforeEvent = await runFace(fixture);
+    const stored = (await pool.query('SELECT ai_results FROM events WHERE id=$1', [beforeEvent]))
+      .rows[0].ai_results;
+    let release!: () => void;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    releaseFace = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const arrived = new Promise<void>((resolve) => {
+      faceArrived = resolve;
+    });
+    const pending = runFace(fixture);
+    try {
+      await Promise.race([
+        arrived,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('M1 HTTP barrier timed out')), 5000);
+        }),
+      ]);
+      await flags(fixture.owner, { m1Face: false });
+      release();
+      const event = await pending;
+      expect(
+        (await pool.query('SELECT ai_results FROM events WHERE id=$1', [event])).rows[0].ai_results,
+      ).toEqual([]);
+      const calls = inferenceCalls.face;
+      const after = await runFace(fixture);
+      expect(inferenceCalls.face).toBe(calls);
+      expect(
+        (await pool.query('SELECT ai_results FROM events WHERE id=$1', [after])).rows[0].ai_results,
+      ).toEqual([]);
+      expect(
+        (await pool.query('SELECT ai_results FROM events WHERE id=$1', [beforeEvent])).rows[0]
+          .ai_results,
+      ).toEqual(stored);
+    } finally {
+      release();
+      try {
+        await pending;
+      } finally {
+        clearTimeout(timeout);
+        releaseFace = undefined;
+        faceArrived = undefined;
+      }
+    }
+  });
+
+  it('PDA-AI-014 commits the actor and exact flag changes to audit while preserving historical event data', async () => {
+    const fixture = await freshHousehold();
+    const event = await seedEvent(fixture.camera);
+    const history = (await pool.query('SELECT * FROM events WHERE id=$1', [event])).rows[0];
+    const changed = { ...allFlags, m1Face: false, m3Fire: false };
+    await flags(fixture.owner, changed);
+    const audit = (
+      await pool.query(
+        "SELECT actor_user_id,entity_id,metadata FROM audit_logs WHERE actor_user_id=$1 AND action='HOUSEHOLD_AI_MODULES_UPDATED'",
+        [fixture.owner.id],
+      )
+    ).rows;
+    expect(audit).toEqual([
+      { actor_user_id: fixture.owner.id, entity_id: fixture.owner.id, metadata: changed },
+    ]);
+    expect((await pool.query('SELECT * FROM events WHERE id=$1', [event])).rows[0]).toEqual(
+      history,
+    );
+  });
+
+  it('IT-C1-028 rejects invalid AI settings without partial DB writes or audit entries', async () => {
+    const fixture = await freshHousehold();
+    await flags(fixture.owner);
+    const before = (
+      await pool.query('SELECT * FROM household_ai_module_settings WHERE owner_user_id=$1', [
+        fixture.owner.id,
+      ])
+    ).rows;
+    for (const body of [
+      { ...allFlags, m1Face: 'false' },
+      { ...allFlags, m3Fire: null },
+      { m1Face: false },
+    ]) {
+      expect(
+        (
+          await request('/household/ai-modules', {
+            method: 'PUT',
+            token: fixture.owner.token,
+            body,
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await pool.query('SELECT * FROM household_ai_module_settings WHERE owner_user_id=$1', [
+          fixture.owner.id,
+        ])
+      ).rows,
+    ).toEqual(before);
+    expect(
+      (
+        await pool.query(
+          "SELECT id FROM audit_logs WHERE actor_user_id=$1 AND action='HOUSEHOLD_AI_MODULES_UPDATED'",
+          [fixture.owner.id],
+        )
+      ).rows,
+    ).toHaveLength(1);
   });
 
   it('IT-C1-COG-001 validates Cognito /auth/cognito-token proxy, household-scoped /users isolation, and Cognito/SQS /internal/smoke', async () => {

@@ -129,37 +129,36 @@ describe('ResourceAccessGuard', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('caches a permitted debug stream by user and camera and rechecks at the exact expiry', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  it('rechecks debug-stream permission immediately after a grant is revoked', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1000);
     const request = cameraRequest({ url: `/cameras/${RESOURCE_ID}/debug-stream` });
     query
       .mockResolvedValueOnce({ rows: [{ allowed: true }] })
       .mockResolvedValue({ rows: [{ allowed: false }] });
 
     await expect(guard.canActivate(request)).resolves.toBe(true);
-    now.mockReturnValue(3999);
-    await expect(guard.canActivate(request)).resolves.toBe(true);
-    expect(query).toHaveBeenCalledTimes(1);
-
-    await expect(
-      guard.canActivate(
-        cameraRequest({
-          auth: { ...HOUSEHOLD_ADMIN, sub: 'different-app-user' },
-          url: `/cameras/${RESOURCE_ID}/debug-stream`,
-        }),
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(
-      guard.canActivate(
-        cameraRequest({
-          method: 'POST',
-          url: `/cameras/${RESOURCE_ID}/debug-stream`,
-        }),
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    now.mockReturnValue(4000);
     await expect(guard.canActivate(request)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(query).toHaveBeenCalledTimes(4);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('permits debug-stream access again after the grant is restored', async () => {
+    const request = cameraRequest({ url: `/cameras/${RESOURCE_ID}/debug-stream` });
+    query
+      .mockResolvedValueOnce({ rows: [{ allowed: true }] })
+      .mockResolvedValueOnce({ rows: [{ allowed: false }] })
+      .mockResolvedValueOnce({ rows: [{ allowed: true }] });
+    await expect(guard.canActivate(request)).resolves.toBe(true);
+    await expect(guard.canActivate(request)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(request)).resolves.toBe(true);
+  });
+
+  it('fails closed on database errors after an earlier permitted debug-stream request', async () => {
+    const request = cameraRequest({ url: `/cameras/${RESOURCE_ID}/debug-stream` });
+    query
+      .mockResolvedValueOnce({ rows: [{ allowed: true }] })
+      .mockRejectedValueOnce(new Error('database unavailable'));
+    await expect(guard.canActivate(request)).resolves.toBe(true);
+    await expect(guard.canActivate(request)).rejects.toThrow('database unavailable');
   });
 });
 
