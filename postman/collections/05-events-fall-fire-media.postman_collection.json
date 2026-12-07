@@ -29,13 +29,22 @@
           "  };",
           "",
           "  const decodeBase64Url = (input) => {",
-          "    const b64 = input.replace(/-/g, '+').replace(/_/g, '/');",
-          "    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);",
-          "    if (typeof atob === 'function') return atob(padded);",
-          "    if (typeof CryptoJS !== 'undefined') {",
-          "      return CryptoJS.enc.Base64.parse(padded).toString(CryptoJS.enc.Utf8);",
+          "    const b64 = input.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');",
+          "    const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';",
+          "    let bits = 0;",
+          "    let value = 0;",
+          "    let out = '';",
+          "    for (let i = 0; i < b64.length; i++) {",
+          "      const idx = alpha.indexOf(b64[i]);",
+          "      if (idx === -1) continue;",
+          "      value = (value << 6) | idx;",
+          "      bits += 6;",
+          "      if (bits >= 8) {",
+          "        bits -= 8;",
+          "        out += String.fromCharCode((value >> bits) & 0xff);",
+          "      }",
           "    }",
-          "    throw new Error('No base64 decoder');",
+          "    return out;",
           "  };",
           "",
           "  const isJwtValid = (token) => {",
@@ -2782,7 +2791,8 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{presignedMediaUrl}}"
+              "raw": "{{presignedMediaUrl}}",
+              "host": ["{{presignedMediaUrl}}"]
             }
           },
           "event": [
@@ -2808,7 +2818,8 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{unsignedS3ObjectUrl}}"
+              "raw": "{{unsignedS3ObjectUrl}}",
+              "host": ["{{unsignedS3ObjectUrl}}"]
             }
           },
           "event": [
