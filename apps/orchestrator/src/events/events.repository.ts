@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.module';
 import { eventVisibilityPredicate } from '../auth/resource-access.guard';
@@ -892,6 +892,15 @@ export class EventsRepository {
       return eventId;
     } catch (error) {
       await client.query('ROLLBACK');
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { code?: string }).code === '23505'
+      ) {
+        throw new ConflictException(
+          'Bạn đã có một yêu cầu trợ giúp khẩn cấp đang chờ xử lý trong hộ.',
+        );
+      }
       throw error;
     } finally {
       client.release();

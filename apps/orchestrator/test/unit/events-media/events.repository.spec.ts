@@ -336,5 +336,30 @@ describe('EventsRepository (US-03, US-06)', () => {
       expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
       expect(client.release).toHaveBeenCalledTimes(2);
     });
+
+    it('throws ConflictException (409) when an active SOS/wellness event already exists (PG 23505)', async () => {
+      const client = { query: jest.fn(), release: jest.fn() };
+      (mockPool as unknown as { connect: jest.Mock }).connect = jest.fn().mockResolvedValue(client);
+
+      const uniqueViolation = Object.assign(
+        new Error('duplicate key value violates unique constraint'),
+        { code: '23505', constraint: 'idx_events_one_active_wellness_resident' },
+      );
+
+      client.query
+        .mockResolvedValueOnce({}) // BEGIN
+        .mockResolvedValueOnce({
+          rows: [{ id: 'u1', full_name: 'Viewer One', household_owner_id: 'owner-1' }],
+        })
+        .mockRejectedValueOnce(uniqueViolation) // INSERT events hits unique index
+        .mockResolvedValueOnce({}); // ROLLBACK
+
+      await expect(repository.createSosEvent('u1')).rejects.toMatchObject({
+        status: 409,
+        message: 'Bạn đã có một yêu cầu trợ giúp khẩn cấp đang chờ xử lý trong hộ.',
+      });
+      expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+      expect(client.release).toHaveBeenCalledTimes(1);
+    });
   });
 });
