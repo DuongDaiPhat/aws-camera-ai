@@ -43,8 +43,19 @@ export function recordingSegments(
     }
   return segments;
 }
+const DEFAULT_ARCHIVE_CACHE_TTL_MS = 60_000;
+const DEFAULT_ARCHIVE_CACHE_MAX_ENTRIES = 128;
+
+interface CachedRecordingDay {
+  segments: RecordingSegment[];
+  expiresAt: number;
+}
+
 @Injectable()
 export class PlaybackService {
+  private readonly daySegmentsCache = new Map<string, CachedRecordingDay>();
+  private readonly inFlightDayLoads = new Map<string, Promise<RecordingSegment[]>>();
+
   constructor(
     private readonly repo: PlaybackRepository,
     @Inject(RECORDING_ARCHIVE) private readonly archive: RecordingArchive,
@@ -59,15 +70,85 @@ export class PlaybackService {
     if (!camera) throw new NotFoundException('Không tìm thấy camera được phép xem lại.');
     return camera;
   }
+
+  private evictExpiredOrOldest(nowMs: number, maxEntries: number): void {
+    for (const [key, entry] of this.daySegmentsCache) {
+      if (entry.expiresAt <= nowMs) this.daySegmentsCache.delete(key);
+    }
+    while (this.daySegmentsCache.size >= maxEntries) {
+      const oldestKey = this.daySegmentsCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.daySegmentsCache.delete(oldestKey);
+    }
+  }
+
+  private async loadDaySegments(
+    slug: string,
+    start: number,
+    end: number,
+    now: number,
+    nowMs: number,
+  ): Promise<RecordingSegment[]> {
+    if (start > now) return [];
+    const maxSeconds = playbackLimit(this.config, 'PLAYBACK_MAX_CLIP_SECONDS', 120);
+    const boundedEnd = Math.min(end, now);
+
+    // Only cache closed historical days (`end <= now`) so active today footage grows immediately
+    if (end > now) {
+      const records = await this.archive.list(slug, start, boundedEnd);
+      return recordingSegments(records, start, boundedEnd, maxSeconds);
+    }
+
+    const ttlMs = playbackLimit(
+      this.config,
+      'PLAYBACK_ARCHIVE_CACHE_TTL_MS',
+      DEFAULT_ARCHIVE_CACHE_TTL_MS,
+    );
+    const maxEntries = playbackLimit(
+      this.config,
+      'PLAYBACK_ARCHIVE_CACHE_MAX_ENTRIES',
+      DEFAULT_ARCHIVE_CACHE_MAX_ENTRIES,
+    );
+    const cacheKey = `${slug}|${start}|${end}|${maxSeconds}`;
+    const cached = this.daySegmentsCache.get(cacheKey);
+    if (cached && cached.expiresAt > nowMs) {
+      return cached.segments;
+    }
+
+    const existingLoad = this.inFlightDayLoads.get(cacheKey);
+    if (existingLoad) return existingLoad;
+
+    const loadPromise = (async (): Promise<RecordingSegment[]> => {
+      const records = await this.archive.list(slug, start, boundedEnd);
+      const segments = recordingSegments(records, start, boundedEnd, maxSeconds);
+      const completedAt = Date.now();
+      this.evictExpiredOrOldest(completedAt, maxEntries);
+      this.daySegmentsCache.set(cacheKey, {
+        segments,
+        expiresAt: completedAt + ttlMs,
+      });
+      return segments;
+    })();
+
+    this.inFlightDayLoads.set(cacheKey, loadPromise);
+    try {
+      return await loadPromise;
+    } finally {
+      this.inFlightDayLoads.delete(cacheKey);
+    }
+  }
+
   async day(actor: PlaybackActor, id: string, date: string): Promise<RecordingDay> {
     const camera = await this.authorizedCamera(actor, id);
     const { start, end } = recordingDayBounds(date, camera.timeZone);
-    const now = Date.now() / 1000;
-    const records =
-      start > now ? [] : await this.archive.list(camera.slug, start, Math.min(end, now));
-    const receiving = this.archive.receivingFrames
-      ? await this.archive.receivingFrames(camera.slug).catch(() => null)
-      : null;
+    const nowMs = Date.now();
+    const now = nowMs / 1000;
+    const [segments, receiving] = await Promise.all([
+      this.loadDaySegments(camera.slug, start, end, now, nowMs),
+      this.archive.receivingFrames
+        ? this.archive.receivingFrames(camera.slug).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     return {
       sourceStatus: receiving === null ? 'unavailable' : receiving ? 'receiving' : 'no_frames',
       recordingEnabled: camera.recordingEnabled,
@@ -78,12 +159,7 @@ export class PlaybackService {
       timeZone: camera.timeZone,
       dayStartAt: new Date(start * 1000).toISOString(),
       dayEndAt: new Date(end * 1000).toISOString(),
-      segments: recordingSegments(
-        records,
-        start,
-        Math.min(end, now),
-        playbackLimit(this.config, 'PLAYBACK_MAX_CLIP_SECONDS', 120),
-      ),
+      segments,
     };
   }
   async clip(actor: PlaybackActor, id: string, startAt: string, endAt: string): Promise<Buffer> {

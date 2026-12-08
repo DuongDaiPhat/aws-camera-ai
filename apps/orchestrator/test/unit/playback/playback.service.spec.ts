@@ -188,4 +188,80 @@ describe('Recording archive policy and gaps', () => {
       now.mockRestore();
     }
   });
+
+  it('caches closed historical days within TTL, coalesces concurrent reads, and keeps RBAC strict', async () => {
+    let fakeNow = Date.parse('2026-12-08T05:00:00Z');
+    const now = jest.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+    const histStart = Date.parse('2026-12-05T01:00:00Z') / 1000;
+    let resolveList!: (value: Array<{ start: number; end: number; motion: boolean }>) => void;
+    const histArchive: jest.Mocked<RecordingArchive> = {
+      list: jest.fn().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveList = resolve;
+          }),
+      ),
+      clip: jest.fn(),
+    };
+    const svc = new PlaybackService(
+      repo as unknown as PlaybackRepository,
+      histArchive,
+      new ConfigService({ PLAYBACK_ARCHIVE_CACHE_TTL_MS: '60000' }),
+    );
+    try {
+      const pendingA = svc.day(actor, 'camera', '2026-12-05');
+      const pendingB = svc.day(actor, 'camera', '2026-12-05');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(histArchive.list).toHaveBeenCalledTimes(1);
+      resolveList([{ start: histStart, end: histStart + 120, motion: true }]);
+      const [resA, resB] = await Promise.all([pendingA, pendingB]);
+      expect(resA.segments).toHaveLength(1);
+      expect(resB.segments).toEqual(resA.segments);
+
+      // Subsequent read within 60s TTL serves from cache without calling Frigate
+      const cachedRes = await svc.day(actor, 'camera', '2026-12-05');
+      expect(cachedRes.segments).toHaveLength(1);
+      expect(histArchive.list).toHaveBeenCalledTimes(1);
+
+      // Unauthorized actor still rejected even when cache is warm
+      repo.cameras.mockResolvedValueOnce([]);
+      await expect(svc.day(actor, 'camera', '2026-12-05')).rejects.toThrow('Không tìm thấy');
+
+      // Expiry triggers a fresh Frigate lookup
+      fakeNow += 61_000;
+      histArchive.list.mockResolvedValueOnce([
+        { start: histStart, end: histStart + 240, motion: false },
+      ]);
+      const refreshed = await svc.day(actor, 'camera', '2026-12-05');
+      expect(histArchive.list).toHaveBeenCalledTimes(2);
+      expect(refreshed.segments).toHaveLength(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('does not cache archive failures so subsequent retries recover immediately', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-08T05:00:00Z'));
+    const histStart = Date.parse('2026-12-05T01:00:00Z') / 1000;
+    const flakyArchive: jest.Mocked<RecordingArchive> = {
+      list: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('Frigate transient 503'))
+        .mockResolvedValueOnce([{ start: histStart, end: histStart + 60, motion: false }]),
+      clip: jest.fn(),
+    };
+    const svc = new PlaybackService(
+      repo as unknown as PlaybackRepository,
+      flakyArchive,
+      new ConfigService(),
+    );
+    try {
+      await expect(svc.day(actor, 'camera', '2026-12-05')).rejects.toThrow('Frigate transient 503');
+      const recovered = await svc.day(actor, 'camera', '2026-12-05');
+      expect(recovered.segments).toHaveLength(1);
+      expect(flakyArchive.list).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
 });
