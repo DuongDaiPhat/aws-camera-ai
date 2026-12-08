@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   type ExecutionContext,
 } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { TokenClaims } from '../../../src/auth/auth.types';
 import type { AuthenticatedRequest } from '../../../src/auth/jwt-auth.guard';
@@ -196,6 +197,29 @@ describe('RolesGuard', () => {
     );
     expect(() =>
       guard.canActivate(context(SystemAdminRoute, request({ ...SYSTEM_ADMIN, role: 'CAREGIVER' }))),
+    ).toThrow(ForbiddenException);
+  });
+
+  it('allows designated ADMIN emails from ConfigService SYSTEM_ADMIN_EMAILS', () => {
+    const mockConfig = {
+      get: jest.fn((key: string) =>
+        key === 'SYSTEM_ADMIN_EMAILS'
+          ? 'ops-lead@example.test, STAGING-ADMIN@EXAMPLE.TEST '
+          : undefined,
+      ),
+    } as unknown as ConfigService;
+    const configuredGuard = new RolesGuard(new Reflector(), mockConfig);
+
+    expect(
+      configuredGuard.canActivate(
+        context(
+          SystemAdminRoute,
+          request({ ...HOUSEHOLD_ADMIN, email: 'staging-admin@example.test' }),
+        ),
+      ),
+    ).toBe(true);
+    expect(() =>
+      configuredGuard.canActivate(context(SystemAdminRoute, request(HOUSEHOLD_ADMIN))),
     ).toThrow(ForbiddenException);
   });
 });
