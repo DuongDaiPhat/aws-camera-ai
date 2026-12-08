@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "10000000-0000-4000-8000-000000000003",
     "name": "CameraAI API 03 - Cameras, RTSP, Playback, Zones & MediaMTX (Cum 2 - Nhan)",
-    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "description": "Bo kiem thu API hop den Tang 3 (Gate 3) cho Cum 2: Cameras CRUD/RBAC/BVA, RTSP validation, Zones BVA/CRUD, Playback & MediaMTX auth. Tat ca du lieu tao moi dung tien to [QA-NHAN] va cleanup sau khi chay.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,46 +16,10 @@
     },
     {
       "key": "authProvider",
-      "value": "jwt"
-    },
-    {
-      "key": "cognitoAuthority",
-      "value": ""
+      "value": "cognito"
     },
     {
       "key": "cognitoClientId",
-      "value": ""
-    },
-    {
-      "key": "cognitoDomain",
-      "value": ""
-    },
-    {
-      "key": "cognitoRegion",
-      "value": "ap-southeast-1"
-    },
-    {
-      "key": "cognitoScope",
-      "value": "openid email profile"
-    },
-    {
-      "key": "cognitoRedirectUri",
-      "value": ""
-    },
-    {
-      "key": "cognitoRefreshToken",
-      "value": ""
-    },
-    {
-      "key": "cognitoDirectAccessToken",
-      "value": ""
-    },
-    {
-      "key": "cognitoDirectRefreshToken",
-      "value": ""
-    },
-    {
-      "key": "cognitoIdToken",
       "value": ""
     },
     {
@@ -64,6 +28,22 @@
     },
     {
       "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "caregiverAEmail",
+      "value": ""
+    },
+    {
+      "key": "caregiverAPassword",
+      "value": ""
+    },
+    {
+      "key": "caregiverBEmail",
+      "value": ""
+    },
+    {
+      "key": "caregiverBPassword",
       "value": ""
     },
     {
@@ -79,11 +59,35 @@
       "value": ""
     },
     {
+      "key": "caregiverAAccessToken",
+      "value": ""
+    },
+    {
+      "key": "caregiverBAccessToken",
+      "value": ""
+    },
+    {
       "key": "viewerAccessToken",
       "value": ""
     },
     {
-      "key": "refreshToken",
+      "key": "rtAdminToken",
+      "value": ""
+    },
+    {
+      "key": "rtCaregiverAToken",
+      "value": ""
+    },
+    {
+      "key": "rtCaregiverBToken",
+      "value": ""
+    },
+    {
+      "key": "rtViewerToken",
+      "value": ""
+    },
+    {
+      "key": "rtPrimaryToken",
       "value": ""
     },
     {
@@ -91,7 +95,7 @@
       "value": ""
     },
     {
-      "key": "aiInternalToken",
+      "key": "telegramWebhookSecret",
       "value": ""
     },
     {
@@ -100,7 +104,7 @@
     },
     {
       "key": "residentUserId",
-      "value": "22222222-2222-4222-8222-222222222222"
+      "value": ""
     },
     {
       "key": "cameraId",
@@ -108,6 +112,14 @@
     },
     {
       "key": "createdCameraId",
+      "value": ""
+    },
+    {
+      "key": "createdCameraSlug",
+      "value": ""
+    },
+    {
+      "key": "createdKnownFaceId",
       "value": ""
     },
     {
@@ -123,40 +135,8 @@
       "value": ""
     },
     {
-      "key": "createdContactId",
-      "value": ""
-    },
-    {
       "key": "tempZoneSlug",
-      "value": "pm_rest_default"
-    },
-    {
-      "key": "knownFaceId",
-      "value": ""
-    },
-    {
-      "key": "createdKnownFaceId",
-      "value": ""
-    },
-    {
-      "key": "faceTestScopeId",
-      "value": "00000000-0000-4000-8000-000000000099"
-    },
-    {
-      "key": "faceEmbedBase64",
-      "value": ""
-    },
-    {
-      "key": "eventId",
-      "value": ""
-    },
-    {
-      "key": "sosEventId",
-      "value": ""
-    },
-    {
-      "key": "aiResultId",
-      "value": "00000000-0000-4000-8000-000000000104"
+      "value": "qa_nhan_rest"
     },
     {
       "key": "wellnessScheduleId",
@@ -171,53 +151,685 @@
       "value": ""
     },
     {
-      "key": "faceModelVersion",
-      "value": "yunet-2023mar-sface-2021dec"
-    },
-    {
-      "key": "faceImagePath",
+      "key": "origFallTLow",
       "value": ""
     },
     {
-      "key": "poseImagePath",
+      "key": "origFallTHigh",
       "value": ""
     },
     {
-      "key": "fireImagePath",
+      "key": "origFallTWaitSeconds",
       "value": ""
     },
     {
-      "key": "invalidImageFilePath",
+      "key": "origFallHighWaitSeconds",
       "value": ""
     },
     {
-      "key": "poseNowIso",
-      "value": "2026-10-19T00:00:00.000Z"
+      "key": "origFallVersion",
+      "value": ""
     },
     {
-      "key": "poseFrameId",
-      "value": "pm-pose-1"
-    },
-    {
-      "key": "fireNowIso",
-      "value": "2026-10-26T00:00:00.000Z"
-    },
-    {
-      "key": "fireFrameId",
-      "value": "pm-fire-1"
+      "key": "updatedFallVersion",
+      "value": ""
     },
     {
       "key": "todayDate",
-      "value": "2026-12-04"
+      "value": "2026-12-07"
     }
   ],
   "item": [
     {
-      "name": "02 - Cameras & RTSP (US-02 / CAM)",
-      "description": "Danh sach, chi tiet, trang thai runtime, source, validation DTO va playback metadata. Copy tu cameras.controller.spec.ts va cameras.service.spec.ts.",
+      "name": "00 - Setup Staging Auth (C2)",
+      "description": "Lay auth/config va dang nhap tuan tu cac vai tro (Admin / Caregiver A / Caregiver B / Viewer) bang bien environment ma khong hardcode secret.",
       "item": [
         {
-          "name": "CAM-001: List cameras without token returns 401",
+          "name": "SETUP-C2-01: Fetch /auth/config & detect authProvider",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/config",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "config"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 on /auth/config', () => pm.response.to.have.status(200));",
+                  "pm.test('Valid auth config returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(['jwt', 'cognito']).to.include(b.provider);",
+                  "  pm.collectionVariables.set('authProvider', b.provider);",
+                  "  if (b.cognito && b.cognito.clientId) {",
+                  "    pm.collectionVariables.set('cognitoClientId', b.cognito.clientId);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP-C2-02A: Authenticate System Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/{{loginEndpoint}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "{{loginEndpoint}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const isCog = (pm.collectionVariables.get('authProvider') || pm.environment.get('authProvider') || 'cognito') === 'cognito';",
+                  "const clientId = pm.collectionVariables.get('cognitoClientId') || pm.environment.get('cognitoClientId') || '';",
+                  "const email = pm.environment.get('adminEmail') || pm.collectionVariables.get('adminEmail') || '';",
+                  "const password = pm.environment.get('adminPassword') || pm.collectionVariables.get('adminPassword') || '';",
+                  "pm.variables.set('loginEndpoint', isCog ? 'cognito-token' : 'login');",
+                  "pm.variables.set('loginPayload', JSON.stringify(isCog ? { username: email, password, clientId } : { email, password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 on role login', () => pm.response.to.have.status(200));",
+                  "pm.test('Access token captured', () => {",
+                  "  const b = pm.response.json();",
+                  "  const tok = b.access_token || b.accessToken || '';",
+                  "  pm.expect(tok).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('rtAdminToken', tok);",
+                  "  if (!pm.collectionVariables.get('rtPrimaryToken')) pm.collectionVariables.set('rtPrimaryToken', tok);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP-C2-02B: Authenticate Caregiver A (Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/{{loginEndpoint}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "{{loginEndpoint}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const isCog = (pm.collectionVariables.get('authProvider') || pm.environment.get('authProvider') || 'cognito') === 'cognito';",
+                  "const clientId = pm.collectionVariables.get('cognitoClientId') || pm.environment.get('cognitoClientId') || '';",
+                  "const email = pm.environment.get('caregiverAEmail') || pm.collectionVariables.get('caregiverAEmail') || '';",
+                  "const password = pm.environment.get('caregiverAPassword') || pm.collectionVariables.get('caregiverAPassword') || '';",
+                  "pm.variables.set('loginEndpoint', isCog ? 'cognito-token' : 'login');",
+                  "pm.variables.set('loginPayload', JSON.stringify(isCog ? { username: email, password, clientId } : { email, password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 on role login', () => pm.response.to.have.status(200));",
+                  "pm.test('Access token captured', () => {",
+                  "  const b = pm.response.json();",
+                  "  const tok = b.access_token || b.accessToken || '';",
+                  "  pm.expect(tok).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('rtCaregiverAToken', tok);",
+                  "  pm.collectionVariables.set('rtPrimaryToken', tok);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP-C2-02C: Authenticate Caregiver B (Other Household)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/{{loginEndpoint}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "{{loginEndpoint}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const isCog = (pm.collectionVariables.get('authProvider') || pm.environment.get('authProvider') || 'cognito') === 'cognito';",
+                  "const clientId = pm.collectionVariables.get('cognitoClientId') || pm.environment.get('cognitoClientId') || '';",
+                  "const email = pm.environment.get('caregiverBEmail') || pm.collectionVariables.get('caregiverBEmail') || '';",
+                  "const password = pm.environment.get('caregiverBPassword') || pm.collectionVariables.get('caregiverBPassword') || '';",
+                  "pm.variables.set('loginEndpoint', isCog ? 'cognito-token' : 'login');",
+                  "pm.variables.set('loginPayload', JSON.stringify(isCog ? { username: email, password, clientId } : { email, password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 on role login', () => pm.response.to.have.status(200));",
+                  "pm.test('Access token captured', () => {",
+                  "  const b = pm.response.json();",
+                  "  const tok = b.access_token || b.accessToken || '';",
+                  "  pm.expect(tok).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('rtCaregiverBToken', tok);",
+                  "  if (!pm.collectionVariables.get('rtPrimaryToken')) pm.collectionVariables.set('rtPrimaryToken', tok);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP-C2-02D: Authenticate Viewer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/{{loginEndpoint}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "{{loginEndpoint}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const isCog = (pm.collectionVariables.get('authProvider') || pm.environment.get('authProvider') || 'cognito') === 'cognito';",
+                  "const clientId = pm.collectionVariables.get('cognitoClientId') || pm.environment.get('cognitoClientId') || '';",
+                  "const email = pm.environment.get('viewerEmail') || pm.collectionVariables.get('viewerEmail') || '';",
+                  "const password = pm.environment.get('viewerPassword') || pm.collectionVariables.get('viewerPassword') || '';",
+                  "pm.variables.set('loginEndpoint', isCog ? 'cognito-token' : 'login');",
+                  "pm.variables.set('loginPayload', JSON.stringify(isCog ? { username: email, password, clientId } : { email, password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 on role login', () => pm.response.to.have.status(200));",
+                  "pm.test('Access token captured', () => {",
+                  "  const b = pm.response.json();",
+                  "  const tok = b.access_token || b.accessToken || '';",
+                  "  pm.expect(tok).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('rtViewerToken', tok);",
+                  "  if (!pm.collectionVariables.get('rtPrimaryToken')) pm.collectionVariables.set('rtPrimaryToken', tok);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP-C2-03: Verify primary token via /auth/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/auth/me",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["auth", "me"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Primary actor authenticated (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Capture ownerUserId from /auth/me', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('ownerUserId', b.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP-C2-04: Fetch /household members to resolve residentUserId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/household",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["household"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 on /household', () => pm.response.to.have.status(200));",
+                  "pm.test('Household members list present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.members).to.be.an('array');",
+                  "  const viewer = b.members.find((m) => m.role === 'VIEWER') || b.members[0];",
+                  "  if (viewer && viewer.id) {",
+                  "    pm.collectionVariables.set('residentUserId', viewer.id);",
+                  "  }",
+                  "  if (Array.isArray(b.cameras) && b.cameras.length > 0) {",
+                  "    const enabledCam = b.cameras.find((c) => c.isEnabled) || b.cameras[0];",
+                  "    if (enabledCam && enabledCam.id) pm.collectionVariables.set('cameraId', enabledCam.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Playback & Archive (US-12 / PLAYBACK)",
+      "description": "Playback cameras, recordings, metadata, clip validation va cross-household isolation.",
+      "item": [
+        {
+          "name": "PLAYBACK-001 (API-C2-034): /playback/cameras without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-002 (API-C2-035): List playback cameras without leaking slug (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Playback cameras list does not expose slug', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  if (b.data.length > 0) pm.expect(b.data[0]).to.not.have.property('slug');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-003 (API-C2-036): Get camera recordings for today (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date={{todayDate}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras", "{{cameraId}}", "recordings"],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{todayDate}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('todayDate', new Date().toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('RecordingDay payload valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.cameraId).to.eql(pm.collectionVariables.get('cameraId'));",
+                  "  pm.expect(b.segments).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-004 (API-C2-037): Reject invalid recording date format (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date=not-a-date",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras", "{{cameraId}}", "recordings"],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "not-a-date"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-005 (API-C2-038): Get camera playback metadata for 60s window (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/metadata?startAt={{pbMetaStart}}&endAt={{pbMetaEnd}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras", "{{cameraId}}", "metadata"],
+              "query": [
+                {
+                  "key": "startAt",
+                  "value": "{{pbMetaStart}}"
+                },
+                {
+                  "key": "endAt",
+                  "value": "{{pbMetaEnd}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const endMs = Date.now() - 60000;",
+                  "const startMs = endMs - 60000;",
+                  "pm.variables.set('pbMetaStart', new Date(startMs).toISOString());",
+                  "pm.variables.set('pbMetaEnd', new Date(endMs).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Metadata payload contains frames, events & toleranceMs', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.frames).to.be.an('array');",
+                  "  pm.expect(b.events).to.be.an('array');",
+                  "  pm.expect(b.toleranceMs).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-006 (API-C2-039): Playback metadata rejects invalid startAt/endAt (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/metadata?startAt=bad&endAt=bad",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras", "{{cameraId}}", "metadata"],
+              "query": [
+                {
+                  "key": "startAt",
+                  "value": "bad"
+                },
+                {
+                  "key": "endAt",
+                  "value": "bad"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-007 (API-C2-040): Playback clip rejects invalid startAt/endAt (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/clip?startAt=bad&endAt=bad",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras", "{{cameraId}}", "clip"],
+              "query": [
+                {
+                  "key": "startAt",
+                  "value": "bad"
+                },
+                {
+                  "key": "endAt",
+                  "value": "bad"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PLAYBACK-008 (PDA-RBAC-006-04): Caregiver B cannot query Caregiver A playback recordings (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtCaregiverBToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date={{todayDate}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["playback", "cameras", "{{cameraId}}", "recordings"],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{todayDate}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cross-household playback hidden via 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Cameras & RTSP (US-02 / CAM)",
+      "description": "AuthN/AuthZ, CRUD [QA-NHAN], masked RTSP password, BVA fps, forbidNonWhitelisted, browser-session va cleanup.",
+      "item": [
+        {
+          "name": "CAM-001 (API-C2-001): List cameras without token returns 401",
           "request": {
             "method": "GET",
             "header": [],
@@ -232,27 +844,65 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('401 JSON error shape valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode || 401).to.eql(401);",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "CAM-002: List cameras & capture first cameraId",
+          "name": "CAM-002 (API-C2-002): List cameras with malformed token returns 401",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{malformedToken}}"
               }
             ],
             "url": {
               "raw": "{{orchestratorBaseUrl}}/cameras",
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["cameras"]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.variables.set('malformedToken', 'malformed.jwt.token');"]
+              }
             },
-            "description": "Lay danh sach camera cua ho gia dinh va tu dong luu {{cameraId}} dau tien neu chua co."
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CAM-003 (API-C2-003): List cameras & capture existing household cameraId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras"]
+            }
           },
           "event": [
             {
@@ -261,12 +911,17 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns data array and captures cameraId', () => {",
+                  "pm.test('Returns data array with valid camera fields', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.data).to.be.an('array');",
                   "  if (b.data.length > 0) {",
-                  "    pm.collectionVariables.set('cameraId', b.data[0].id);",
-                  "    pm.collectionVariables.set('cameraSlug', b.data[0].slug || 'cam_living_room');",
+                  "    const cam = b.data[0];",
+                  "    pm.expect(cam.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(cam.name).to.be.a('string');",
+                  "    pm.expect(cam.slug).to.be.a('string');",
+                  "    pm.expect(cam).to.have.property('isEnabled');",
+                  "    pm.collectionVariables.set('cameraId', cam.id);",
+                  "    pm.collectionVariables.set('cameraSlug', cam.slug);",
                   "  }",
                   "});"
                 ]
@@ -275,13 +930,13 @@
           ]
         },
         {
-          "name": "CAM-003: Get camera detail by ID",
+          "name": "CAM-004 (API-C2-004): Get camera detail by ID",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -297,10 +952,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Camera detail matches cameraId', () => {",
+                  "pm.test('Camera detail matches cameraId and shape', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.id).to.eql(pm.collectionVariables.get('cameraId'));",
                   "  pm.expect(b.name).to.be.a('string');",
+                  "  pm.expect(b.fps).to.be.a('number');",
+                  "  pm.expect(b.detectWidth).to.be.a('number');",
+                  "  pm.expect(b.detectHeight).to.be.a('number');",
                   "});"
                 ]
               }
@@ -308,13 +966,13 @@
           ]
         },
         {
-          "name": "CAM-004: Get non-existent camera returns 404",
+          "name": "CAM-005 (API-C2-005): Get non-existent camera UUID returns 404",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -334,13 +992,44 @@
           ]
         },
         {
-          "name": "CAM-005: Get camera runtime status",
+          "name": "CAM-005B (API-C2-006): Get camera with invalid non-UUID ID returns 400",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/not-a-uuid",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "not-a-uuid"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Validation error mentions uuid', () => {",
+                  "  pm.expect(pm.response.text().toLowerCase()).to.include('uuid');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CAM-006 (API-C2-007): Get camera runtime-status returns valid enum",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -354,19 +1043,26 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Runtime status & frigate sync enum valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(['ONLINE', 'OFFLINE', 'STARTING', 'FAILED', 'DISABLED']).to.include(b.runtimeStatus);",
+                  "  pm.expect(['PENDING', 'SYNCED', 'FAILED']).to.include(b.frigateSyncStatus);",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "CAM-006: Get camera source config (masked RTSP)",
+          "name": "CAM-007 (API-C2-008): Get camera source config masks RTSP password",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -380,19 +1076,28 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Source type valid & RTSP credentials masked if present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(['RTSP', 'BROWSER_WEBCAM', 'VIDEO_FILE', 'NOT_CONFIGURED']).to.include(b.sourceType);",
+                  "  if (b.rtspUrl && b.rtspUrl.includes('@')) {",
+                  "    pm.expect(b.rtspUrl).to.include('***');",
+                  "  }",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "CAM-007: Get camera debug stream info",
+          "name": "CAM-008 (API-C2-009): Get camera debug-stream info shape",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -406,19 +1111,63 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Debug stream contains cameraId, streamUrl, detections, activeZones', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.cameraId).to.eql(pm.collectionVariables.get('cameraId'));",
+                  "  pm.expect(b.streamUrl).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.detections).to.be.an('array');",
+                  "  pm.expect(b.activeZones).to.be.an('array');",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "CAM-008: Test RTSP rejects non-rtsp URL (400 validation)",
+          "name": "CAM-009 (API-C2-010): Get camera snapshot returns presigned URL (200) or 404 when absent",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/snapshot",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{cameraId}}", "snapshot"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status in [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));",
+                  "pm.test('Snapshot payload valid when 200', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.cameraId).to.eql(pm.collectionVariables.get('cameraId'));",
+                  "    pm.expect(b.previewUrl || b.url).to.be.a('string').and.include('http');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CAM-010 (PDA-CAM-009): Test RTSP rejects non-rtsp HTTP scheme (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -438,8 +1187,51 @@
                   "language": "json"
                 }
               }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error references rtspUrl validation', () => {",
+                  "  pm.expect(pm.response.text().toLowerCase()).to.include('rtsp');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CAM-011 (PDA-CAM-009-03): Test RTSP rejects invalid transport outside enum (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/source/test",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{cameraId}}", "source", "test"]
             },
-            "description": "Validation test theo TestRtspSourceDto: chi chap nhan rtsp:// hoac rtsps://."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rtspUrl\": \"rtsp://example.test:8554/cam1\",\n  \"transport\": \"HTTP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -452,13 +1244,13 @@
           ]
         },
         {
-          "name": "CAM-009: Update camera rejects out-of-range fps=99 (400)",
+          "name": "CAM-012 (PDA-CAM-004): PATCH camera rejects out-of-range fps=99 (400 BVA)",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -478,35 +1270,7 @@
                   "language": "json"
                 }
               }
-            },
-            "description": "Validation test theo UpdateCameraDto: fps chi cho phep 1..30."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
-              }
             }
-          ]
-        },
-        {
-          "name": "CAM-010: Get camera snapshot preview URL",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/snapshot",
-              "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["cameras", "{{cameraId}}", "snapshot"]
-            },
-            "description": "Lay URL anh snapshot preview cua camera (co the tra 404 neu camera chua co anh)."
           },
           "event": [
             {
@@ -514,20 +1278,65 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP status in [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));"
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error mentions fps limit', () => pm.expect(pm.response.text().toLowerCase()).to.include('fps'));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "CAM-011: PUT /cameras/:id/state rejects non-boolean isEnabled (400)",
+          "name": "CAM-013 (API-C2-011): PATCH camera rejects forbidNonWhitelisted extra field (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{cameraId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unexpectedExtraField\": \"should-fail-400\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error indicates non-whitelisted property', () => {",
+                  "  pm.expect(pm.response.text()).to.include('unexpectedExtraField');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CAM-014 (API-C2-012): PUT /cameras/:id/state rejects non-boolean isEnabled (400)",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -560,13 +1369,13 @@
           ]
         },
         {
-          "name": "CAM-012: PUT /cameras/:id/source rejects invalid sourceType (400)",
+          "name": "CAM-015 (API-C2-013): PUT /cameras/:id/source rejects invalid sourceType (400)",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -599,13 +1408,13 @@
           ]
         },
         {
-          "name": "CAM-013: POST /cameras/:id/frigate-sync/retry unknown UUID returns 404",
+          "name": "CAM-016 (API-C2-014): POST /cameras/:id/frigate-sync/retry unknown UUID returns 404",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -625,13 +1434,13 @@
           ]
         },
         {
-          "name": "CAM-014: Camera CRUD - POST /household/cameras create temporary camera (201)",
+          "name": "CAM-017 (PDA-CAM-003): Camera CRUD - POST /household/cameras creates [QA-NHAN] camera (201)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -645,7 +1454,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Temp Camera\"\n}",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Camera Test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -660,10 +1469,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('Created temporary camera saved', () => {",
+                  "pm.test('Created [QA-NHAN] camera returned & saved', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.expect(b.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.name).to.eql('[QA-NHAN] Camera Test');",
+                  "  pm.expect(b.isEnabled).to.eql(false);",
                   "  pm.collectionVariables.set('createdCameraId', b.id);",
+                  "  pm.collectionVariables.set('createdCameraSlug', b.slug);",
                   "});"
                 ]
               }
@@ -671,13 +1483,46 @@
           ]
         },
         {
-          "name": "CAM-015: Camera CRUD - PATCH /cameras/:id update temporary camera (200)",
+          "name": "CAM-018 (API-C2-015): Camera CRUD - GET /cameras/:createdId reads back created camera (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Readback matches createdCameraId', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.eql(pm.collectionVariables.get('createdCameraId'));",
+                  "  pm.expect(b.name).to.eql('[QA-NHAN] Camera Test');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CAM-019 (API-C2-016): Camera CRUD - PATCH /cameras/:createdId updates name and valid fps=10 (200)",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -691,7 +1536,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Temp Camera Updated\"\n}",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Camera Updated\",\n  \"fps\": 10\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -706,8 +1551,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Camera name updated', () => {",
-                  "  pm.expect(pm.response.json().name).to.eql('Postman Temp Camera Updated');",
+                  "pm.test('Camera name and fps updated', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.name).to.eql('[QA-NHAN] Camera Updated');",
+                  "  pm.expect(b.fps).to.eql(10);",
                   "});"
                 ]
               }
@@ -715,13 +1562,13 @@
           ]
         },
         {
-          "name": "CAM-015B: Browser session on disabled temp camera returns 400 SOURCE_NOT_CONFIGURED",
+          "name": "CAM-020 (API-C2-017): Browser-session on disabled camera returns 400 SOURCE_NOT_CONFIGURED",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -735,19 +1582,25 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is SOURCE_NOT_CONFIGURED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error && b.error.code).to.eql('SOURCE_NOT_CONFIGURED');",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "CAM-015C: DELETE /cameras/:id/source/browser-session on temp camera (204)",
+          "name": "CAM-021 (API-C2-018): DELETE /cameras/:createdId/source/browser-session idempotent cleanup (204)",
           "request": {
             "method": "DELETE",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -767,13 +1620,13 @@
           ]
         },
         {
-          "name": "CAM-015D: POST /cameras/:id/source/video without file returns 400",
+          "name": "CAM-022 (PDA-CAM-016): POST /cameras/:createdId/source/video without file returns 400",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -797,13 +1650,13 @@
           ]
         },
         {
-          "name": "CAM-015E: POST /cameras/:id/source/start unknown camera returns 404",
+          "name": "CAM-023 (API-C2-019): POST /cameras/:unknown/source/start returns 404",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -823,13 +1676,13 @@
           ]
         },
         {
-          "name": "CAM-015F: POST /cameras/:id/source/stop unknown camera returns 404",
+          "name": "CAM-024 (API-C2-020): POST /cameras/:unknown/source/stop returns 404",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -849,13 +1702,13 @@
           ]
         },
         {
-          "name": "CAM-015G: DELETE /cameras/:id/source/video unknown camera returns 404",
+          "name": "CAM-025 (API-C2-021): DELETE /cameras/:unknown/source/video returns 404",
           "request": {
             "method": "DELETE",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -875,13 +1728,13 @@
           ]
         },
         {
-          "name": "CAM-016: Camera CRUD - DELETE /cameras/:id cleanup temporary camera (204)",
+          "name": "CAM-026 (API-C2-022): Cross-household Caregiver B reading Caregiver A camera returns 403/404",
           "request": {
-            "method": "DELETE",
+            "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtCaregiverBToken}}"
               }
             ],
             "url": {
@@ -895,36 +1748,9 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 204', () => pm.response.to.have.status(204));"]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PLAYBACK-001: List playback cameras",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{orchestratorBaseUrl}}/playback/cameras",
-              "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["playback", "cameras"]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Playback cameras array returned', () => {",
-                  "  pm.expect(pm.response.json().data).to.be.an('array');",
+                  "pm.test('Caregiver B denied cross-household camera (403 or 404)', () => {",
+                  "  pm.expect([403, 404]).to.include(pm.response.code);",
                   "});"
                 ]
               }
@@ -932,155 +1758,44 @@
           ]
         },
         {
-          "name": "PLAYBACK-002: Get camera recordings for today",
+          "name": "CAM-027 (PDA-RBAC-004): Viewer cannot PATCH camera config (403)",
           "request": {
-            "method": "GET",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtViewerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date={{todayDate}}",
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["playback", "cameras", "{{cameraId}}", "recordings"],
-              "query": [
-                {
-                  "key": "date",
-                  "value": "{{todayDate}}"
+              "path": ["cameras", "{{createdCameraId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Viewer Hack Attempt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
                 }
-              ]
+              }
             }
           },
           "event": [
             {
-              "listen": "prerequest",
+              "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('todayDate', new Date().toISOString().slice(0, 10));"
+                  "pm.test('Viewer blocked from updating camera (403)', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
                 ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PLAYBACK-003: Reject invalid recording date format (400)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date=not-a-date",
-              "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["playback", "cameras", "{{cameraId}}", "recordings"],
-              "query": [
-                {
-                  "key": "date",
-                  "value": "not-a-date"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PLAYBACK-004: Get camera playback metadata for today",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/metadata?startAt={{todayDate}}T00:00:00.000Z&endAt={{todayDate}}T23:59:59.000Z",
-              "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["playback", "cameras", "{{cameraId}}", "metadata"],
-              "query": [
-                {
-                  "key": "startAt",
-                  "value": "{{todayDate}}T00:00:00.000Z"
-                },
-                {
-                  "key": "endAt",
-                  "value": "{{todayDate}}T23:59:59.000Z"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('todayDate', new Date().toISOString().slice(0, 10));"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 200', () => pm.response.to.have.status(200));"]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PLAYBACK-005: Playback clip rejects invalid startAt/endAt (400)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/clip?startAt=bad&endAt=bad",
-              "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["playback", "cameras", "{{cameraId}}", "clip"],
-              "query": [
-                {
-                  "key": "startAt",
-                  "value": "bad"
-                },
-                {
-                  "key": "endAt",
-                  "value": "bad"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
               }
             }
           ]
@@ -1089,16 +1804,16 @@
     },
     {
       "name": "03 - Zones & REST_AREA (US-12 / US-17)",
-      "description": "Quan ly vung giam sat RESTRICTED va vung nghi ngoi REST_AREA (chong bao gia te nga M2a). Copy tu zone-geometry.validator.spec.ts & zones.service.spec.ts.",
+      "description": "Kiem thu BVA polygon 5 truong hop, forbidNonWhitelisted, CRUD [QA-NHAN] zone tren camera tam va RBAC chéo hộ.",
       "item": [
         {
-          "name": "ZONE-001: List camera zones",
+          "name": "ZONE-001 (API-C2-023): List zones of existing camera",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -1114,12 +1829,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Zones list returned', () => {",
+                  "pm.test('Zones array shape valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.data).to.be.an('array');",
-                  "  if (b.data.length > 0) {",
-                  "    pm.collectionVariables.set('zoneId', b.data[0].id);",
-                  "  }",
+                  "  if (b.data.length > 0) pm.collectionVariables.set('zoneId', b.data[0].id);",
                   "});"
                 ]
               }
@@ -1127,13 +1840,13 @@
           ]
         },
         {
-          "name": "ZONE-002: Create zone rejects invalid polygon (<3 points) (400)",
+          "name": "ZONE-002 (API-C2-024): Reject polygon with < 3 vertices (400 BVA)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -1141,20 +1854,19 @@
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/zones",
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["cameras", "{{cameraId}}", "zones"]
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Invalid Zone\",\n  \"slug\": \"invalid_zone_test\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0.1,\n      0.1\n    ],\n    [\n      0.5,\n      0.5\n    ]\n  ]\n}",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Invalid <3\",\n  \"slug\": \"qa_inv_len\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0.1,\n      0.1\n    ],\n    [\n      0.5,\n      0.5\n    ]\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            },
-            "description": "Negative test theo ZonePolygonConstraint: polygon phai co it nhat 3 dinh."
+            }
           },
           "event": [
             {
@@ -1167,13 +1879,13 @@
           ]
         },
         {
-          "name": "ZONE-003: Create temporary REST_AREA zone (201)",
+          "name": "ZONE-003 (API-C2-025): Reject polygon with coordinate outside [0, 1] (400 BVA)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -1181,20 +1893,217 @@
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/zones",
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["cameras", "{{cameraId}}", "zones"]
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Test Rest Area\",\n  \"slug\": \"{{tempZoneSlug}}\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0.1,\n      0.1\n    ],\n    [\n      0.4,\n      0.1\n    ],\n    [\n      0.4,\n      0.4\n    ],\n    [\n      0.1,\n      0.4\n    ]\n  ],\n  \"isEnabled\": true\n}",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Invalid Bounds\",\n  \"slug\": \"qa_inv_bounds\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0,\n      0\n    ],\n    [\n      1.05,\n      0\n    ],\n    [\n      0,\n      1\n    ]\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZONE-004 (API-C2-026): Reject polygon with duplicate vertices (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
             },
-            "description": "Tao vung REST_AREA tam de kiem chung CRUD va luu {{createdZoneId}} de xoa sau."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Invalid Dup\",\n  \"slug\": \"qa_inv_dup\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0,\n      0\n    ],\n    [\n      1,\n      0\n    ],\n    [\n      0,\n      0\n    ]\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZONE-005 (API-C2-027): Reject zero-area collinear polygon (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Invalid Area0\",\n  \"slug\": \"qa_inv_area\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0,\n      0\n    ],\n    [\n      0.5,\n      0.5\n    ],\n    [\n      1,\n      1\n    ]\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZONE-006 (API-C2-028): Reject self-intersecting polygon (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Invalid Cross\",\n  \"slug\": \"qa_inv_cross\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0,\n      0\n    ],\n    [\n      1,\n      1\n    ],\n    [\n      0,\n      1\n    ],\n    [\n      1,\n      0.2\n    ]\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZONE-007 (API-C2-029): Reject forbidNonWhitelisted unknown field on CreateZoneDto (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Extra\",\n  \"slug\": \"qa_inv_extra\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0,\n      0\n    ],\n    [\n      1,\n      0\n    ],\n    [\n      0,\n      1\n    ]\n  ],\n  \"unknownField\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Rejects unknownField', () => pm.expect(pm.response.text()).to.include('unknownField'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZONE-008 (API-C2-030): Create temporary [QA-NHAN] REST_AREA zone on temp camera (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}", "zones"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Rest Area\",\n  \"slug\": \"{{tempZoneSlug}}\",\n  \"zoneType\": \"REST_AREA\",\n  \"polygon\": [\n    [\n      0.1,\n      0.1\n    ],\n    [\n      0.4,\n      0.1\n    ],\n    [\n      0.4,\n      0.4\n    ],\n    [\n      0.1,\n      0.4\n    ]\n  ],\n  \"isEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -1202,8 +2111,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const suffix = Date.now().toString().slice(-6);",
-                  "pm.collectionVariables.set('tempZoneSlug', 'pm_rest_' + suffix);"
+                  "pm.collectionVariables.set('tempZoneSlug', 'qa_nhan_' + Date.now().toString().slice(-6));"
                 ]
               }
             },
@@ -1213,9 +2121,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('Created REST_AREA zone returned with id', () => {",
+                  "pm.test('Zone created with expected fields', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.expect(b.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.name).to.eql('[QA-NHAN] Rest Area');",
                   "  pm.expect(b.zoneType).to.eql('REST_AREA');",
                   "  pm.collectionVariables.set('createdZoneId', b.id);",
                   "});"
@@ -1225,13 +2134,13 @@
           ]
         },
         {
-          "name": "ZONE-004: Update temporary REST_AREA zone (200)",
+          "name": "ZONE-009 (API-C2-031): Update temporary [QA-NHAN] zone (200)",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               },
               {
                 "key": "Content-Type",
@@ -1245,7 +2154,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Test Rest Area Updated\",\n  \"isEnabled\": false\n}",
+              "raw": "{\n  \"name\": \"[QA-NHAN] Rest Area Updated\",\n  \"isEnabled\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1262,7 +2171,7 @@
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
                   "pm.test('Zone updated', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b.name).to.eql('Postman Test Rest Area Updated');",
+                  "  pm.expect(b.name).to.eql('[QA-NHAN] Rest Area Updated');",
                   "  pm.expect(b.isEnabled).to.eql(false);",
                   "});"
                 ]
@@ -1271,13 +2180,54 @@
           ]
         },
         {
-          "name": "ZONE-005: Delete temporary REST_AREA zone (204 cleanup)",
+          "name": "ZONE-010 (API-C2-032): Cross-household Caregiver B cannot PATCH Caregiver A zone (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtCaregiverBToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/zones/{{createdZoneId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["zones", "{{createdZoneId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cross Household Hack\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Caregiver B denied (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZONE-011 (API-C2-033): Delete temporary [QA-NHAN] zone (204 cleanup)",
           "request": {
             "method": "DELETE",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{rtPrimaryToken}}"
               }
             ],
             "url": {
@@ -1299,11 +2249,11 @@
       ]
     },
     {
-      "name": "12A - MediaMTX Auth Contracts (Sprint 4 G0)",
-      "description": "MediaMTX stream authorization contracts",
+      "name": "12A - MediaMTX Auth & Final Cleanup (C2)",
+      "description": "Kiem tra MediaMTX auth negative cases va xoa sach camera [QA-NHAN] cuoi luong.",
       "item": [
         {
-          "name": "MTX-001: /mediamtx/authorize denies invalid/empty stream credentials (401)",
+          "name": "MTX-001 (API-C2-041): /mediamtx/authorize denies invalid RTSP credentials (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -1333,6 +2283,130 @@
               "script": {
                 "type": "text/javascript",
                 "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MTX-002 (API-C2-042): /mediamtx/authorize denies empty request body (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/mediamtx/authorize",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["mediamtx", "authorize"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MTX-003 (API-C2-043): /mediamtx/authorize denies invalid WebRTC read token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/mediamtx/authorize",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["mediamtx", "authorize"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"read\",\n  \"protocol\": \"webrtc\",\n  \"path\": \"{{cameraSlug}}\",\n  \"token\": \"invalid-read-token\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLEANUP-C2-01 (API-C2-044): DELETE /cameras/:createdId removes [QA-NHAN] temp camera (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('HTTP status is 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLEANUP-C2-02 (API-C2-045): Verify deleted [QA-NHAN] camera returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rtPrimaryToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["cameras", "{{createdCameraId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Deleted camera returns 404', () => pm.response.to.have.status(404));"
+                ]
               }
             }
           ]
