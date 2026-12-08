@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "10000000-0000-4000-8000-000000000000",
     "name": "CameraAI API 00 - Health & Smoke (Cum 1 - DA)",
-    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "description": "Cum 1 (DA): Health, Auth Config & Internal Smoke cho Orchestrator (HTTPS Staging) va Edge AI (:8000 VPC-internal).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,7 +16,7 @@
     },
     {
       "key": "authProvider",
-      "value": "jwt"
+      "value": "cognito"
     },
     {
       "key": "cognitoAuthority",
@@ -67,6 +67,22 @@
       "value": ""
     },
     {
+      "key": "caregiverAEmail",
+      "value": ""
+    },
+    {
+      "key": "caregiverAPassword",
+      "value": ""
+    },
+    {
+      "key": "caregiverBEmail",
+      "value": ""
+    },
+    {
+      "key": "caregiverBPassword",
+      "value": ""
+    },
+    {
       "key": "viewerEmail",
       "value": ""
     },
@@ -75,11 +91,31 @@
       "value": ""
     },
     {
+      "key": "unlinkedCognitoEmail",
+      "value": ""
+    },
+    {
+      "key": "unlinkedCognitoPassword",
+      "value": ""
+    },
+    {
       "key": "accessToken",
       "value": ""
     },
     {
+      "key": "caregiverAAccessToken",
+      "value": ""
+    },
+    {
+      "key": "caregiverBAccessToken",
+      "value": ""
+    },
+    {
       "key": "viewerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "unlinkedCognitoAccessToken",
       "value": ""
     },
     {
@@ -99,125 +135,105 @@
       "value": ""
     },
     {
-      "key": "residentUserId",
-      "value": "22222222-2222-4222-8222-222222222222"
-    },
-    {
-      "key": "cameraId",
+      "key": "caregiverAUserId",
       "value": ""
     },
     {
-      "key": "createdCameraId",
+      "key": "viewerUserId",
       "value": ""
     },
     {
-      "key": "cameraSlug",
-      "value": "cam_living_room"
-    },
-    {
-      "key": "zoneId",
+      "key": "householdAOwnerId",
       "value": ""
     },
     {
-      "key": "createdZoneId",
+      "key": "householdACameraId",
       "value": ""
+    },
+    {
+      "key": "householdAEventId",
+      "value": ""
+    },
+    {
+      "key": "targetHouseholdOwnerId",
+      "value": ""
+    },
+    {
+      "key": "qaContactPriority",
+      "value": "3"
     },
     {
       "key": "createdContactId",
       "value": ""
     },
     {
-      "key": "tempZoneSlug",
-      "value": "pm_rest_default"
-    },
-    {
-      "key": "knownFaceId",
+      "key": "isolationContactId",
       "value": ""
     },
     {
-      "key": "createdKnownFaceId",
+      "key": "origAiModulesJson",
       "value": ""
     },
     {
-      "key": "faceTestScopeId",
-      "value": "00000000-0000-4000-8000-000000000099"
-    },
-    {
-      "key": "faceEmbedBase64",
+      "key": "origFullName",
       "value": ""
     },
     {
-      "key": "eventId",
+      "key": "origAccountPhone",
       "value": ""
     },
     {
-      "key": "sosEventId",
+      "key": "origInAppAlerts",
+      "value": "true"
+    },
+    {
+      "key": "origSoundAlerts",
+      "value": "true"
+    },
+    {
+      "key": "origTelegramAlerts",
+      "value": "false"
+    },
+    {
+      "key": "origEmailAlertEnabled",
+      "value": "false"
+    },
+    {
+      "key": "origEmailAlertAddress",
       "value": ""
     },
     {
-      "key": "aiResultId",
-      "value": "00000000-0000-4000-8000-000000000104"
+      "key": "origEmailAlertStatus",
+      "value": "OFF"
     },
     {
-      "key": "wellnessScheduleId",
+      "key": "origPhoneSmsEnabled",
+      "value": "false"
+    },
+    {
+      "key": "origPhoneCallEnabled",
+      "value": "false"
+    },
+    {
+      "key": "origPhoneNumber",
       "value": ""
     },
     {
-      "key": "createdScheduleId",
-      "value": ""
+      "key": "origMaxUploadMb",
+      "value": "20"
     },
     {
-      "key": "wellnessCheckId",
-      "value": ""
-    },
-    {
-      "key": "faceModelVersion",
-      "value": "yunet-2023mar-sface-2021dec"
-    },
-    {
-      "key": "faceImagePath",
-      "value": ""
-    },
-    {
-      "key": "poseImagePath",
-      "value": ""
-    },
-    {
-      "key": "fireImagePath",
-      "value": ""
-    },
-    {
-      "key": "invalidImageFilePath",
-      "value": ""
-    },
-    {
-      "key": "poseNowIso",
-      "value": "2026-10-19T00:00:00.000Z"
-    },
-    {
-      "key": "poseFrameId",
-      "value": "pm-pose-1"
-    },
-    {
-      "key": "fireNowIso",
-      "value": "2026-10-26T00:00:00.000Z"
-    },
-    {
-      "key": "fireFrameId",
-      "value": "pm-fire-1"
-    },
-    {
-      "key": "todayDate",
-      "value": "2026-12-04"
+      "key": "origDefaultMaxCameras",
+      "value": "8"
     }
   ],
   "item": [
     {
-      "name": "00 - Health & Smoke",
-      "description": "Kiem tra trang thai song va readiness cua Orchestrator (3001) va AI Service (8000). Copy tu health.service.spec.ts, smoke.service.spec.ts, test_health.py, test_fire_health.py.",
+      "name": "00A - Orchestrator Health & Smoke",
+      "description": "Kiem tra liveness, auth/config va internal/smoke tren Orchestrator.",
       "item": [
         {
-          "name": "ORCH-HEALTH-001: Orchestrator liveness",
+          "name": "ORCH-HEALTH-001: Orchestrator liveness (200)",
           "request": {
             "method": "GET",
             "header": [],
@@ -226,7 +242,7 @@
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["health"]
             },
-            "description": "Kiem tra GET /api/v1/health tra ve status=ok, service=orchestrator."
+            "description": "[HappyPath] GET /api/v1/health tra ve status=ok, service=orchestrator, version, uptimeSeconds, timestamp."
           },
           "event": [
             {
@@ -235,11 +251,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Body has ok status and orchestrator service', () => {",
+                  "pm.test('Health payload fields valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.status).to.eql('ok');",
                   "  pm.expect(b.service).to.eql('orchestrator');",
+                  "  pm.expect(b.version).to.be.a('string').and.not.empty;",
                   "  pm.expect(b.uptimeSeconds).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.timestamp).to.be.a('string');",
+                  "  pm.expect(Number.isNaN(Date.parse(b.timestamp))).to.eql(false);",
                   "});"
                 ]
               }
@@ -247,7 +266,7 @@
           ]
         },
         {
-          "name": "ORCH-AUTH-001: Auth provider config (jwt / cognito)",
+          "name": "ORCH-AUTH-001: Auth provider config (200 + Cache-Control: no-store)",
           "request": {
             "method": "GET",
             "header": [],
@@ -256,7 +275,7 @@
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["auth", "config"]
             },
-            "description": "Kiem tra GET /api/v1/auth/config, luu authProvider va neu la Cognito thi tu dong luu authority, clientId, domain, scope, region."
+            "description": "[HappyPath] GET /api/v1/auth/config tra ve provider=cognito/jwt, Cache-Control: no-store, luu metadata Cognito."
           },
           "event": [
             {
@@ -265,17 +284,34 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Provider is jwt or cognito', () => {",
+                  "pm.test('Cache-Control header includes no-store', () => {",
+                  "  const cc = (pm.response.headers.get('Cache-Control') || '').toLowerCase();",
+                  "  pm.expect(cc).to.include('no-store');",
+                  "});",
+                  "pm.test('Auth provider metadata valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(['jwt', 'cognito']).to.include(b.provider);",
                   "  pm.collectionVariables.set('authProvider', b.provider);",
-                  "  if (b.provider === 'cognito' && b.cognito) {",
+                  "  pm.environment.set('authProvider', b.provider);",
+                  "  if (b.provider === 'cognito') {",
+                  "    pm.expect(b.cognito).to.be.an('object');",
+                  "    pm.expect(b.cognito.authority).to.include('cognito-idp.');",
+                  "    pm.expect(b.cognito.clientId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(b.cognito.domain).to.include('https://');",
+                  "    pm.expect(b.cognito.scope).to.include('openid');",
                   "    pm.collectionVariables.set('cognitoAuthority', b.cognito.authority);",
                   "    pm.collectionVariables.set('cognitoClientId', b.cognito.clientId);",
                   "    pm.collectionVariables.set('cognitoDomain', b.cognito.domain);",
                   "    pm.collectionVariables.set('cognitoScope', b.cognito.scope);",
+                  "    pm.environment.set('cognitoAuthority', b.cognito.authority);",
+                  "    pm.environment.set('cognitoClientId', b.cognito.clientId);",
+                  "    pm.environment.set('cognitoDomain', b.cognito.domain);",
+                  "    pm.environment.set('cognitoScope', b.cognito.scope);",
                   "    const m = b.cognito.authority.match(/cognito-idp\\.([^.]+)\\.amazonaws\\.com/);",
-                  "    if (m) pm.collectionVariables.set('cognitoRegion', m[1]);",
+                  "    if (m) {",
+                  "      pm.collectionVariables.set('cognitoRegion', m[1]);",
+                  "      pm.environment.set('cognitoRegion', m[1]);",
+                  "    }",
                   "  }",
                   "});"
                 ]
@@ -284,7 +320,7 @@
           ]
         },
         {
-          "name": "ORCH-SMOKE-001: Internal smoke requires X-Internal-Token (401)",
+          "name": "ORCH-SMOKE-001: Internal smoke missing X-Internal-Token returns 401",
           "request": {
             "method": "GET",
             "header": [],
@@ -293,20 +329,62 @@
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["internal", "smoke"]
             },
-            "description": "Negative test: goi /internal/smoke thieu X-Internal-Token phai bi tu choi 401."
+            "description": "[AuthN] Thieu header X-Internal-Token -> 401 INVALID_INTERNAL_TOKEN."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_INTERNAL_TOKEN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('INVALID_INTERNAL_TOKEN');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "ORCH-SMOKE-002: Internal dependency smoke (DB, Auth, Storage, Queue)",
+          "name": "ORCH-SMOKE-001B: Internal smoke wrong X-Internal-Token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "invalid-internal-token"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/smoke",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "smoke"]
+            },
+            "description": "[AuthN] Sai X-Internal-Token -> 401 INVALID_INTERNAL_TOKEN."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_INTERNAL_TOKEN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('INVALID_INTERNAL_TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ORCH-SMOKE-002: Internal dependency smoke (DB, Auth, Storage, Queue) (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -320,7 +398,7 @@
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["internal", "smoke"]
             },
-            "description": "Kiem tra ket noi that toi PostgreSQL, Auth provider, MinIO/S3 va Cloud Queue. Yeu cau bien {{internalToken}}."
+            "description": "[HappyPath] Kiem tra ket noi that toi PostgreSQL, Cognito JWKS, S3 va SQS."
           },
           "event": [
             {
@@ -329,13 +407,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('All dependency checks are ok', () => {",
+                  "pm.test('All 4 dependency checks are ok with expected details', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.status).to.eql('ok');",
+                  "  pm.expect(b.service).to.eql('orchestrator');",
+                  "  pm.expect(b.version).to.be.a('string').and.not.empty;",
+                  "  pm.expect(Number.isNaN(Date.parse(b.timestamp))).to.eql(false);",
                   "  pm.expect(b.checks.database.status).to.eql('ok');",
+                  "  pm.expect(b.checks.database.detail).to.include('mode=').and.include('users=');",
                   "  pm.expect(b.checks.auth.status).to.eql('ok');",
+                  "  pm.expect(b.checks.auth.detail).to.include('provider=');",
                   "  pm.expect(b.checks.storage.status).to.eql('ok');",
+                  "  pm.expect(b.checks.storage.detail).to.include('provider=').and.include('bucket=');",
                   "  pm.expect(b.checks.cloudQueue.status).to.eql('ok');",
+                  "  pm.expect(b.checks.cloudQueue.detail).to.include('mode=');",
                   "});"
                 ]
               }
@@ -343,7 +428,7 @@
           ]
         },
         {
-          "name": "ORCH-FIRE-001: Internal fire health summary",
+          "name": "ORCH-FIRE-001: Internal fire health summary (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -357,7 +442,7 @@
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["internal", "fire", "health"]
             },
-            "description": "Kiem tra trang thai module M3 Fire phia Orchestrator."
+            "description": "[HappyPath] Kiem tra trang thai module Fire phia Orchestrator (bao gom ai runtime status qua VPC noi bo)."
           },
           "event": [
             {
@@ -366,17 +451,28 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Fire health payload returned', () => {",
+                  "pm.test('Fire health summary payload valid', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(['READY', 'STARTING', 'DEGRADED', 'DISABLED']).to.include(b.status);",
+                  "  pm.expect(b.mqttConnected).to.be.a('boolean');",
+                  "  pm.expect(b.databaseAvailable).to.be.a('boolean');",
+                  "  pm.expect(b.counters).to.be.an('object');",
+                  "  pm.expect(b.cameras).to.be.an('array');",
+                  "  pm.expect(b.ai).to.be.an('object');",
                   "});"
                 ]
               }
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "name": "00B - Edge AI Health (VPC-Internal :8000)",
+      "description": "Cac endpoint truc tiep tren Edge AI EC2 (:8000). Chi goi duoc trong VPC noi bo (se Blocked/timeout neu chay tu ngoai VPC).",
+      "item": [
         {
-          "name": "AI-HEALTH-001: AI Service liveness & face_provider flag",
+          "name": "AI-HEALTH-001: AI Service liveness & face_provider flag (200)",
           "request": {
             "method": "GET",
             "header": [],
@@ -385,7 +481,7 @@
               "host": ["{{aiBaseUrl}}"],
               "path": ["health"]
             },
-            "description": "Copy tu test_health.py: kiem tra status=ok, service=ai-service, face_provider."
+            "description": "[HappyPath] FastAPI GET /health tra ve snake_case: status, service, version, face_provider, pose_min_visibility, uptime_seconds."
           },
           "event": [
             {
@@ -394,11 +490,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('AI service healthy and face_provider valid', () => {",
+                  "pm.test('AI service healthy with snake_case payload', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.status).to.eql('ok');",
                   "  pm.expect(b.service).to.eql('ai-service');",
+                  "  pm.expect(b.version).to.be.a('string').and.not.empty;",
                   "  pm.expect(['local', 'rekognition']).to.include(b.face_provider);",
+                  "  pm.expect(b.pose_min_visibility).to.be.a('number');",
                   "  pm.expect(b.uptime_seconds).to.be.a('number').and.at.least(0);",
                   "});"
                 ]
@@ -407,7 +505,7 @@
           ]
         },
         {
-          "name": "AI-FIRE-HEALTH-001: /fire/health requires X-Internal-Token (401)",
+          "name": "AI-FIRE-HEALTH-001: /fire/health missing X-Internal-Token returns 401",
           "request": {
             "method": "GET",
             "header": [],
@@ -416,20 +514,26 @@
               "host": ["{{aiBaseUrl}}"],
               "path": ["fire", "health"]
             },
-            "description": "Copy tu test_fire_health.py: thieu X-Internal-Token tra ve 401."
+            "description": "[AuthN] Thieu X-Internal-Token tren AI Service -> 401."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error payload present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail || b.error).to.not.be.undefined;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "AI-FIRE-HEALTH-002: /fire/health readiness diagnostics",
+          "name": "AI-FIRE-HEALTH-002: /fire/health readiness diagnostics (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -443,7 +547,7 @@
               "host": ["{{aiBaseUrl}}"],
               "path": ["fire", "health"]
             },
-            "description": "Copy tu test_fire_health.py: kiem tra trang thai model M3 Fire."
+            "description": "[HappyPath] Kiem tra trang thai model Fire tren Edge AI :8000."
           },
           "event": [
             {
