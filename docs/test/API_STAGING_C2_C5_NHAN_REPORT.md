@@ -39,7 +39,7 @@ Sau khi chẩn đoán nguyên nhân 5 case `Blocked` (`PLAYBACK-003` bị đụn
 - **Tổng 99 API cases (`52` Cụm 2 + `47` Cụm 5):**
   - **Pass:** **91 / 99 (`91.92%`)** (`52 / 52` Cụm 2 = **`100%`**, `39 / 47` Cụm 5).
   - **Blocked:** **0 / 99 (`0%`)** — toàn bộ 5 case Blocked trước đó (`PLAYBACK-003`, `WELL-008..011`) đã được gỡ triệt để và chạy xanh ổn định qua 2 lần liên tiếp.
-  - **Fail (Bug backend `DEF-C5-001`):** **8 / 99** (`API-C5-005..008`, `API-C5-010..013`) — bản sửa lỗi `SYSTEM_ADMIN_EMAILS` đã được viết & kiểm chứng unit test local (`2/2` suites `21/21` tests Pass + `tsc --noEmit`), chờ review/merge lên `main`, deploy lên EC2 Staging và cấu hình `SYSTEM_ADMIN_EMAILS` trên Staging để re-test lần cuối đạt `99/99`.
+  - **Fail (Bug backend `DEF-C5-001`):** **8 / 99** (`API-C5-005..008`, `API-C5-010..013`) — bản sửa lỗi `SYSTEM_ADMIN_EMAILS` đã được commit trên nhánh này (và `SYSTEM_ADMIN_EMAILS` đã được cấu hình sẵn trên AWS SSM `/camerai/staging/runtime-env` `Version 7`), chỉ cần merge lên `main` để CD deploy lên EC2 Staging rồi re-test đạt `99/99`.
 
 ---
 
@@ -71,7 +71,7 @@ Vì quy định khóa cứng không sửa mã nguồn production trong Gate 3, t
   - `SETUP-C5-02A` -> `POST /api/v1/auth/cognito-token`: `200 OK`, `SETUP-C5-03` (`GET /auth/me`) xác nhận actor có `role: "ADMIN"`.
   - `RULE-005..008`, `RULE-010..013` (`PATCH` / `PUT /api/v1/escalation-rules/FALL_DETECTED` & `WELLNESS_TIMEOUT`): đều trả **`403 Forbidden`** với body `{"error":{"code":"FORBIDDEN","message":"Bạn không có quyền thực hiện hành động này"}}`, trong khi `RULE-005..008` kỳ vọng `400` validation BVA, `RULE-010..011` kỳ vọng `409 Conflict`, và `RULE-012..013` kỳ vọng `200 OK`.
   - Riêng `RULE-009` (Caregiver/Viewer không được phép PATCH rule) trả `403` -> **Pass**.
-- **Đề xuất sửa (ngoài phạm vi PR test):** Loại bỏ hardcode email nội bộ `'admin@camerai.local'`, hoặc kiểm tra role `ADMIN` kết hợp danh sách email cấu hình qua biến môi trường (ví dụ `SYSTEM_ADMIN_EMAILS`).
+- **Trạng thái khắc phục:** Đã fix ở commit `14cd4c9` (hỗ trợ biến môi trường `SYSTEM_ADMIN_EMAILS`, fallback `'admin@camerai.local'`) và đã thêm sẵn `SYSTEM_ADMIN_EMAILS` vào AWS SSM `/camerai/staging/runtime-env` (`Version 7`) để CD tự nạp sau khi merge PR.
 
 ### Các mục `Blocked` cũ (Đã được gỡ triệt để ở `RUN-API-C2C5-NHAN-20261208-01`) & Lưu ý Môi trường
 
