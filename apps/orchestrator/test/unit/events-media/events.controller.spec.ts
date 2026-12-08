@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UnauthorizedException } from '@nestjs/common';
+import { HttpStatus, UnauthorizedException } from '@nestjs/common';
+import { HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import type { AuthenticatedRequest } from '../../../src/auth/jwt-auth.guard';
 import { of } from 'rxjs';
 import { EventsController } from '../../../src/events/events.controller';
@@ -109,6 +110,15 @@ describe('EventsController (US-06)', () => {
     const result = await controller.closeEvent('evt-1', dto, mockReq);
     expect(service.closeEvent).toHaveBeenCalledWith('evt-1', 'user-1', dto);
     expect(result).toBe(mockResult);
+  });
+
+  it('closeEvent and confirmEvent declare HTTP 200 OK status metadata', () => {
+    expect(Reflect.getMetadata(HTTP_CODE_METADATA, EventsController.prototype.closeEvent)).toBe(
+      HttpStatus.OK,
+    );
+    expect(Reflect.getMetadata(HTTP_CODE_METADATA, EventsController.prototype.confirmEvent)).toBe(
+      HttpStatus.OK,
+    );
   });
 
   it('routes getEventStats, getEvent, triggerSos, and optional request auth cleanly', async () => {
