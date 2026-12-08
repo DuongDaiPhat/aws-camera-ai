@@ -1,0 +1,1 @@
+This is a plain text file used for Cluster 3 negative image upload verification.
