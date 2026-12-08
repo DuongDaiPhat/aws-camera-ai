@@ -87,6 +87,9 @@ apps/web/test-results/
 playwright-report/
 test-results/
 
+# ---- k6 Performance ----
+k6/results/
+
 local_image/
 scratch/
 outputs/
