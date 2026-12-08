@@ -79,6 +79,14 @@ pnpm-debug.log*
 docs/CI_CD_STAGING_SOURCE_OF_TRUTH.md
 docs/CI_CD_PRODUCTION_SOURCE_OF_TRUTH.md
 
+# ---- Playwright E2E ----
+playwright/.auth/
+apps/web/playwright/.auth/
+apps/web/playwright-report/
+apps/web/test-results/
+playwright-report/
+test-results/
+
 local_image/
 scratch/
 outputs/
