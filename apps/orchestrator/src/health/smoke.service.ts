@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GetQueueAttributesCommand, SQSClient } from '@aws-sdk/client-sqs';
@@ -25,7 +26,7 @@ export interface SmokeStatus {
   };
 }
 
-const SMOKE_OBJECT_KEY = '_smoke/orchestrator-smoke.txt';
+const SMOKE_OBJECT_PREFIX = '_smoke/orchestrator-smoke-';
 const SMOKE_PAYLOAD = Buffer.from('camerai-smoke-check');
 const JWKS_TIMEOUT_MS = 5000;
 
@@ -104,25 +105,30 @@ export class SmokeService {
 
   private async checkStorage(): Promise<SmokeCheckResult> {
     const provider = this.configService.get<string>('STORAGE_PROVIDER', 'minio').toLowerCase();
+    const smokeKey = `${SMOKE_OBJECT_PREFIX}${randomUUID()}.txt`;
+    let uploaded = false;
+    let deleted = false;
     try {
-      const uploaded = await this.storage.upload(SMOKE_OBJECT_KEY, SMOKE_PAYLOAD, 'text/plain', {
+      const result = await this.storage.upload(smokeKey, SMOKE_PAYLOAD, 'text/plain', {
         tags: S3_EXPIRE_7D_TAG,
       });
-      const downloaded = await this.storage.download(SMOKE_OBJECT_KEY);
+      uploaded = true;
+      const downloaded = await this.storage.download(smokeKey);
       if (!downloaded.equals(SMOKE_PAYLOAD)) {
         return { status: 'error', reason: 'Storage roundtrip payload mismatch' };
       }
-      const presigned = await this.storage.getPresignedUrl(SMOKE_OBJECT_KEY, 60);
+      const presigned = await this.storage.getPresignedUrl(smokeKey, 60);
       new URL(presigned.url);
       if (this.storage.delete) {
-        await this.storage.delete(SMOKE_OBJECT_KEY);
+        await this.storage.delete(smokeKey);
+        deleted = true;
       }
-      return { status: 'ok', detail: `provider=${provider},bucket=${uploaded.bucket}` };
+      return { status: 'ok', detail: `provider=${provider},bucket=${result.bucket}` };
     } catch (error) {
       return this.failed('storage', error);
     } finally {
-      if (this.storage.delete) {
-        await this.storage.delete(SMOKE_OBJECT_KEY).catch(() => undefined);
+      if (uploaded && !deleted && this.storage.delete) {
+        await this.storage.delete(smokeKey).catch(() => undefined);
       }
     }
   }

@@ -9,6 +9,8 @@ import { SmokeController } from '../../../src/health/smoke.controller';
 import { SmokeService } from '../../../src/health/smoke.service';
 import type { IStorageService } from '../../../src/storage/storage.interface';
 
+const SMOKE_KEY_PATTERN = /^_smoke\/orchestrator-smoke-[0-9a-f-]{36}\.txt$/;
+
 function createStorageMock(overrides: Partial<IStorageService> = {}): IStorageService & {
   upload: jest.Mock;
   download: jest.Mock;
@@ -16,17 +18,17 @@ function createStorageMock(overrides: Partial<IStorageService> = {}): IStorageSe
   delete: jest.Mock;
 } {
   return {
-    upload: jest.fn().mockResolvedValue({
+    upload: jest.fn(async (key: string) => ({
       bucket: 'camerai-media',
-      key: '_smoke/orchestrator-smoke.txt',
+      key,
       sizeBytes: 19,
       contentType: 'text/plain',
-    }),
+    })),
     download: jest.fn().mockResolvedValue(Buffer.from('camerai-smoke-check')),
-    getPresignedUrl: jest.fn().mockResolvedValue({
-      url: 'https://camerai-media.s3.ap-southeast-1.amazonaws.com/_smoke/orchestrator-smoke.txt?sig=1',
+    getPresignedUrl: jest.fn(async (key: string) => ({
+      url: `https://camerai-media.s3.ap-southeast-1.amazonaws.com/${key}?sig=1`,
       expiresAt: new Date(Date.now() + 60_000),
-    }),
+    })),
     delete: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   } as IStorageService & {
@@ -88,9 +90,53 @@ describe('SmokeService', () => {
     });
     expect(result.checks.cloudQueue).toEqual({ status: 'ok', detail: 'mode=bullmq' });
     expect(storage.upload).toHaveBeenCalledTimes(1);
-    expect(storage.download).toHaveBeenCalledTimes(1);
-    expect(storage.getPresignedUrl).toHaveBeenCalledWith('_smoke/orchestrator-smoke.txt', 60);
-    expect(storage.delete).toHaveBeenCalledWith('_smoke/orchestrator-smoke.txt');
+    const uploadedKey = storage.upload.mock.calls[0]?.[0] as string;
+    expect(uploadedKey).toMatch(SMOKE_KEY_PATTERN);
+    expect(storage.download).toHaveBeenCalledWith(uploadedKey);
+    expect(storage.getPresignedUrl).toHaveBeenCalledWith(uploadedKey, 60);
+    expect(storage.delete).toHaveBeenCalledTimes(1);
+    expect(storage.delete).toHaveBeenCalledWith(uploadedKey);
+  });
+
+  it('sử dụng object key duy nhất cho mỗi lần kiểm tra storage song song để tránh race condition', async () => {
+    const db = createDatabaseMock('bullmq', 2);
+    const objects = new Map<string, Buffer>();
+    const storage = createStorageMock({
+      upload: jest.fn(async (key: string, body: Buffer) => {
+        objects.set(key, body);
+        return { bucket: 'camerai-media', key, sizeBytes: body.length, contentType: 'text/plain' };
+      }),
+      download: jest.fn(async (key: string) => {
+        const body = objects.get(key);
+        if (!body) throw new Error('AccessDenied');
+        return body;
+      }),
+      delete: jest.fn(async (key: string) => {
+        objects.delete(key);
+      }),
+    });
+    const service = new SmokeService(
+      new ConfigService({
+        AUTH_PROVIDER: 'jwt',
+        JWT_SECRET: 'local-jwt-secret-that-is-sufficient',
+        STORAGE_PROVIDER: 'minio',
+        FACE_JOB_TRANSPORT: 'bullmq',
+      }),
+      db,
+      storage,
+    );
+
+    const [first, second] = await Promise.all([service.check(), service.check()]);
+
+    expect(first.checks.storage.status).toBe('ok');
+    expect(second.checks.storage.status).toBe('ok');
+    expect(storage.upload).toHaveBeenCalledTimes(2);
+    const key1 = storage.upload.mock.calls[0]?.[0] as string;
+    const key2 = storage.upload.mock.calls[1]?.[0] as string;
+    expect(key1).toMatch(SMOKE_KEY_PATTERN);
+    expect(key2).toMatch(SMOKE_KEY_PATTERN);
+    expect(key1).not.toBe(key2);
+    expect(objects.size).toBe(0);
   });
 
   it('kiểm tra được Cognito JWKS và SQS trong chế độ cloud', async () => {
@@ -172,7 +218,7 @@ describe('SmokeService', () => {
       reason: 'Storage roundtrip payload mismatch',
     });
     expect(result.checks.cloudQueue.status).toBe('error');
-    expect(storage.delete).toHaveBeenCalledWith('_smoke/orchestrator-smoke.txt');
+    expect(storage.delete).toHaveBeenCalledWith(expect.stringMatching(SMOKE_KEY_PATTERN));
   });
 
   it('xử lý các nhánh lỗi JWT_SECRET thiếu, Cognito JWKS rỗng, lỗi non-Error và transport mismatch', async () => {
@@ -336,7 +382,7 @@ describe('SmokeService', () => {
     const result = await service.check();
     expect(result.status).toBe('degraded');
     expect(result.checks.storage).toEqual({ status: 'error', reason: 'download failed' });
-    expect(storage.delete).toHaveBeenCalledWith('_smoke/orchestrator-smoke.txt');
+    expect(storage.delete).toHaveBeenCalledWith(expect.stringMatching(SMOKE_KEY_PATTERN));
     expect(storage.getPresignedUrl).not.toHaveBeenCalled();
   });
 
