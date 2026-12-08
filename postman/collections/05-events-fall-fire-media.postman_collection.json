@@ -2,9 +2,159 @@
   "info": {
     "_postman_id": "10000000-0000-4000-8000-000000000005",
     "name": "CameraAI API 05 - Events, Media, SSE, SOS, M2a Fall & M3 Fire (Cum 4 - Long)",
-    "description": "Bo kiem thu API toan he thong CameraAI (Orchestrator + AI Service), doi chieu truc tiep tu apps/orchestrator/test va services/ai-service/tests de chay bang Postman Desktop / Newman lam bang chung nghiem thu.",
+    "description": "Bo kiem thu API toan dien Cum 4 (Gate 3 - Long): Events list/BVA/stats, SOS lifecycle & cleanup, S3 Private Media & multi-household RBAC, SSE, Fire Health, M2a Pose/Fall & M3 Fire.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "(function () {",
+          "  const getVar = (key) => {",
+          "    const envVal = pm.environment.get(key);",
+          "    if (envVal !== undefined && envVal !== null && String(envVal).trim() !== '') {",
+          "      return String(envVal).trim();",
+          "    }",
+          "    const colVal = pm.collectionVariables.get(key);",
+          "    return colVal !== undefined && colVal !== null ? String(colVal).trim() : '';",
+          "  };",
+          "",
+          "  const setVar = (key, val) => {",
+          "    pm.collectionVariables.set(key, val);",
+          "    if (pm.environment.has(key)) {",
+          "      pm.environment.set(key, val);",
+          "    }",
+          "  };",
+          "",
+          "  const decodeBase64Url = (input) => {",
+          "    const b64 = input.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');",
+          "    const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';",
+          "    let bits = 0;",
+          "    let value = 0;",
+          "    let out = '';",
+          "    for (let i = 0; i < b64.length; i++) {",
+          "      const idx = alpha.indexOf(b64[i]);",
+          "      if (idx === -1) continue;",
+          "      value = (value << 6) | idx;",
+          "      bits += 6;",
+          "      if (bits >= 8) {",
+          "        bits -= 8;",
+          "        out += String.fromCharCode((value >> bits) & 0xff);",
+          "      }",
+          "    }",
+          "    return out;",
+          "  };",
+          "",
+          "  const isJwtValid = (token) => {",
+          "    if (!token) return false;",
+          "    const parts = token.split('.');",
+          "    if (parts.length !== 3) return false;",
+          "    try {",
+          "      const payload = JSON.parse(decodeBase64Url(parts[1]));",
+          "      if (typeof payload.exp !== 'number') return true;",
+          "      return payload.exp * 1000 > Date.now() + 60000;",
+          "    } catch (_e) {",
+          "      return false;",
+          "    }",
+          "  };",
+          "",
+          "  const baseUrl = getVar('orchestratorBaseUrl');",
+          "  if (!baseUrl) return;",
+          "",
+          "  const roles = [",
+          "    { emailKey: 'caregiverAEmail', passKey: 'caregiverAPassword', tokenKey: 'caregiverAAccessToken' },",
+          "    { emailKey: 'caregiverBEmail', passKey: 'caregiverBPassword', tokenKey: 'caregiverBAccessToken' },",
+          "    { emailKey: 'viewerEmail', passKey: 'viewerPassword', tokenKey: 'viewerAccessToken' },",
+          "    { emailKey: 'adminEmail', passKey: 'adminPassword', tokenKey: 'adminAccessToken' },",
+          "  ];",
+          "",
+          "  const missingRoles = roles.filter((r) => {",
+          "    const existing = getVar(r.tokenKey);",
+          "    if (isJwtValid(existing)) return false;",
+          "    return Boolean(getVar(r.emailKey) && getVar(r.passKey));",
+          "  });",
+          "",
+          "  const finalizeFallbacks = () => {",
+          "    const cgA = getVar('caregiverAAccessToken');",
+          "    const adm = getVar('adminAccessToken');",
+          "    const acc = getVar('accessToken');",
+          "    if (!isJwtValid(cgA)) {",
+          "      if (isJwtValid(acc)) setVar('caregiverAAccessToken', acc);",
+          "      else if (isJwtValid(adm)) setVar('caregiverAAccessToken', adm);",
+          "    }",
+          "    if (!isJwtValid(acc)) {",
+          "      const primary = getVar('caregiverAAccessToken') || getVar('adminAccessToken');",
+          "      if (isJwtValid(primary)) setVar('accessToken', primary);",
+          "    }",
+          "  };",
+          "",
+          "  if (missingRoles.length === 0) {",
+          "    finalizeFallbacks();",
+          "    return;",
+          "  }",
+          "",
+          "  const loginRole = (provider, clientId, index) => {",
+          "    if (index >= missingRoles.length) {",
+          "      finalizeFallbacks();",
+          "      return;",
+          "    }",
+          "    const role = missingRoles[index];",
+          "    const email = getVar(role.emailKey);",
+          "    const password = getVar(role.passKey);",
+          "    const isCognito = provider === 'cognito';",
+          "    const url = isCognito ? `${baseUrl}/auth/cognito-token` : `${baseUrl}/auth/login`;",
+          "    const body = isCognito ? { username: email, password, clientId } : { email, password };",
+          "",
+          "    pm.sendRequest(",
+          "      {",
+          "        url,",
+          "        method: 'POST',",
+          "        header: { 'Content-Type': 'application/json' },",
+          "        body: { mode: 'raw', raw: JSON.stringify(body) },",
+          "      },",
+          "      (err, res) => {",
+          "        if (!err && res && res.code === 200) {",
+          "          try {",
+          "            const data = res.json();",
+          "            const token = data.access_token || data.accessToken || '';",
+          "            if (token) setVar(role.tokenKey, token);",
+          "          } catch (_parseErr) {}",
+          "        }",
+          "        loginRole(provider, clientId, index + 1);",
+          "      },",
+          "    );",
+          "  };",
+          "",
+          "  let provider = getVar('authProvider');",
+          "  let clientId = getVar('cognitoClientId');",
+          "",
+          "  if (!provider || (provider === 'cognito' && !clientId)) {",
+          "    pm.sendRequest({ url: `${baseUrl}/auth/config`, method: 'GET' }, (err, res) => {",
+          "      if (!err && res && res.code === 200) {",
+          "        try {",
+          "          const cfg = res.json();",
+          "          if (cfg.provider) {",
+          "            provider = cfg.provider;",
+          "            setVar('authProvider', cfg.provider);",
+          "          }",
+          "          if (cfg.cognito && cfg.cognito.clientId) {",
+          "            clientId = cfg.cognito.clientId;",
+          "            setVar('cognitoClientId', cfg.cognito.clientId);",
+          "          }",
+          "        } catch (_e) {}",
+          "      }",
+          "      loginRole(provider || 'jwt', clientId, 0);",
+          "    });",
+          "  } else {",
+          "    loginRole(provider, clientId, 0);",
+          "  }",
+          "})();"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
       "key": "orchestratorBaseUrl",
@@ -17,6 +167,10 @@
     {
       "key": "authProvider",
       "value": "jwt"
+    },
+    {
+      "key": "stagingPrefix",
+      "value": "[QA-LONG]"
     },
     {
       "key": "cognitoAuthority",
@@ -67,6 +221,34 @@
       "value": ""
     },
     {
+      "key": "adminAccessToken",
+      "value": ""
+    },
+    {
+      "key": "caregiverAEmail",
+      "value": ""
+    },
+    {
+      "key": "caregiverAPassword",
+      "value": ""
+    },
+    {
+      "key": "caregiverAAccessToken",
+      "value": ""
+    },
+    {
+      "key": "caregiverBEmail",
+      "value": ""
+    },
+    {
+      "key": "caregiverBPassword",
+      "value": ""
+    },
+    {
+      "key": "caregiverBAccessToken",
+      "value": ""
+    },
+    {
       "key": "viewerEmail",
       "value": ""
     },
@@ -75,11 +257,15 @@
       "value": ""
     },
     {
-      "key": "accessToken",
+      "key": "viewerAccessToken",
       "value": ""
     },
     {
-      "key": "viewerAccessToken",
+      "key": "sosActorToken",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
       "value": ""
     },
     {
@@ -155,8 +341,28 @@
       "value": ""
     },
     {
+      "key": "confirmableEventId",
+      "value": ""
+    },
+    {
+      "key": "mediaEventId",
+      "value": ""
+    },
+    {
+      "key": "presignedMediaUrl",
+      "value": ""
+    },
+    {
+      "key": "unsignedS3ObjectUrl",
+      "value": ""
+    },
+    {
       "key": "aiResultId",
       "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "longSosNote",
+      "value": ""
     },
     {
       "key": "wellnessScheduleId",
@@ -213,11 +419,11 @@
   ],
   "item": [
     {
-      "name": "05 - Events & Incident Lifecycle (US-06 / US-11 / US-13 / US-21)",
-      "description": "Doc danh sach su kien, thong ke, chi tiet, media presigned URL, notifications, va vong doi SOS -> Close. Copy tu events.controller.spec.ts, media.service.spec.ts, ai-result.validator.spec.ts.",
+      "name": "05A - Events List, Pagination BVA & Stats (US-06 / US-21)",
+      "description": "Kiem thu GET /events, phan trang BVA (0/1/2/99/100/101), bo loc, forbidNonWhitelisted, va GET /events/stats (windowHours BVA 0/1/24/168/169).",
       "item": [
         {
-          "name": "EVT-001: /events without token returns 401",
+          "name": "EVT-001: GET /events without token returns 401",
           "request": {
             "method": "GET",
             "header": [],
@@ -242,19 +448,27 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-002: List events paginated & capture eventId",
+          "name": "EVT-002: GET /events paginated (200) & capture eventId / mediaEventId / confirmableEventId",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               }
             ],
             "url": {
@@ -280,13 +494,28 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Paginated events shape valid', () => {",
+                  "pm.test('Paginated events shape & meta.totalPages valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.data).to.be.an('array');",
                   "  pm.expect(b.meta).to.be.an('object');",
                   "  pm.expect(b.meta.page).to.eql(1);",
+                  "  pm.expect(b.meta.pageSize).to.eql(20);",
+                  "  pm.expect(b.meta.total).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.meta.totalPages).to.be.a('number').and.eql(Math.ceil(b.meta.total / 20));",
+                  "  b.data.forEach((evt) => {",
+                  "    pm.expect(evt.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(evt.eventType).to.be.a('string').and.not.empty;",
+                  "    pm.expect(evt.status).to.be.a('string').and.not.empty;",
+                  "    pm.expect(['P0', 'P1', 'P2', 'P3']).to.include(evt.priority);",
+                  "    pm.expect(evt.detectedAt).to.be.a('string').and.not.empty;",
+                  "  });",
                   "  if (b.data.length > 0) {",
                   "    pm.collectionVariables.set('eventId', b.data[0].id);",
+                  "    const withThumb = b.data.find((e) => Boolean(e.thumbnailUrl));",
+                  "    const nonSos = b.data.find((e) => e.eventType !== 'WELLNESS_TIMEOUT');",
+                  "    pm.collectionVariables.set('mediaEventId', (withThumb || nonSos || b.data[0]).id);",
+                  "    const confirmable = b.data.find((e) => e.status === 'NOTIFIED' && e.eventType !== 'WELLNESS_TIMEOUT');",
+                  "    if (confirmable) pm.collectionVariables.set('confirmableEventId', confirmable.id);",
                   "  }",
                   "});"
                 ]
@@ -295,13 +524,431 @@
           ]
         },
         {
-          "name": "EVT-003: Filter events by eventType=FALL_DETECTED & priority=P1",
+          "name": "EVT-002B: GET /events BVA pageSize=0 rejected (400) [API-PAGE-001]",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=0",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "0"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('pageSize');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002C: GET /events BVA pageSize=1 accepted (200) [API-PAGE-002]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=1",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('BVA pageSize=1 meta and length valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array').with.lengthOf.at.most(1);",
+                  "  pm.expect(b.meta.page).to.eql(1);",
+                  "  pm.expect(b.meta.pageSize).to.eql(1);",
+                  "  pm.expect(b.meta.total).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.meta.totalPages).to.eql(Math.ceil(b.meta.total / 1));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002D: GET /events BVA pageSize=2 accepted (200) [API-PAGE-003]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=2",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "2"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('BVA pageSize=2 meta and length valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array').with.lengthOf.at.most(2);",
+                  "  pm.expect(b.meta.pageSize).to.eql(2);",
+                  "  pm.expect(b.meta.totalPages).to.eql(Math.ceil(b.meta.total / 2));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002E: GET /events BVA pageSize=99 accepted (200) [API-PAGE-004]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=99",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "99"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('BVA pageSize=99 meta and length valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array').with.lengthOf.at.most(99);",
+                  "  pm.expect(b.meta.pageSize).to.eql(99);",
+                  "  pm.expect(b.meta.totalPages).to.eql(Math.ceil(b.meta.total / 99));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002F: GET /events BVA pageSize=100 max boundary (200) & capture mediaEventId [API-PAGE-005]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=100",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "100"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('BVA pageSize=100 meta and length valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array').with.lengthOf.at.most(100);",
+                  "  pm.expect(b.meta.pageSize).to.eql(100);",
+                  "  pm.expect(b.meta.totalPages).to.eql(Math.ceil(b.meta.total / 100));",
+                  "  const withThumb = b.data.find((e) => Boolean(e.thumbnailUrl));",
+                  "  if (withThumb) pm.collectionVariables.set('mediaEventId', withThumb.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002G: GET /events BVA pageSize=101 over max rejected (400) [API-PAGE-006]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=101",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "101"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('pageSize');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002H: GET /events BVA page=0 rejected (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=0&pageSize=20",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('page');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002I: GET /events rejects unknown query param (forbidNonWhitelisted -> 400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?page=1&pageSize=20&unknownFilter=1",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                },
+                {
+                  "key": "unknownFilter",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('unknownFilter');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-002J: GET /events rejects invalid date format from/to (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?from=not-a-date&to=bad-date",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "not-a-date"
+                },
+                {
+                  "key": "to",
+                  "value": "bad-date"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-003: GET /events filter by eventType=FALL_DETECTED & priority=P1 (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
               }
             ],
             "url": {
@@ -327,9 +974,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Filtered events returned', () => {",
+                  "pm.test('Filtered events match eventType and priority', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.data).to.be.an('array');",
+                  "  pm.expect(b.meta).to.be.an('object');",
                   "  b.data.forEach((evt) => {",
                   "    pm.expect(evt.eventType).to.eql('FALL_DETECTED');",
                   "    pm.expect(evt.priority).to.eql('P1');",
@@ -341,13 +989,58 @@
           ]
         },
         {
-          "name": "EVT-004: Event dashboard stats (windowHours=24)",
+          "name": "EVT-003B: GET /events filter by status=CLOSED & urgentFirst=true (200)",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events?status=CLOSED&urgentFirst=true",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "CLOSED"
+                },
+                {
+                  "key": "urgentFirst",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Filtered CLOSED events valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  b.data.forEach((evt) => {",
+                  "    pm.expect(evt.status).to.eql('CLOSED');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-004: GET /events/stats default windowHours=24 (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
               }
             ],
             "url": {
@@ -369,10 +1062,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Event stats fields valid', () => {",
+                  "pm.test('Event stats schema valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.windowHours).to.eql(24);",
-                  "  pm.expect(b.totalEvents).to.be.a('number');",
+                  "  pm.expect(b.totalEvents).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.personDetectedCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.pendingCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.resolvedCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.falseAlarmCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.cameraOnlineCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.cameraTotalCount).to.be.a('number').and.at.least(0);",
                   "  pm.expect(b.byType).to.be.an('array');",
                   "  pm.expect(b.byPriority).to.be.an('array');",
                   "});"
@@ -382,13 +1081,277 @@
           ]
         },
         {
-          "name": "EVT-005: Trigger SOS emergency event (201) -> saves sosEventId",
+          "name": "EVT-004B: GET /events/stats BVA windowHours=0 rejected (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stats?windowHours=0",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stats"],
+              "query": [
+                {
+                  "key": "windowHours",
+                  "value": "0"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('windowHours');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-004C: GET /events/stats BVA windowHours=1 min boundary (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stats?windowHours=1",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stats"],
+              "query": [
+                {
+                  "key": "windowHours",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Event stats windowHours=1 valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.windowHours).to.eql(1);",
+                  "  pm.expect(b.totalEvents).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.byType).to.be.an('array');",
+                  "  pm.expect(b.byPriority).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-004D: GET /events/stats BVA windowHours=168 max boundary (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stats?windowHours=168",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stats"],
+              "query": [
+                {
+                  "key": "windowHours",
+                  "value": "168"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Event stats windowHours=168 valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.windowHours).to.eql(168);",
+                  "  pm.expect(b.totalEvents).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.byType).to.be.an('array');",
+                  "  pm.expect(b.byPriority).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-004E: GET /events/stats BVA windowHours=169 over max rejected (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stats?windowHours=169",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stats"],
+              "query": [
+                {
+                  "key": "windowHours",
+                  "value": "169"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('windowHours');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-004F: GET /events/stats rejects unknown query param (forbidNonWhitelisted -> 400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stats?windowHours=24&extraParam=1",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stats"],
+              "query": [
+                {
+                  "key": "windowHours",
+                  "value": "24"
+                },
+                {
+                  "key": "extraParam",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('extraParam');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05B - Incident Lifecycle, SOS, Detail, Notifications & SSE (US-06 / US-11 / US-13 / US-21)",
+      "description": "Vong doi SOS [QA-LONG] -> Detail -> Notifications -> Internal AI Result -> Confirm/Close (bao gom cleanup ve CLOSED) + RBAC 403/404/409 + SSE 401. Ghi chu OpenAPI Drift: NestJS POST /confirm va POST /close thieu @HttpCode(200) nen tra 201; SSE 200 text/event-stream la stream vo han nen kiem tra bang curl --max-time 3 hoac pda-http.integration.spec.ts thay vi treo Newman.",
+      "item": [
+        {
+          "name": "EVT-005A: POST /events/sos without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/sos",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "sos"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} Unauthorized SOS check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-005B: POST /events/sos rejects note > 500 chars (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               },
               {
                 "key": "Content-Type",
@@ -402,14 +1365,72 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"note\": \"Postman E2E verification SOS (will be closed immediately by EVT-011)\"\n}",
+              "raw": "{\n  \"note\": \"{{longSosNote}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('longSosNote', '[QA-LONG] ' + 'x'.repeat(501));"
+                ]
+              }
             },
-            "description": "Tao mot su kien SOS P1 ESCALATED va luu {{sosEventId}} (neu chua co eventId thi gan luon de cac buoc sau co du lieu kiem tra)."
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('note');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-005C: POST /events/sos rejects unknown body field (forbidNonWhitelisted -> 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/sos",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "sos"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} invalid extra field\",\n  \"unexpectedField\": \"reject-me\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -417,12 +1438,78 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('SOS event created with ESCALATED P1 status', () => {",
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('unexpectedField');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-005: POST /events/sos creates [QA-LONG] SOS event (201) -> saves sosEventId",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sosActorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/sos",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "sos"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} Postman Gate 3 SOS verification (auto-closed in EVT-011)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Tao su kien SOS (WELLNESS_TIMEOUT, P1, ESCALATED, MANUAL) bang viewerAccessToken (fallback caregiverAAccessToken) va luu {{sosEventId}}. Se duoc dong sach trong EVT-011."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const vTok = pm.environment.get(\"viewerAccessToken\") || pm.collectionVariables.get(\"viewerAccessToken\");",
+                  "const cTok = pm.environment.get(\"caregiverAAccessToken\") || pm.collectionVariables.get(\"caregiverAAccessToken\");",
+                  "const aTok = pm.environment.get(\"accessToken\") || pm.collectionVariables.get(\"accessToken\");",
+                  "pm.collectionVariables.set(\"sosActorToken\", vTok || cTok || aTok || \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('SOS event created with WELLNESS_TIMEOUT P1 ESCALATED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.eventType).to.eql('WELLNESS_TIMEOUT');",
                   "  pm.expect(b.priority).to.eql('P1');",
                   "  pm.expect(b.status).to.eql('ESCALATED');",
+                  "  pm.expect(b.detectedAt).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.wellnessResidentUserId).to.be.a('string').and.not.empty;",
                   "  pm.collectionVariables.set('sosEventId', b.id);",
                   "  if (!pm.collectionVariables.get('eventId')) {",
                   "    pm.collectionVariables.set('eventId', b.id);",
@@ -434,19 +1521,19 @@
           ]
         },
         {
-          "name": "EVT-006: Get event detail",
+          "name": "EVT-006: GET /events/:eventId returns full EventDetailDto (200)",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}",
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["events", "{{eventId}}"]
+              "path": ["events", "{{sosEventId}}"]
             }
           },
           "event": [
@@ -456,9 +1543,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Event detail matches eventId', () => {",
+                  "pm.test('Event detail fields and statusHistory valid', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b.id).to.eql(pm.collectionVariables.get('eventId'));",
+                  "  pm.expect(b.id).to.eql(pm.collectionVariables.get('sosEventId'));",
+                  "  pm.expect(b.eventType).to.eql('WELLNESS_TIMEOUT');",
+                  "  pm.expect(b.priority).to.eql('P1');",
+                  "  pm.expect(b.status).to.eql('ESCALATED');",
+                  "  pm.expect(b.source).to.eql('MANUAL');",
+                  "  pm.expect(b.correlationId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.aggregateVersion).to.be.a('number').and.at.least(1);",
+                  "  pm.expect(b.media).to.be.an('array');",
+                  "  pm.expect(b.statusHistory).to.be.an('array').with.lengthOf.at.least(1);",
+                  "  pm.expect(b.statusHistory[0].toStatus).to.eql('ESCALATED');",
+                  "  pm.expect(b.statusHistory[0].reason).to.eql('VIEWER_SOS_HELP');",
                   "});"
                 ]
               }
@@ -466,19 +1563,128 @@
           ]
         },
         {
-          "name": "EVT-007: Get event media presigned URLs",
+          "name": "EVT-006B: GET /events/:eventId rejects invalid UUID (400)",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}/media",
+              "raw": "{{orchestratorBaseUrl}}/events/not-a-valid-uuid",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["events", "{{eventId}}", "media"]
+              "path": ["events", "not-a-valid-uuid"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('uuid');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-006C: GET /events/:eventId unknown UUID returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/00000000-0000-4000-8000-000000000999",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "00000000-0000-4000-8000-000000000999"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('NotFound error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  if (b.error && typeof b.error === \"object\") {",
+                  "    pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');",
+                  "    pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "  } else {",
+                  "    pm.expect(b.statusCode).to.eql(404);",
+                  "    pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-006D: GET /events/:eventId cross-household caregiverB returns 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverBAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(403);",
+                  "  pm.expect(b.error).to.eql('Forbidden');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-008: GET /events/:eventId/notifications returns notification intents (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/notifications",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "notifications"]
             }
           },
           "event": [
@@ -488,9 +1694,17 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Event media list returned', () => {",
+                  "pm.test('Notifications array and item schema valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.data).to.be.an('array');",
+                  "  b.data.forEach((n) => {",
+                  "    pm.expect(n.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(n.channel).to.be.a('string').and.not.empty;",
+                  "    pm.expect(n.status).to.be.a('string').and.not.empty;",
+                  "    pm.expect(n.escalationLevel).to.be.a('number').and.at.least(0);",
+                  "    pm.expect(n.attemptCount).to.be.a('number').and.at.least(0);",
+                  "    pm.expect(n.createdAt).to.be.a('string').and.not.empty;",
+                  "  });",
                   "});"
                 ]
               }
@@ -498,19 +1712,19 @@
           ]
         },
         {
-          "name": "EVT-008: Get event notification statuses",
+          "name": "EVT-008B: GET /events/:eventId/notifications cross-household caregiverB returns 403",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverBAccessToken}}"
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}/notifications",
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/notifications",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["events", "{{eventId}}", "notifications"]
+              "path": ["events", "{{sosEventId}}", "notifications"]
             }
           },
           "event": [
@@ -519,9 +1733,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Notifications array returned', () => {",
-                  "  pm.expect(pm.response.json().data).to.be.an('array');",
+                  "pm.test('HTTP status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(403);",
+                  "  pm.expect(b.error).to.eql('Forbidden');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
                   "});"
                 ]
               }
@@ -529,7 +1746,45 @@
           ]
         },
         {
-          "name": "EVT-009: Internal AI result without token returns 401",
+          "name": "EVT-008C: GET /events/:eventId/notifications unknown UUID returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/00000000-0000-4000-8000-000000000999/notifications",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "00000000-0000-4000-8000-000000000999", "notifications"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('NotFound error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  if (b.error && typeof b.error === \"object\") {",
+                  "    pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');",
+                  "    pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "  } else {",
+                  "    pm.expect(b.statusCode).to.eql(404);",
+                  "    pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-009: POST /internal/events/:id/ai-result without token returns 401",
           "request": {
             "method": "POST",
             "header": [
@@ -539,13 +1794,13 @@
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/internal/events/{{eventId}}/ai-result",
+              "raw": "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["internal", "events", "{{eventId}}", "ai-result"]
+              "path": ["internal", "events", "{{sosEventId}}", "ai-result"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"00000000-0000-4000-8000-000000000101\",\n  \"eventId\": \"{{eventId}}\",\n  \"observationId\": \"obs-unauth-check\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"00000000-0000-4000-8000-000000000101\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-unauth-check\",\n  \"revision\": 1,\n  \"module\": \"M5_WELLNESS\",\n  \"modelVersion\": \"wellness-v1\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": {\n    \"code\": \"TIMEOUT\",\n    \"message\": \"Unauthorized probe\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -558,13 +1813,21 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_INTERNAL_TOKEN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('INVALID_INTERNAL_TOKEN');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-009B: Internal AI result rejects invalid schemaVersion=99 (400)",
+          "name": "EVT-009B: POST /internal/events/:id/ai-result rejects invalid schemaVersion=99 (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -584,7 +1847,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"schemaVersion\": 99,\n  \"resultId\": \"00000000-0000-4000-8000-000000000102\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-bad-schema\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "raw": "{\n  \"schemaVersion\": 99,\n  \"resultId\": \"00000000-0000-4000-8000-000000000102\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-bad-schema\",\n  \"revision\": 1,\n  \"module\": \"M5_WELLNESS\",\n  \"modelVersion\": \"wellness-v1\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": {\n    \"code\": \"TIMEOUT\",\n    \"message\": \"Invalid schemaVersion check\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -597,13 +1860,24 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('schemaVersion');",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-009C: Internal AI result unknown eventId returns 404",
+          "name": "EVT-009C: POST /internal/events/:id/ai-result unknown eventId returns 404",
           "request": {
             "method": "POST",
             "header": [
@@ -623,7 +1897,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"00000000-0000-4000-8000-000000000103\",\n  \"eventId\": \"00000000-0000-4000-8000-000000000999\",\n  \"observationId\": \"obs-not-found\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"00000000-0000-4000-8000-000000000103\",\n  \"eventId\": \"00000000-0000-4000-8000-000000000999\",\n  \"observationId\": \"obs-not-found\",\n  \"revision\": 1,\n  \"module\": \"M5_WELLNESS\",\n  \"modelVersion\": \"wellness-v1\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": {\n    \"code\": \"TIMEOUT\",\n    \"message\": \"Not found check\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -636,13 +1910,20 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 404', () => pm.response.to.have.status(404));"]
+                "exec": [
+                  "pm.test('HTTP status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Error code is EVENT_NOT_FOUND', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-009D: Internal AI result accepted (202)",
+          "name": "EVT-009D: POST /internal/events/:id/ai-result accepted (202)",
           "request": {
             "method": "POST",
             "header": [
@@ -662,7 +1943,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"{{aiResultId}}\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-postman-1\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"{{aiResultId}}\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-postman-1\",\n  \"revision\": 1,\n  \"module\": \"M5_WELLNESS\",\n  \"modelVersion\": \"wellness-v1\",\n  \"processedAt\": \"{{poseNowIso}}\",\n  \"results\": [],\n  \"error\": {\n    \"code\": \"TIMEOUT\",\n    \"message\": \"{{stagingPrefix}} Postman QA synthetic callback\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -676,8 +1957,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const hex = (n) => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');",
-                  "pm.collectionVariables.set('aiResultId', `${hex()}-0000-4000-8000-000000000104`);"
+                  "const hex = () => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, \"0\");",
+                  "pm.collectionVariables.set(\"aiResultId\", `${hex()}-0000-4000-8000-000000000104`);",
+                  "pm.collectionVariables.set(\"poseNowIso\", new Date().toISOString());"
                 ]
               }
             },
@@ -685,13 +1967,21 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 202', () => pm.response.to.have.status(202));"]
+                "exec": [
+                  "pm.test('HTTP status is 202', () => pm.response.to.have.status(202));",
+                  "pm.test('AI result accepted response valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.resultId).to.eql(pm.collectionVariables.get('aiResultId'));",
+                  "  pm.expect(b.disposition).to.eql('ACCEPTED');",
+                  "  pm.expect(b.aggregateVersion).to.be.a('number').and.at.least(1);",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-009E: Internal AI result same resultId with changed payload returns 409",
+          "name": "EVT-009E: POST /internal/events/:id/ai-result same resultId with changed payload returns 409",
           "request": {
             "method": "POST",
             "header": [
@@ -711,7 +2001,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"{{aiResultId}}\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-postman-changed\",\n  \"revision\": 1,\n  \"module\": \"FACE\",\n  \"modelVersion\": \"yunet-2023mar-sface-2021dec\",\n  \"processedAt\": \"2026-10-18T00:00:00.000Z\",\n  \"results\": [],\n  \"error\": null\n}",
+              "raw": "{\n  \"schemaVersion\": 1,\n  \"resultId\": \"{{aiResultId}}\",\n  \"eventId\": \"{{sosEventId}}\",\n  \"observationId\": \"obs-postman-changed\",\n  \"revision\": 1,\n  \"module\": \"M5_WELLNESS\",\n  \"modelVersion\": \"wellness-v1\",\n  \"processedAt\": \"{{poseNowIso}}\",\n  \"results\": [],\n  \"error\": {\n    \"code\": \"TIMEOUT\",\n    \"message\": \"{{stagingPrefix}} Postman QA conflict check\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -724,19 +2014,26 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+                "exec": [
+                  "pm.test('HTTP status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Idempotency conflict code valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error.code).to.eql('IDEMPOTENCY_CONFLICT');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-010: Confirm event rejects invalid response enum (400)",
+          "name": "EVT-010: POST /events/:id/confirm rejects invalid response enum (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               },
               {
                 "key": "Content-Type",
@@ -744,9 +2041,9 @@
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/events/{{eventId}}/confirm",
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/confirm",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["events", "{{eventId}}", "confirm"]
+              "path": ["events", "{{sosEventId}}", "confirm"]
             },
             "body": {
               "mode": "raw",
@@ -763,19 +2060,30 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 400', () => pm.response.to.have.status(400));"]
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('IM_OK');",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-011: Close SOS event (200 -> CLOSED)",
+          "name": "EVT-010B: POST /events/:id/confirm rejects unknown body field (forbidNonWhitelisted -> 400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               },
               {
                 "key": "Content-Type",
@@ -783,13 +2091,13 @@
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/confirm",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["events", "{{sosEventId}}", "close"]
+              "path": ["events", "{{sosEventId}}", "confirm"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"note\": \"Closed automatically by Postman test suite\"\n}",
+              "raw": "{\n  \"response\": \"IM_OK\",\n  \"extraField\": \"reject-me\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -803,10 +2111,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('SOS event transitioned to CLOSED', () => {",
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(b.resultingStatus).to.eql('CLOSED');",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('extraField');",
                   "});"
                 ]
               }
@@ -814,13 +2127,13 @@
           ]
         },
         {
-          "name": "EVT-011B: Re-closing CLOSED event returns 409 Conflict",
+          "name": "EVT-010C: POST /events/:id/confirm on WELLNESS_TIMEOUT (SOS) returns 409",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverAAccessToken}}"
               },
               {
                 "key": "Content-Type",
@@ -828,13 +2141,13 @@
               }
             ],
             "url": {
-              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/confirm",
               "host": ["{{orchestratorBaseUrl}}"],
-              "path": ["events", "{{sosEventId}}", "close"]
+              "path": ["events", "{{sosEventId}}", "confirm"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"note\": \"Duplicate close\"\n}",
+              "raw": "{\n  \"response\": \"IM_OK\",\n  \"note\": \"{{stagingPrefix}} SOS confirm conflict check\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -847,19 +2160,27 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+                "exec": [
+                  "pm.test('HTTP status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Conflict error on WELLNESS_TIMEOUT confirm valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(409);",
+                  "  pm.expect(b.error).to.eql('Conflict');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-011C: Confirming already CLOSED event returns 409 Conflict",
+          "name": "EVT-010D: POST /events/:id/confirm cross-household caregiverB returns 403",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+                "value": "Bearer {{caregiverBAccessToken}}"
               },
               {
                 "key": "Content-Type",
@@ -886,13 +2207,319 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 409', () => pm.response.to.have.status(409));"]
+                "exec": [
+                  "pm.test('HTTP status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(403);",
+                  "  pm.expect(b.error).to.eql('Forbidden');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
         },
         {
-          "name": "EVT-012: SSE /events/stream without token returns 401",
+          "name": "EVT-010E: POST /events/:id/confirm unknown UUID returns 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/00000000-0000-4000-8000-000000000999/confirm",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "00000000-0000-4000-8000-000000000999", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"response\": \"IM_OK\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('NotFound error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  if (b.error && typeof b.error === \"object\") {",
+                  "    pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');",
+                  "    pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "  } else {",
+                  "    pm.expect(b.statusCode).to.eql(404);",
+                  "    pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011A: POST /events/:id/close rejects unknown body field (forbidNonWhitelisted -> 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "close"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} invalid\",\n  \"unknownProp\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('unknownProp');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011D: POST /events/:id/close cross-household caregiverB returns 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverBAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "close"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} cross-household close check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(403);",
+                  "  pm.expect(b.error).to.eql('Forbidden');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011: POST /events/:id/close SOS event cleanup (201 -> CLOSED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "close"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} Closed automatically by Postman Gate 3 cleanup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "OpenAPI Drift: EventsController.closeEvent thieu @HttpCode(200) nen NestJS tra 201 thay vi 200. Dong su kien SOS [QA-LONG] ve CLOSED de giu Staging Dashboard sach."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 201 (NestJS missing @HttpCode(200) drift)', () => pm.response.to.have.status(201));",
+                  "pm.test('SOS event transitioned to CLOSED with valid ConfirmationResponseDto', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.eventId).to.eql(pm.collectionVariables.get('sosEventId'));",
+                  "  pm.expect(b.phase).to.eql('EMERGENCY');",
+                  "  pm.expect(b.response).to.eql('ACKNOWLEDGED');",
+                  "  pm.expect(b.channel).to.eql('DASHBOARD');",
+                  "  pm.expect(b.resultingStatus).to.eql('CLOSED');",
+                  "  pm.expect(b.respondedAt).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011B: POST /events/:id/close re-closing CLOSED SOS event returns 409 Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "close"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"{{stagingPrefix}} Duplicate close\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('INVALID_STATE conflict payload valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.code).to.eql('INVALID_STATE');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.details).to.be.an('object');",
+                  "  pm.expect(b.details.canonicalStatus).to.eql('CLOSED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-011C: POST /events/:id/confirm on CLOSED SOS event returns 409 Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{sosEventId}}/confirm",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{sosEventId}}", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"response\": \"IM_OK\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Conflict payload valid on CLOSED event', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "  if (b.code) {",
+                  "    pm.expect(['INVALID_STATE', 'ALREADY_CONFIRMED']).to.include(b.code);",
+                  "  } else {",
+                  "    pm.expect(b.statusCode).to.eql(409);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-012: GET /events/stream SSE without token returns 401",
           "request": {
             "method": "GET",
             "header": [],
@@ -901,14 +2528,488 @@
               "host": ["{{orchestratorBaseUrl}}"],
               "path": ["events", "stream"]
             },
-            "description": "Negative test: endpoint SSE cong khai bat buoc query ?token= hop le."
+            "description": "Negative test: SSE stream bat buoc query ?token= hop le."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "EVT-012B: GET /events/stream SSE with invalid token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/stream?token=invalid-sse-token-check",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "stream"],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "invalid-sse-token-check"
+                }
+              ]
+            },
+            "description": "Negative test: SSE stream voi token sai tra ve 401 INVALID_TOKEN. Luu y: SSE 200 text/event-stream voi token hop le la stream vo han nen xac minh bang curl -N --max-time 3 hoac pda-http.integration.spec.ts."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_TOKEN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('INVALID_TOKEN');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05C - S3 Private Media & Multi-Household RBAC (US-06 / US-21)",
+      "description": "Kiem thu GET /events/:eventId/media (401/400/404/403/200), tai presigned URL tu S3/MinIO (200) va chung minh S3 bucket private khi bo chu ky tra 403 AccessDenied.",
+      "item": [
+        {
+          "name": "MED-001: GET /events/:eventId/media without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{mediaEventId}}/media",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{mediaEventId}}", "media"]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mid = pm.collectionVariables.get(\"mediaEventId\");",
+                  "if (!mid) {",
+                  "  const fallback = pm.collectionVariables.get(\"eventId\") || pm.collectionVariables.get(\"sosEventId\") || \"00000000-0000-4000-8000-000000000999\";",
+                  "  pm.collectionVariables.set(\"mediaEventId\", fallback);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MED-002: GET /events/:eventId/media rejects invalid UUID (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/invalid-uuid-check/media",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "invalid-uuid-check", "media"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('BadRequest error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(400);",
+                  "  pm.expect(b.error).to.eql('Bad Request');",
+                  "  pm.expect(b.message).to.not.be.undefined;",
+                  "  const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);",
+                  "  pm.expect(msgText.length).to.be.above(0);",
+                  "  pm.expect(msgText).to.include('uuid');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MED-003: GET /events/:eventId/media unknown UUID returns 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/00000000-0000-4000-8000-000000000999/media",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "00000000-0000-4000-8000-000000000999", "media"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('NotFound error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  if (b.error && typeof b.error === \"object\") {",
+                  "    pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');",
+                  "    pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "  } else {",
+                  "    pm.expect(b.statusCode).to.eql(404);",
+                  "    pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MED-004: GET /events/:eventId/media cross-household caregiverB returns 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverBAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{mediaEventId}}/media",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{mediaEventId}}", "media"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden error structure valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.statusCode).to.eql(403);",
+                  "  pm.expect(b.error).to.eql('Forbidden');",
+                  "  pm.expect(b.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MED-005: GET /events/:eventId/media returns presigned URLs (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{caregiverAAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/events/{{mediaEventId}}/media",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["events", "{{mediaEventId}}", "media"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Media list schema and presigned URLs valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  b.data.forEach((m) => {",
+                  "    pm.expect(m.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(['SNAPSHOT', 'CLIP']).to.include(m.mediaType);",
+                  "    pm.expect(m.url).to.be.a('string').and.match(/^https?:\\/\\//);",
+                  "    pm.expect(m.expiresAt).to.be.a('string').and.not.empty;",
+                  "    pm.expect(m.contentType).to.be.a('string').and.not.empty;",
+                  "    pm.expect(m.createdAt).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "  if (b.data.length > 0) {",
+                  "    pm.collectionVariables.set('presignedMediaUrl', b.data[0].url);",
+                  "    pm.collectionVariables.set('unsignedS3ObjectUrl', b.data[0].url.split('?')[0]);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MED-006: GET {{presignedMediaUrl}} downloads private S3 media bytes (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{presignedMediaUrl}}",
+              "host": ["{{presignedMediaUrl}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('S3 object Content-Type is image/video and body non-empty', () => {",
+                  "  const ct = (pm.response.headers.get('Content-Type') || '').toLowerCase();",
+                  "  pm.expect(ct).to.match(/^(image|video)\\//);",
+                  "  pm.expect(pm.response.responseSize).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MED-007: GET {{unsignedS3ObjectUrl}} without signature returns 403 AccessDenied",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{unsignedS3ObjectUrl}}",
+              "host": ["{{unsignedS3ObjectUrl}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Private bucket denies unsigned access', () => {",
+                  "  const text = pm.response.text();",
+                  "  pm.expect(text).to.include('AccessDenied');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Fire Health Diagnostics (M3)",
+      "description": "Kiem thu GET /internal/fire/health (Orchestrator) va GET /fire/health (AI Service :8000) gom 401 X-Internal-Token va 200 schema validation.",
+      "item": [
+        {
+          "name": "FIRE-HLTH-001: GET /internal/fire/health without X-Internal-Token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/fire/health",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "fire", "health"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_INTERNAL_TOKEN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('INVALID_INTERNAL_TOKEN');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-HLTH-002: GET /internal/fire/health with wrong X-Internal-Token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "wrong-internal-token-value"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/fire/health",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "fire", "health"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_INTERNAL_TOKEN', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('INVALID_INTERNAL_TOKEN');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-HLTH-003: GET /internal/fire/health returns FireHealth schema (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orchestratorBaseUrl}}/internal/fire/health",
+              "host": ["{{orchestratorBaseUrl}}"],
+              "path": ["internal", "fire", "health"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FireHealth schema valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(['DISABLED', 'STARTING', 'READY', 'DEGRADED']).to.include(b.status);",
+                  "  pm.expect(b.instanceId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.checkedAt).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.mqttConnected).to.be.a('boolean');",
+                  "  pm.expect(b.databaseAvailable).to.be.a('boolean');",
+                  "  pm.expect(b.camerasTruncated).to.be.a('boolean');",
+                  "  pm.expect(b.staleAfterSeconds).to.be.a('number').and.at.least(1);",
+                  "  pm.expect(b.counters).to.be.an('object');",
+                  "  pm.expect(b.cameras).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-HLTH-004: GET /fire/health (AI :8000) without X-Internal-Token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/health",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "health"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('AI service unauthorized detail returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-HLTH-005: GET /fire/health (AI :8000) returns FireRuntimeHealth schema (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/health",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "health"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FireRuntimeHealth schema valid', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(['DISABLED', 'STARTING', 'READY', 'DEGRADED']).to.include(b.status);",
+                  "  pm.expect(b.instanceId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.modelVersion).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.modelLoaded).to.be.a('boolean');",
+                  "  pm.expect(b.requestCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.errorCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.staleFrameCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.capacityRejectedCount).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.inFlight).to.be.a('number').and.at.least(0);",
+                  "});"
+                ]
               }
             }
           ]
@@ -917,7 +3018,7 @@
     },
     {
       "name": "07 - M2a Pose & Fall Detection (US-16 / US-17)",
-      "description": "Kiem tra endpoint /pose/fall cua AI Service (xac thuc, validation timestamp/bbox, inference, va REST_AREA). Copy tu services/ai-service/tests/test_pose_router.py va test_fall_tracker.py.",
+      "description": "Kiem tra endpoint /pose/fall cua AI Service :8000 (xac thuc X-Internal-Token, validation timestamp/bbox/missing field 422, inference 200, REST_AREA, va IMAGE_DECODE_FAILED).",
       "item": [
         {
           "name": "POSE-001: /pose/fall without X-Internal-Token returns 401",
@@ -960,7 +3061,13 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error detail present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
@@ -1011,7 +3118,13 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error detail present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
               }
             }
           ]
@@ -1062,7 +3175,13 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Detail explains invalid frameTimestamp', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.a('string').and.include('frameTimestamp');",
+                  "});"
+                ]
               }
             }
           ]
@@ -1118,7 +3237,66 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Detail explains invalid personBoundingBox', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.a('string').and.include('personBoundingBox');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POSE-004B: Missing required trackId rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/pose/fall",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["pose", "fall"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-19T00:00:00.000Z"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{poseImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Validation detail identifies missing trackId', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.an('array').with.lengthOf.at.least(1);",
+                  "  pm.expect(JSON.stringify(b.detail)).to.include('trackId');",
+                  "});"
+                ]
               }
             }
           ]
@@ -1182,8 +3360,7 @@
                   "src": "{{poseImagePath}}"
                 }
               ]
-            },
-            "description": "Gui frame that len /pose/fall. Neu M2A_ENABLED=true, kiem tra state hop le (MONITORING/CANDIDATE/CONFIRMED/CANCELLED) va error=null; neu M2A_ENABLED=false, kiem tra reason=M2A_DISABLED."
+            }
           },
           "event": [
             {
@@ -1191,8 +3368,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('poseNowIso', new Date().toISOString());",
-                  "pm.collectionVariables.set('poseFrameId', 'pm-pose-' + Date.now());"
+                  "pm.collectionVariables.set(\"poseNowIso\", new Date().toISOString());",
+                  "pm.collectionVariables.set(\"poseFrameId\", \"pm-pose-\" + Date.now());"
                 ]
               }
             },
@@ -1205,11 +3382,15 @@
                   "pm.test('FallResponse contract valid', () => {",
                   "  const b = pm.response.json();",
                   "  pm.expect(b.trackId).to.eql('pm-track-1');",
+                  "  pm.expect(b.sourceSessionId).to.eql('pm-session-1');",
                   "  pm.expect(['MONITORING', 'CANDIDATE', 'CONFIRMED', 'CANCELLED']).to.include(b.state);",
                   "  pm.expect(b.poseAvailable).to.be.a('boolean');",
-                  "  if (b.reason !== 'M2A_DISABLED') {",
-                  "    pm.expect(b.error).to.eql(null);",
-                  "  }",
+                  "  pm.expect(b.modelVersion).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.processedAt).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.immobileSeconds).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.thresholdSeconds).to.be.a('number').and.at.least(1);",
+                  "  pm.expect(b.keypointsDetected).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.error).to.eql(null);",
                   "});"
                 ]
               }
@@ -1217,7 +3398,7 @@
           ]
         },
         {
-          "name": "POSE-006: Evaluate frame inside REST_AREA (inRestArea=true)",
+          "name": "POSE-006: Evaluate frame inside REST_AREA (inRestArea=true) never CONFIRMED",
           "request": {
             "method": "POST",
             "header": [
@@ -1283,8 +3464,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('poseNowIso', new Date().toISOString());",
-                  "pm.collectionVariables.set('poseFrameId', 'pm-pose-rest-' + Date.now());"
+                  "pm.collectionVariables.set(\"poseNowIso\", new Date().toISOString());",
+                  "pm.collectionVariables.set(\"poseFrameId\", \"pm-pose-rest-\" + Date.now());"
                 ]
               }
             },
@@ -1294,9 +3475,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('REST_AREA never returns CONFIRMED', () => {",
+                  "pm.test('REST_AREA never returns CONFIRMED and has no error', () => {",
                   "  const b = pm.response.json();",
+                  "  pm.expect(b.trackId).to.eql('pm-track-rest');",
                   "  pm.expect(b.state).to.not.eql('CONFIRMED');",
+                  "  pm.expect(['MONITORING', 'CANDIDATE', 'CANCELLED']).to.include(b.state);",
+                  "  pm.expect(b.poseAvailable).to.be.a('boolean');",
+                  "  pm.expect(b.error).to.eql(null);",
                   "});"
                 ]
               }
@@ -1354,7 +3539,13 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Detail explains personBoundingBox range error', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.a('string').and.include('personBoundingBox');",
+                  "});"
+                ]
               }
             }
           ]
@@ -1405,7 +3596,7 @@
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.collectionVariables.set('poseNowIso', new Date().toISOString());"]
+                "exec": ["pm.collectionVariables.set(\"poseNowIso\", new Date().toISOString());"]
               }
             },
             {
@@ -1414,9 +3605,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns IMAGE_DECODE_FAILED or M2A_DISABLED without 500', () => {",
+                  "pm.test('Returns explicit IMAGE_DECODE_FAILED error object', () => {",
                   "  const b = pm.response.json();",
-                  "  pm.expect(['IMAGE_DECODE_FAILED', 'M2A_DISABLED']).to.include(b.reason);",
+                  "  pm.expect(b.state).to.eql('MONITORING');",
+                  "  pm.expect(b.poseAvailable).to.eql(false);",
+                  "  pm.expect(b.reason).to.eql('IMAGE_DECODE_FAILED');",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('IMAGE_DECODE_FAILED');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
                   "});"
                 ]
               }
@@ -1427,7 +3623,7 @@
     },
     {
       "name": "08 - M3 Fire & Smoke Detection (US-18)",
-      "description": "Kiem tra endpoint /fire/detect cua AI Service. Copy tu services/ai-service/tests/test_fire.py.",
+      "description": "Kiem tra endpoint /fire/detect cua AI Service :8000 (X-Internal-Token 401, timestamp/form 422, FireResponse contract 200, replay isReplay=true, va IMAGE_DECODE_FAILED).",
       "item": [
         {
           "name": "FIRE-001: /fire/detect without X-Internal-Token returns 401",
@@ -1465,7 +3661,65 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error detail is UNAUTHORIZED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-001B: /fire/detect with wrong X-Internal-Token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "wrong-token-value"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cameraSlug",
+                  "type": "text",
+                  "value": "pm-cam-fire"
+                },
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-26T00:00:00.000Z"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error detail is UNAUTHORIZED', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
               }
             }
           ]
@@ -1504,15 +3758,20 @@
                   "src": "{{fireImagePath}}"
                 }
               ]
-            },
-            "description": "Copy tu test_fire.py: thieu timezone suffix (Z hoac +00:00) phai tra 422."
+            }
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Detail explains Invalid frameTimestamp', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.eql('Invalid frameTimestamp');",
+                  "});"
+                ]
               }
             }
           ]
@@ -1558,7 +3817,61 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('HTTP status is 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Detail explains Invalid frameTimestamp', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.eql('Invalid frameTimestamp');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FIRE-002C: /fire/detect missing required cameraSlug rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Token",
+                "value": "{{aiInternalToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{aiBaseUrl}}/fire/detect",
+              "host": ["{{aiBaseUrl}}"],
+              "path": ["fire", "detect"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "frameTimestamp",
+                  "type": "text",
+                  "value": "2026-10-26T00:00:00.000Z"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "{{fireImagePath}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Validation detail identifies missing cameraSlug', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.detail).to.be.an('array').with.lengthOf.at.least(1);",
+                  "  pm.expect(JSON.stringify(b.detail)).to.include('cameraSlug');",
+                  "});"
+                ]
               }
             }
           ]
@@ -1615,8 +3928,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('fireNowIso', new Date().toISOString());",
-                  "pm.collectionVariables.set('fireFrameId', 'pm-fire-' + Date.now());"
+                  "pm.collectionVariables.set(\"fireNowIso\", new Date().toISOString());",
+                  "pm.collectionVariables.set(\"fireFrameId\", \"pm-fire-\" + Date.now());"
                 ]
               }
             },
@@ -1630,7 +3943,18 @@
                   "  const b = pm.response.json();",
                   "  pm.expect(b.confirmed).to.be.a('boolean');",
                   "  pm.expect(b.detections).to.be.an('array');",
+                  "  pm.expect(b.modelVersion).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.processedAt).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.sourceSessionId).to.eql('pm-fire-session');",
+                  "  pm.expect(b.frameId).to.eql(pm.collectionVariables.get('fireFrameId'));",
+                  "  pm.expect(b.isReplay).to.eql(false);",
+                  "  pm.expect(b.consecutiveFrames).to.be.a('number').and.at.least(0);",
                   "  pm.expect(b.requiredFrames).to.be.a('number').and.at.least(3);",
+                  "  pm.expect(b.windowSeconds).to.be.a('number').and.above(0);",
+                  "  pm.expect(b.thresholdUsed).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.confidencePolicyVersion).to.eql('fire-only-temporal-min-v1');",
+                  "  pm.expect(['NEGATIVE', 'INSUFFICIENT_FRAMES', 'CONFIRMED', 'BELOW_THRESHOLD', 'FRAME_GAP', 'WINDOW_EXPIRED', 'ACTIVE_EPISODE']).to.include(b.reason);",
+                  "  pm.expect(b.error).to.eql(null);",
                   "});"
                 ]
               }
@@ -1690,9 +4014,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Replay flag detected when model loaded', () => {",
+                  "pm.test('Replay detected cleanly without error', () => {",
                   "  const b = pm.response.json();",
-                  "  if (!b.error) pm.expect(b.isReplay).to.eql(true);",
+                  "  pm.expect(b.frameId).to.eql(pm.collectionVariables.get('fireFrameId'));",
+                  "  pm.expect(b.isReplay).to.eql(true);",
+                  "  pm.expect(b.reason).to.eql('REPLAY');",
+                  "  pm.expect(b.error).to.eql(null);",
                   "});"
                 ]
               }
@@ -1740,7 +4067,7 @@
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.collectionVariables.set('fireNowIso', new Date().toISOString());"]
+                "exec": ["pm.collectionVariables.set(\"fireNowIso\", new Date().toISOString());"]
               }
             },
             {
@@ -1749,9 +4076,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns IMAGE_DECODE_FAILED', () => {",
+                  "pm.test('Returns explicit IMAGE_DECODE_FAILED error object', () => {",
                   "  const b = pm.response.json();",
-                  "  if (b.error) pm.expect(b.error.code).to.eql(\"IMAGE_DECODE_FAILED\");",
+                  "  pm.expect(b.confirmed).to.eql(false);",
+                  "  pm.expect(b.error).to.be.an('object');",
+                  "  pm.expect(b.error.code).to.eql('IMAGE_DECODE_FAILED');",
+                  "  pm.expect(b.error.message).to.be.a('string').and.not.empty;",
                   "});"
                 ]
               }
