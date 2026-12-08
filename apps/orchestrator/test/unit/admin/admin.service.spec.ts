@@ -221,6 +221,7 @@ describe('AdminController and AdminService', () => {
       })),
     );
     expect(repo.getOverviewTrends).toHaveBeenCalledWith(7);
+    expect(check).toHaveBeenCalledWith({ useCache: true });
     expect(fetch).toHaveBeenCalledWith('http://ai.example.test/health', {
       signal: expect.any(AbortSignal),
     });

@@ -423,6 +423,95 @@ describe('SmokeService', () => {
     expect(result.status).toBe('degraded');
     expect(result.checks.cloudQueue).toEqual({ status: 'error', reason: 'Error' });
   });
+
+  it('reuses cached ok status within TTL and refreshes after expiration when useCache is true', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T07:00:00.000Z'));
+
+    const storage = createStorageMock();
+    const service = new SmokeService(
+      new ConfigService({
+        AUTH_PROVIDER: 'jwt',
+        JWT_SECRET: 'fixture-jwt',
+        STORAGE_PROVIDER: 'minio',
+        FACE_JOB_TRANSPORT: 'bullmq',
+        SMOKE_CACHE_TTL_MS: '5000',
+      }),
+      createDatabaseMock(),
+      storage,
+    );
+
+    const first = await service.check({ useCache: true });
+    jest.advanceTimersByTime(4999);
+    const second = await service.check({ useCache: true });
+
+    expect(first).toEqual(second);
+    expect(storage.upload).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(1);
+    await service.check({ useCache: true });
+    expect(storage.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it('coalesces concurrent cached probes into one execution without bypassing uncached check()', async () => {
+    let releaseUpload!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseUpload = resolve;
+    });
+    const storage = createStorageMock({
+      upload: jest.fn(async (key: string) => {
+        await gate;
+        return { bucket: 'camerai-media', key, sizeBytes: 19, contentType: 'text/plain' };
+      }),
+    });
+    const service = new SmokeService(
+      new ConfigService({
+        AUTH_PROVIDER: 'jwt',
+        JWT_SECRET: 'fixture-jwt',
+        STORAGE_PROVIDER: 'minio',
+        FACE_JOB_TRANSPORT: 'bullmq',
+        SMOKE_CACHE_TTL_MS: '0',
+      }),
+      createDatabaseMock(),
+      storage,
+    );
+
+    const p1 = service.check({ useCache: true });
+    const p2 = service.check({ useCache: true });
+    releaseUpload();
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(r1).toEqual(r2);
+    expect(storage.upload).toHaveBeenCalledTimes(1);
+
+    await service.check();
+    expect(storage.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retain degraded status in TTL cache so recovery is observed immediately', async () => {
+    const download = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('temporary outage'))
+      .mockResolvedValueOnce(Buffer.from('camerai-smoke-check'));
+    const storage = createStorageMock({ download });
+    const service = new SmokeService(
+      new ConfigService({
+        AUTH_PROVIDER: 'jwt',
+        JWT_SECRET: 'fixture-jwt',
+        STORAGE_PROVIDER: 'minio',
+        FACE_JOB_TRANSPORT: 'bullmq',
+      }),
+      createDatabaseMock(),
+      storage,
+    );
+
+    const degraded = await service.check({ useCache: true });
+    expect(degraded.status).toBe('degraded');
+
+    const recovered = await service.check({ useCache: true });
+    expect(recovered.status).toBe('ok');
+    expect(storage.upload).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('SmokeController', () => {
