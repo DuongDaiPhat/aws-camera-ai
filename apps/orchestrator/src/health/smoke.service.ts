@@ -29,10 +29,13 @@ export interface SmokeStatus {
 const SMOKE_OBJECT_PREFIX = '_smoke/orchestrator-smoke-';
 const SMOKE_PAYLOAD = Buffer.from('camerai-smoke-check');
 const JWKS_TIMEOUT_MS = 5000;
+const DEFAULT_SMOKE_CACHE_TTL_MS = 10_000;
 
 @Injectable()
 export class SmokeService {
   private readonly logger = new Logger(SmokeService.name);
+  private cachedStatus: { value: SmokeStatus; expiresAt: number } | null = null;
+  private inFlightCheck: Promise<SmokeStatus> | null = null;
 
   constructor(
     private readonly configService: ConfigService,
@@ -41,7 +44,48 @@ export class SmokeService {
   ) {}
 
   /** Run API dependency checks for database, auth, storage, and cloud queue transport. */
-  async check(): Promise<SmokeStatus> {
+  async check(options?: { useCache?: boolean }): Promise<SmokeStatus> {
+    if (!options?.useCache) {
+      return this.runCheck();
+    }
+
+    const ttlMs = this.getCacheTtlMs();
+    if (this.cachedStatus && ttlMs > 0 && Date.now() < this.cachedStatus.expiresAt) {
+      return this.cachedStatus.value;
+    }
+
+    if (this.inFlightCheck) {
+      return this.inFlightCheck;
+    }
+
+    const probe = this.runCheck()
+      .then((result) => {
+        // Cache only healthy snapshots so dependency recovery surfaces on the next probe.
+        if (result.status === 'ok' && ttlMs > 0) {
+          this.cachedStatus = { value: result, expiresAt: Date.now() + ttlMs };
+        } else {
+          this.cachedStatus = null;
+        }
+        return result;
+      })
+      .finally(() => {
+        this.inFlightCheck = null;
+      });
+
+    this.inFlightCheck = probe;
+    return probe;
+  }
+
+  private getCacheTtlMs(): number {
+    const raw = this.configService.get<string | number>('SMOKE_CACHE_TTL_MS');
+    if (raw === undefined || raw === null || raw === '') {
+      return DEFAULT_SMOKE_CACHE_TTL_MS;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_SMOKE_CACHE_TTL_MS;
+  }
+
+  private async runCheck(): Promise<SmokeStatus> {
     const [database, auth, storage, cloudQueue] = await Promise.all([
       this.checkDatabase(),
       this.checkAuth(),

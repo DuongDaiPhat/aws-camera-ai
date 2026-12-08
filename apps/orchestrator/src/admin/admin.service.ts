@@ -68,7 +68,7 @@ export class AdminService {
     const [counts, trends, smoke, aiService] = await Promise.all([
       this.repo.getOverviewCounts(),
       this.repo.getOverviewTrends(7),
-      this.smoke.check(),
+      this.smoke.check({ useCache: true }),
       this.checkAiService(),
     ]);
 
@@ -148,7 +148,7 @@ export class AdminService {
 
   async getServicesStatus(query: GetServicesQueryDto) {
     const [smoke, aiService, diagnostics] = await Promise.all([
-      this.smoke.check(),
+      this.smoke.check({ useCache: true }),
       this.checkAiService(),
       this.repo.getServiceDiagnostics(query.incidentPage, query.incidentPageSize),
     ]);
