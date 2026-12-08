@@ -162,5 +162,31 @@ describe('EscalationRulesController & RolesGuard (US-15)', () => {
       expect(() => guard.canActivate(createMockContext('ADMIN'))).toThrow(ForbiddenException);
       expect(guard.canActivate(createMockContext('ADMIN', 'admin@camerai.local'))).toBe(true);
     });
+
+    it('supports Cognito Staging ADMIN emails configured via SYSTEM_ADMIN_EMAILS', () => {
+      const previous = process.env.SYSTEM_ADMIN_EMAILS;
+      process.env.SYSTEM_ADMIN_EMAILS = 'staging-admin@example.test, second-admin@example.test';
+      try {
+        jest
+          .spyOn(reflector, 'getAllAndOverride')
+          .mockImplementation((key) => (key === SYSTEM_ADMIN_REQUIRED ? true : undefined));
+
+        expect(guard.canActivate(createMockContext('ADMIN', 'Staging-Admin@example.test'))).toBe(
+          true,
+        );
+        expect(() =>
+          guard.canActivate(createMockContext('CAREGIVER', 'staging-admin@example.test')),
+        ).toThrow(ForbiddenException);
+        expect(() => guard.canActivate(createMockContext('ADMIN', 'other@example.test'))).toThrow(
+          ForbiddenException,
+        );
+      } finally {
+        if (previous === undefined) {
+          delete process.env.SYSTEM_ADMIN_EMAILS;
+        } else {
+          process.env.SYSTEM_ADMIN_EMAILS = previous;
+        }
+      }
+    });
   });
 });

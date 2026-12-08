@@ -3,11 +3,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   SetMetadata,
   UnauthorizedException,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { DATABASE_UUID_PATTERN } from './database-uuid';
 import { DatabaseService } from '../database/database.service';
@@ -35,6 +37,7 @@ export class ResourceAccessGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly database: DatabaseService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -48,7 +51,7 @@ export class ResourceAccessGuard implements CanActivate {
     const id = request.params[parameter];
     if (id === undefined) return true;
     if (!request.auth) throw new UnauthorizedException();
-    if (isSystemAdmin(request.auth)) return true;
+    if (isSystemAdmin(request.auth, this.config?.get<string>('SYSTEM_ADMIN_EMAILS'))) return true;
     if (typeof id !== 'string' || !DATABASE_UUID_PATTERN.test(id))
       throw new BadRequestException('Validation failed (uuid is expected)');
 
