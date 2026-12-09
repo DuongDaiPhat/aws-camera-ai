@@ -1,0 +1,38 @@
+$kind: http-request
+name: "REK-API-001: POST /known-faces 5 angles with poster face without faceSelections returns 422 MULTIPLE_FACES"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] MultiFail {{runNonce}}"
+    - type: file
+      key: images
+      src: "{{faceFrontPath}}"
+    - type: file
+      key: images
+      src: "{{faceHalfLeftPath}}"
+    - type: file
+      key: images
+      src: "{{faceHalfRightPath}}"
+    - type: file
+      key: images
+      src: "{{faceLeftPath}}"
+    - type: file
+      key: images
+      src: "{{faceRightPath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Error code is MULTIPLE_FACES with face selection details', () => {
+        const b = pm.response.json();
+        pm.expect(b.error.code).to.eql('MULTIPLE_FACES');
+        pm.expect(b.error.details.images).to.be.an('array').and.not.empty;
+      });
+    language: text/javascript
+order: 2000

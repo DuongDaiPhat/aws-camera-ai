@@ -1,0 +1,15 @@
+$kind: http-request
+name: "ADM-003B: GET /admin/services BVA incidentPage=0 & incidentPageSize=101 return 400"
+description: "[BVA] incidentPage=0 (<1), incidentPageSize=101 (>100) -> 400."
+url: "{{orchestratorBaseUrl}}/admin/services?incidentPage=0&incidentPageSize=101"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+queryParams:
+  incidentPage: "0"
+  incidentPageSize: "101"
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 5000

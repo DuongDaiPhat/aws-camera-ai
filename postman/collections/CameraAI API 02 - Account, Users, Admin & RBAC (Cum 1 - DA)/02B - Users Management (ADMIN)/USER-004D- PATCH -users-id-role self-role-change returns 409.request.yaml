@@ -1,0 +1,19 @@
+$kind: http-request
+name: "USER-004D: PATCH /users/:id/role self-role-change returns 409"
+description: "[StateTransition] ADMIN khong the tu doi role cua chinh minh -> 409."
+url: "{{orchestratorBaseUrl}}/users/{{ownerUserId}}/role"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "role": "VIEWER"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 11000

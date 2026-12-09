@@ -1,0 +1,34 @@
+$kind: http-request
+name: "API-C3-054: POST /face/collection/sync v2 with real 128D face returns 200 loaded=1"
+url: "{{aiBaseUrl}}/face/collection/sync"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "ownerScopeId": "{{faceTestScopeId}}",
+      "version": 2,
+      "modelVersion": "{{faceModelVersion}}",
+      "embeddingDim": 128,
+      "faces": [
+        {
+          "knownFaceId": "00000000-0000-4000-8000-000000000777",
+          "personName": "[QA-PHAT] Edge Match User",
+          "embeddingBase64": "{{faceEmbedBase64}}"
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Synced v2 with loaded=1', () => {
+        const b = pm.response.json();
+        pm.expect(b.version).to.eql(2);
+        pm.expect(b.loaded).to.eql(1);
+      });
+    language: text/javascript
+order: 21000

@@ -1,0 +1,14 @@
+$kind: http-request
+name: "CAM-022 (PDA-CAM-016): POST /cameras/:createdId/source/video without file returns 400"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/source/video"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+body:
+  type: formdata
+  content: []
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 23000

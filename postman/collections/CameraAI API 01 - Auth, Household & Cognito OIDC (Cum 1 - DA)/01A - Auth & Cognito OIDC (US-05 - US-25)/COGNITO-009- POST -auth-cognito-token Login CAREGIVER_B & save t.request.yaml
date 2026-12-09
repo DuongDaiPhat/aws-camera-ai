@@ -1,0 +1,27 @@
+$kind: http-request
+name: "COGNITO-009: POST /auth/cognito-token Login CAREGIVER_B & save token (200)"
+url: "{{orchestratorBaseUrl}}/auth/cognito-token"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "{{caregiverBEmail}}",
+      "password": "{{caregiverBPassword}}",
+      "clientId": "{{cognitoClientId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cognito CAREGIVER_B token saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.access_token).to.be.a('string').and.not.empty;
+        pm.expect(b.token_type).to.eql('Bearer');
+        pm.collectionVariables.set('caregiverBAccessToken', b.access_token);
+        pm.environment.set('caregiverBAccessToken', b.access_token);
+      });
+    language: text/javascript
+order: 15000

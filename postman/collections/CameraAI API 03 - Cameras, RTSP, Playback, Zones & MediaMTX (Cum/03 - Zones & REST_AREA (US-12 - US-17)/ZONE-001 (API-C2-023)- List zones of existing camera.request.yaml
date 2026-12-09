@@ -1,0 +1,17 @@
+$kind: http-request
+name: "ZONE-001 (API-C2-023): List zones of existing camera"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/zones"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Zones array shape valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        if (b.data.length > 0) pm.collectionVariables.set('zoneId', b.data[0].id);
+      });
+    language: text/javascript
+order: 1000

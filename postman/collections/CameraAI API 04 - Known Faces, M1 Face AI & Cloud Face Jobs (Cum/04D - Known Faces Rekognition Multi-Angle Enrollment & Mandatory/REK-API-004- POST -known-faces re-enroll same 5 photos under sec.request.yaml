@@ -1,0 +1,43 @@
+$kind: http-request
+name: "REK-API-004: POST /known-faces re-enroll same 5 photos under second person [QA-PHAT] MultiAngle2 -> 201 READY"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] MultiAngle2 {{runNonce}}"
+    - type: text
+      key: faceSelections
+      value: "[null,0,null,null,null]"
+    - type: file
+      key: images
+      src: "{{faceFrontPath}}"
+    - type: file
+      key: images
+      src: "{{faceHalfLeftPath}}"
+    - type: file
+      key: images
+      src: "{{faceHalfRightPath}}"
+    - type: file
+      key: images
+      src: "{{faceLeftPath}}"
+    - type: file
+      key: images
+      src: "{{faceRightPath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Second enrollment READY with distinct id', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.eql(pm.collectionVariables.get('createdMultiFaceId1'));
+        pm.expect(b.sourceImageCount).to.eql(5);
+        pm.expect(b.recognitionStatus).to.eql('READY');
+        pm.collectionVariables.set('createdMultiFaceId2', b.id);
+      });
+    language: text/javascript
+order: 6000

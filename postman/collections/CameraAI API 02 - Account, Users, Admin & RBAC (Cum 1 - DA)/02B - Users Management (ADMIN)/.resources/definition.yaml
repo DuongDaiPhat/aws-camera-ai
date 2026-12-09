@@ -1,0 +1,3 @@
+$kind: collection
+description: "Kiem tra /users: AuthN 401, list phan trang/loc, EP/BVA/forbidNonWhitelisted 400, duplicate 409, self-role-change 409, unknown UUID 404."
+order: 2000

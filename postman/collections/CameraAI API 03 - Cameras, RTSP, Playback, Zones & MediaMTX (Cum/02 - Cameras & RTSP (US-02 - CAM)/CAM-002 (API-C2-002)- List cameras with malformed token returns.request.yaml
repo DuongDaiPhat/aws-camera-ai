@@ -1,0 +1,14 @@
+$kind: http-request
+name: "CAM-002 (API-C2-002): List cameras with malformed token returns 401"
+url: "{{orchestratorBaseUrl}}/cameras"
+method: GET
+headers:
+  Authorization: Bearer {{malformedToken}}
+scripts:
+  - type: beforeRequest
+    code: pm.variables.set('malformedToken', 'malformed.jwt.token');
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 2000

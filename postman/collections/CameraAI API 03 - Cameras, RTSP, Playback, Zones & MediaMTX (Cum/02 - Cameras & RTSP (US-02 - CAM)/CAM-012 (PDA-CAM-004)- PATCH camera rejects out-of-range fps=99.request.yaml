@@ -1,0 +1,20 @@
+$kind: http-request
+name: "CAM-012 (PDA-CAM-004): PATCH camera rejects out-of-range fps=99 (400 BVA)"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fps": 99
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error mentions fps limit', () => pm.expect(pm.response.text().toLowerCase()).to.include('fps'));
+    language: text/javascript
+order: 13000

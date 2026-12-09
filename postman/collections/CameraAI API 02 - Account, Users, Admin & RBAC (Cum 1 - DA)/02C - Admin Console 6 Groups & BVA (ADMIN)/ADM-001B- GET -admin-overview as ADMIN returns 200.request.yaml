@@ -1,0 +1,20 @@
+$kind: http-request
+name: "ADM-001B: GET /admin/overview as ADMIN returns 200"
+description: "[HappyPath] Tong quan he thong Admin (6 services, counts, trends)."
+url: "{{orchestratorBaseUrl}}/admin/overview"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Admin overview schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(['ok', 'degraded']).to.include(b.overallStatus);
+        pm.expect(b.services).to.be.an('array').with.lengthOf(6);
+        pm.expect(b.counts).to.be.an('object');
+        pm.expect(b.trends).to.be.an('array');
+      });
+    language: text/javascript
+order: 2000

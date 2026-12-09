@@ -1,0 +1,26 @@
+$kind: http-request
+name: "ACC-013: PUT /account/preferences toggle soundAlerts & restore (200)"
+description: "[StateTransition] Doi soundAlerts."
+url: "{{orchestratorBaseUrl}}/account/preferences"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "inAppAlerts": {{origInAppAlerts}},
+      "soundAlerts": {{toggledSoundAlerts}},
+      "telegramAlerts": {{origTelegramAlerts}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Toggled soundAlerts saved', () => {
+        const expected = pm.collectionVariables.get('toggledSoundAlerts') === 'true';
+        pm.expect(pm.response.json().soundAlerts).to.eql(expected);
+      });
+    language: text/javascript
+order: 22000

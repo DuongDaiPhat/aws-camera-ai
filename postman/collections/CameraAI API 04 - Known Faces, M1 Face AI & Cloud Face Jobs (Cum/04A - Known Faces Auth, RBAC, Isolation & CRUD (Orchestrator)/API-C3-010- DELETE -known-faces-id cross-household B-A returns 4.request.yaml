@@ -1,0 +1,15 @@
+$kind: http-request
+name: "API-C3-010: DELETE /known-faces/:id cross-household B->A returns 404 NOT_FOUND"
+url: "{{orchestratorBaseUrl}}/known-faces/{{createdKnownFaceId}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{caregiverBAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+      pm.test('Error code is NOT_FOUND', () => {
+        pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');
+      });
+    language: text/javascript
+order: 10000

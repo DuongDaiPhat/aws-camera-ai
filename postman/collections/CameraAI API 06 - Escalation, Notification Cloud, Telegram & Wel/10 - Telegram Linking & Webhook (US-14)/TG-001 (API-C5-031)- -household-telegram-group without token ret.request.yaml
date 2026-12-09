@@ -1,0 +1,9 @@
+$kind: http-request
+name: "TG-001 (API-C5-031): /household/telegram/group without token returns 401"
+url: "{{orchestratorBaseUrl}}/household/telegram/group"
+method: GET
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 1000

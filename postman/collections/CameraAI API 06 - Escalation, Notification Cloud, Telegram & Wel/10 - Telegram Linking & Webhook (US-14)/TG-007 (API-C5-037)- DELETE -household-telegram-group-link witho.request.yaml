@@ -1,0 +1,9 @@
+$kind: http-request
+name: "TG-007 (API-C5-037): DELETE /household/telegram/group-link without token returns 401 (safe guard)"
+url: "{{orchestratorBaseUrl}}/household/telegram/group-link"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 7000

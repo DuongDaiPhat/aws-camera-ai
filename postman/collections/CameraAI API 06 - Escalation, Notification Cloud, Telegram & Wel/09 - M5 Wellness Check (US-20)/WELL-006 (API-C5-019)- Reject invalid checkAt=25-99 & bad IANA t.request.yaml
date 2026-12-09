@@ -1,0 +1,24 @@
+$kind: http-request
+name: "WELL-006 (API-C5-019): Reject invalid checkAt=25:99 & bad IANA timezone (400)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "residentUserId": "{{residentUserId}}",
+      "name": "[QA-NHAN] Bad TZ",
+      "checkAt": "25:99",
+      "daysOfWeek": [
+        1
+      ],
+      "timezone": "Invalid/Zone_Name"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 6000

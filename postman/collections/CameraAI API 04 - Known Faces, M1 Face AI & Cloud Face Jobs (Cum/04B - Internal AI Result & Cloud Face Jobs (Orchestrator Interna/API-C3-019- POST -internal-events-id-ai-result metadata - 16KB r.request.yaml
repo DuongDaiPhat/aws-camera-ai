@@ -1,0 +1,48 @@
+$kind: http-request
+name: "API-C3-019: POST /internal/events/:id/ai-result metadata > 16KB returns 400 METADATA_TOO_LARGE"
+url: "{{orchestratorBaseUrl}}/internal/events/{{qaSosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "00000000-0000-4000-8000-000000000106",
+      "eventId": "{{qaSosEventId}}",
+      "observationId": "obs-c3-meta-large",
+      "revision": 1,
+      "module": "M1_FACE",
+      "modelVersion": "{{faceModelVersion}}",
+      "processedAt": "2026-12-07T10:00:00.000Z",
+      "personStatus": "UNDETERMINED",
+      "matchedKnownFaceId": null,
+      "results": [
+        {
+          "module": "M1_FACE",
+          "label": "UNDETERMINED",
+          "confidence": null,
+          "boundingBox": null,
+          "metadata": {
+            "similarity": null,
+            "confidencePolicyVersion": "v1",
+            "blob": "{{oversizedMetaStr}}"
+          }
+        }
+      ],
+      "error": null
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('oversizedMetaStr', 'a'.repeat(17000));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is METADATA_TOO_LARGE', () => {
+        pm.expect(pm.response.json().error.code).to.eql('METADATA_TOO_LARGE');
+      });
+    language: text/javascript
+order: 6000

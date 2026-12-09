@@ -1,0 +1,36 @@
+$kind: http-request
+name: "API-C3-006: POST /known-faces create [QA-PHAT] Primary Face (201 READY)"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] Primary {{runNonce}}"
+    - type: text
+      key: relationship
+      value: Test
+    - type: file
+      key: images
+      src: "{{faceImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('KnownFace contract valid and ID saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.personName).to.include('[QA-PHAT] Primary');
+        pm.expect(b.relationship).to.eql('Test');
+        pm.expect(['LOCAL', 'REKOGNITION']).to.include(b.provider);
+        pm.expect(b.sourceImageCount).to.eql(1);
+        pm.expect(b.isActive).to.eql(true);
+        pm.expect(b.recognitionStatus).to.eql('READY');
+        pm.collectionVariables.set('createdKnownFaceId', b.id);
+        pm.collectionVariables.set('createdKnownFaceName', b.personName);
+      });
+    language: text/javascript
+order: 6000

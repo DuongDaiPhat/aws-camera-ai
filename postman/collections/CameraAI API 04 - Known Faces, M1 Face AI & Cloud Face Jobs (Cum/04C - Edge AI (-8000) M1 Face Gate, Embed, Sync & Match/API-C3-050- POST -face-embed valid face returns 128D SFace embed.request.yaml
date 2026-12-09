@@ -1,0 +1,26 @@
+$kind: http-request
+name: "API-C3-050: POST /face/embed valid face returns 128D SFace embedding (200)"
+url: "{{aiBaseUrl}}/face/embed"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('128D SFace contract valid and saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.error).to.eql(null);
+        pm.expect(b.embeddingDim).to.eql(128);
+        pm.expect(Buffer.from(b.embeddingBase64, 'base64').length).to.eql(512);
+        pm.expect(b.faces).to.be.an('array').with.lengthOf(1);
+        pm.collectionVariables.set('faceEmbedBase64', b.embeddingBase64);
+      });
+    language: text/javascript
+order: 17000

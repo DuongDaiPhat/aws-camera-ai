@@ -1,0 +1,18 @@
+$kind: http-request
+name: "EVT-008B: GET /events/:eventId/notifications cross-household caregiverB returns 403"
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}/notifications"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverBAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Forbidden error structure valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode).to.eql(403);
+        pm.expect(b.error).to.eql('Forbidden');
+        pm.expect(b.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 10000

@@ -1,0 +1,20 @@
+$kind: http-request
+name: "HOUSEHOLD-012: GET /household verifies [QA-DA] contact & +84 normalization (200)"
+url: "{{orchestratorBaseUrl}}/household"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('[QA-DA] contact exists and phone normalized to +84901234567', () => {
+        const id = pm.collectionVariables.get('createdContactId');
+        const c = pm.response.json().contacts.find((x) => x.id === id);
+        pm.expect(c).to.be.an('object');
+        pm.expect(c.name).to.eql('[QA-DA] Emergency Contact');
+        pm.expect(c.phone).to.eql('+84901234567');
+        pm.expect(c.isEnabled).to.eql(false);
+      });
+    language: text/javascript
+order: 18000

@@ -1,0 +1,4 @@
+$kind: collection
+name: 04B - Internal AI Result & Cloud Face Jobs (Orchestrator Internal)
+description: Kiem thu /internal/events/:id/ai-result (401, 404, 400 size/depth/forbidNonWhitelisted/forbiddenKey, 202 ACCEPTED/DUPLICATE/STALE, 409 CONFLICT) va /internal/cloud/face-jobs/*.
+order: 2000

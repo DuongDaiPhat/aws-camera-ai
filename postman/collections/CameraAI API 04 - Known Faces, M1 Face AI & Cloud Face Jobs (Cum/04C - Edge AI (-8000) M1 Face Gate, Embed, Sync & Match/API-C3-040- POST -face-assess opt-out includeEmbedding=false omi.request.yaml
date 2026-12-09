@@ -1,0 +1,28 @@
+$kind: http-request
+name: "API-C3-040: POST /face/assess opt-out includeEmbedding=false omits embedding (200)"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "false"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Embedding omitted when includeEmbedding=false', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(true);
+        pm.expect(b.gateStatus).to.eql('READY');
+        pm.expect(b.embeddingBase64).to.eql(null);
+        pm.expect(b.embeddingDim).to.eql(null);
+      });
+    language: text/javascript
+order: 7000

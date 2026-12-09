@@ -1,0 +1,27 @@
+$kind: http-request
+name: "EVT-004: GET /events/stats default windowHours=24 (200)"
+url: "{{orchestratorBaseUrl}}/events/stats?windowHours=24"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  windowHours: "24"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Event stats schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.windowHours).to.eql(24);
+        pm.expect(b.totalEvents).to.be.a('number').and.at.least(0);
+        pm.expect(b.personDetectedCount).to.be.a('number').and.at.least(0);
+        pm.expect(b.pendingCount).to.be.a('number').and.at.least(0);
+        pm.expect(b.resolvedCount).to.be.a('number').and.at.least(0);
+        pm.expect(b.falseAlarmCount).to.be.a('number').and.at.least(0);
+        pm.expect(b.cameraOnlineCount).to.be.a('number').and.at.least(0);
+        pm.expect(b.cameraTotalCount).to.be.a('number').and.at.least(0);
+        pm.expect(b.byType).to.be.an('array');
+        pm.expect(b.byPriority).to.be.an('array');
+      });
+    language: text/javascript
+order: 14000

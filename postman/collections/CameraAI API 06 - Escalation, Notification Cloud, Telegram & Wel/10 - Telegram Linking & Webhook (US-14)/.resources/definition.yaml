@@ -1,0 +1,3 @@
+$kind: collection
+description: Group status, group-link, personal QR link, member link 404, webhook auth 401.
+order: 4000

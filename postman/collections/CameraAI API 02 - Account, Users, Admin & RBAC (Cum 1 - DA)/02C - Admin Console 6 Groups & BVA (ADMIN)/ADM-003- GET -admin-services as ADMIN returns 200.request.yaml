@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ADM-003: GET /admin/services as ADMIN returns 200"
+description: "[HappyPath] Tinh trang ket noi 5 dich vu + frigateSync + incidents."
+url: "{{orchestratorBaseUrl}}/admin/services?incidentPage=1&incidentPageSize=5"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+queryParams:
+  incidentPage: "1"
+  incidentPageSize: "5"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Admin services schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.connections).to.be.an('array').with.lengthOf(5);
+        pm.expect(b).to.have.property('frigateSync');
+        pm.expect(b).to.have.property('notificationChannels');
+        pm.expect(b).to.have.property('incidents');
+      });
+    language: text/javascript
+order: 4000

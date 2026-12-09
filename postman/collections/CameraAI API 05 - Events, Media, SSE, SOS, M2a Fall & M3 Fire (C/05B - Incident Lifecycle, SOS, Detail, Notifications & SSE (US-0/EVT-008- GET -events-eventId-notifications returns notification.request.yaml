@@ -1,0 +1,24 @@
+$kind: http-request
+name: "EVT-008: GET /events/:eventId/notifications returns notification intents (200)"
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}/notifications"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Notifications array and item schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        b.data.forEach((n) => {
+          pm.expect(n.id).to.be.a('string').and.not.empty;
+          pm.expect(n.channel).to.be.a('string').and.not.empty;
+          pm.expect(n.status).to.be.a('string').and.not.empty;
+          pm.expect(n.escalationLevel).to.be.a('number').and.at.least(0);
+          pm.expect(n.attemptCount).to.be.a('number').and.at.least(0);
+          pm.expect(n.createdAt).to.be.a('string').and.not.empty;
+        });
+      });
+    language: text/javascript
+order: 9000

@@ -1,0 +1,34 @@
+$kind: http-request
+name: "ZONE-005 (API-C2-027): Reject zero-area collinear polygon (400)"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Invalid Area0",
+      "slug": "qa_inv_area",
+      "zoneType": "REST_AREA",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 5000

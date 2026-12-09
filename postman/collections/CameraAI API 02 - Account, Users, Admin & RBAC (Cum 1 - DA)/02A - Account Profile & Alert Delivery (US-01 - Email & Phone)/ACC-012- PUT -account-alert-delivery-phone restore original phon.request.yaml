@@ -1,0 +1,24 @@
+$kind: http-request
+name: "ACC-012: PUT /account/alert-delivery/phone restore original phone state (200)"
+description: "[Cleanup] Khoi phuc nguyen trang so dien thoai & co sms/call."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/phone"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{origPhoneRestoreJson}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Original phone settings restored', () => {
+        const b = pm.response.json();
+        const orig = JSON.parse(pm.collectionVariables.get('origPhoneRestoreJson'));
+        pm.expect(b.phone).to.eql(orig.phone);
+        pm.expect(b.smsEnabled).to.eql(orig.smsEnabled);
+        pm.expect(b.callEnabled).to.eql(orig.callEnabled);
+      });
+    language: text/javascript
+order: 21000

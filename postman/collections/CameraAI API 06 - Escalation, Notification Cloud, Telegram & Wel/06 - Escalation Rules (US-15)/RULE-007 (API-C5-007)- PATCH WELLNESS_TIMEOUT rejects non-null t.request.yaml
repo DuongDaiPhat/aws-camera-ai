@@ -1,0 +1,23 @@
+$kind: http-request
+name: "RULE-007 (API-C5-007): PATCH WELLNESS_TIMEOUT rejects non-null tLow/tHigh (400)"
+url: "{{orchestratorBaseUrl}}/escalation-rules/WELLNESS_TIMEOUT"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tLow": 0.5,
+      "tHigh": 0.8,
+      "tWaitSeconds": 300,
+      "expectedVersion": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is THRESHOLD_NOT_APPLICABLE', () => pm.expect(pm.response.text()).to.include('THRESHOLD_NOT_APPLICABLE'));
+    language: text/javascript
+order: 7000

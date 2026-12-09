@@ -1,0 +1,37 @@
+$kind: http-request
+name: "ZONE-007 (API-C2-029): Reject forbidNonWhitelisted unknown field on CreateZoneDto (400)"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Extra",
+      "slug": "qa_inv_extra",
+      "zoneType": "REST_AREA",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "unknownField": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Rejects unknownField', () => pm.expect(pm.response.text()).to.include('unknownField'));
+    language: text/javascript
+order: 7000

@@ -1,0 +1,26 @@
+$kind: http-request
+name: "HOUSEHOLD-010D: POST /household/contacts forbidNonWhitelisted returns 400"
+url: "{{orchestratorBaseUrl}}/household/contacts"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Extra Contact",
+      "phone": "+84901234567",
+      "priority": 3,
+      "isEnabled": false,
+      "unexpectedContactField": "forbid_check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Non-whitelisted field rejected', () => {
+        pm.expect(JSON.stringify(pm.response.json().message)).to.include('unexpectedContactField');
+      });
+    language: text/javascript
+order: 16000

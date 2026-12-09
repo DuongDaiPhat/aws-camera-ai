@@ -1,0 +1,29 @@
+$kind: http-request
+name: "EVT-005C: POST /events/sos rejects unknown body field (forbidNonWhitelisted -> 400)"
+url: "{{orchestratorBaseUrl}}/events/sos"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "{{stagingPrefix}} invalid extra field",
+      "unexpectedField": "reject-me"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('BadRequest error structure valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode).to.eql(400);
+        pm.expect(b.error).to.eql('Bad Request');
+        pm.expect(b.message).to.not.be.undefined;
+        const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);
+        pm.expect(msgText.length).to.be.above(0);
+        pm.expect(msgText).to.include('unexpectedField');
+      });
+    language: text/javascript
+order: 3000

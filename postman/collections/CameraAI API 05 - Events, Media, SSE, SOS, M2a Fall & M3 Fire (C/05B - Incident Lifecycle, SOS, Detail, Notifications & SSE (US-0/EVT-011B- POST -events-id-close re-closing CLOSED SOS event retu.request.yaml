@@ -1,0 +1,26 @@
+$kind: http-request
+name: "EVT-011B: POST /events/:id/close re-closing CLOSED SOS event returns 409 Conflict"
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "{{stagingPrefix}} Duplicate close"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+      pm.test('INVALID_STATE conflict payload valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.code).to.eql('INVALID_STATE');
+        pm.expect(b.message).to.be.a('string').and.not.empty;
+        pm.expect(b.details).to.be.an('object');
+        pm.expect(b.details.canonicalStatus).to.eql('CLOSED');
+      });
+    language: text/javascript
+order: 25000

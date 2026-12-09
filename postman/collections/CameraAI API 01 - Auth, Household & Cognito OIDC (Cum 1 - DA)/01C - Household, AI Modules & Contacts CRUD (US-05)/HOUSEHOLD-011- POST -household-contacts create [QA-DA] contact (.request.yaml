@@ -1,0 +1,27 @@
+$kind: http-request
+name: "HOUSEHOLD-011: POST /household/contacts create [QA-DA] contact (201)"
+url: "{{orchestratorBaseUrl}}/household/contacts"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Emergency Contact",
+      "phone": "0901234567",
+      "priority": {{qaContactPriority}},
+      "isEnabled": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Created [QA-DA] contact ID saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.collectionVariables.set('createdContactId', b.id);
+      });
+    language: text/javascript
+order: 17000

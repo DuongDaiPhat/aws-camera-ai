@@ -1,0 +1,11 @@
+$kind: http-request
+name: "CAM-024 (API-C2-020): POST /cameras/:unknown/source/stop returns 404"
+url: "{{orchestratorBaseUrl}}/cameras/00000000-0000-4000-8000-000000000999/source/stop"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 25000

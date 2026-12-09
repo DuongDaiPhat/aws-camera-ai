@@ -1,0 +1,18 @@
+$kind: http-request
+name: "RULE-002 (API-C5-002): List escalation rules (200)"
+url: "{{orchestratorBaseUrl}}/escalation-rules"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Escalation rules list returned with valid schema', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array').and.not.empty;
+        pm.expect(b.data[0].eventType).to.be.a('string');
+        pm.expect(b.data[0].version).to.be.a('number');
+      });
+    language: text/javascript
+order: 2000

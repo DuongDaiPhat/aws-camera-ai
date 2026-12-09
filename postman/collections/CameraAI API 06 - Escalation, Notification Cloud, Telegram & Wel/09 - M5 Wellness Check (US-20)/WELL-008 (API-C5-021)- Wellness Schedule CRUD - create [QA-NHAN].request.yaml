@@ -1,0 +1,47 @@
+$kind: http-request
+name: "WELL-008 (API-C5-021): Wellness Schedule CRUD - create [QA-NHAN] schedule (201)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "residentUserId": "{{residentUserId}}",
+      "name": "[QA-NHAN] Wellness Check",
+      "checkAt": "{{qaCheckAt}}",
+      "daysOfWeek": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "lookbackHours": 6,
+      "graceSeconds": 300,
+      "cameraIds": [],
+      "timezone": "Asia/Ho_Chi_Minh",
+      "isEnabled": false
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const hh = '0' + String(1 + (Math.floor(Date.now() / 60000) % 4));
+      const mm = String(10 + (Math.floor(Date.now() / 1000) % 49));
+      pm.variables.set('qaCheckAt', `${hh}:${mm}`);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Created [QA-NHAN] schedule stored', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.name).to.eql('[QA-NHAN] Wellness Check');
+        pm.collectionVariables.set('createdScheduleId', b.id);
+      });
+    language: text/javascript
+order: 9000

@@ -1,0 +1,41 @@
+$kind: http-request
+name: "ORCH-AUTH-001: Auth provider config (200 + Cache-Control: no-store)"
+description: "[HappyPath] GET /api/v1/auth/config tra ve provider=cognito/jwt, Cache-Control: no-store, luu metadata Cognito."
+url: "{{orchestratorBaseUrl}}/auth/config"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cache-Control header includes no-store', () => {
+        const cc = (pm.response.headers.get('Cache-Control') || '').toLowerCase();
+        pm.expect(cc).to.include('no-store');
+      });
+      pm.test('Auth provider metadata valid', () => {
+        const b = pm.response.json();
+        pm.expect(['jwt', 'cognito']).to.include(b.provider);
+        pm.collectionVariables.set('authProvider', b.provider);
+        pm.environment.set('authProvider', b.provider);
+        if (b.provider === 'cognito') {
+          pm.expect(b.cognito).to.be.an('object');
+          pm.expect(b.cognito.authority).to.include('cognito-idp.');
+          pm.expect(b.cognito.clientId).to.be.a('string').and.not.empty;
+          pm.expect(b.cognito.domain).to.include('https://');
+          pm.expect(b.cognito.scope).to.include('openid');
+          pm.collectionVariables.set('cognitoAuthority', b.cognito.authority);
+          pm.collectionVariables.set('cognitoClientId', b.cognito.clientId);
+          pm.collectionVariables.set('cognitoDomain', b.cognito.domain);
+          pm.collectionVariables.set('cognitoScope', b.cognito.scope);
+          pm.environment.set('cognitoAuthority', b.cognito.authority);
+          pm.environment.set('cognitoClientId', b.cognito.clientId);
+          pm.environment.set('cognitoDomain', b.cognito.domain);
+          pm.environment.set('cognitoScope', b.cognito.scope);
+          const m = b.cognito.authority.match(/cognito-idp\.([^.]+)\.amazonaws\.com/);
+          if (m) {
+            pm.collectionVariables.set('cognitoRegion', m[1]);
+            pm.environment.set('cognitoRegion', m[1]);
+          }
+        }
+      });
+    language: text/javascript
+order: 2000

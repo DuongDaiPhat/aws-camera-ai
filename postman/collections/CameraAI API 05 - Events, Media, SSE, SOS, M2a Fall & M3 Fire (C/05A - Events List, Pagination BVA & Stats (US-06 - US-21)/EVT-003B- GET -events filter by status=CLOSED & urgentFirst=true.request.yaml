@@ -1,0 +1,22 @@
+$kind: http-request
+name: "EVT-003B: GET /events filter by status=CLOSED & urgentFirst=true (200)"
+url: "{{orchestratorBaseUrl}}/events?status=CLOSED&urgentFirst=true"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  status: CLOSED
+  urgentFirst: "true"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Filtered CLOSED events valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        b.data.forEach((evt) => {
+          pm.expect(evt.status).to.eql('CLOSED');
+        });
+      });
+    language: text/javascript
+order: 13000

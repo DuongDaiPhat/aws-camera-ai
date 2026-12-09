@@ -1,0 +1,25 @@
+$kind: http-request
+name: "WELL-009 (API-C5-022): Wellness Schedule CRUD - PATCH [QA-NHAN] schedule (200)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules/{{createdScheduleId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Wellness Check Updated",
+      "lookbackHours": 12
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Schedule updated', () => {
+        const b = pm.response.json();
+        pm.expect(b.name).to.eql('[QA-NHAN] Wellness Check Updated');
+        pm.expect(b.lookbackHours).to.eql(12);
+      });
+    language: text/javascript
+order: 10000

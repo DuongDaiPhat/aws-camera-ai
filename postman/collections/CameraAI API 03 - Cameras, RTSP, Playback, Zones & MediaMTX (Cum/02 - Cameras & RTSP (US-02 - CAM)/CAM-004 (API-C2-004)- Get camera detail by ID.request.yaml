@@ -1,0 +1,20 @@
+$kind: http-request
+name: "CAM-004 (API-C2-004): Get camera detail by ID"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Camera detail matches cameraId and shape', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.eql(pm.collectionVariables.get('cameraId'));
+        pm.expect(b.name).to.be.a('string');
+        pm.expect(b.fps).to.be.a('number');
+        pm.expect(b.detectWidth).to.be.a('number');
+        pm.expect(b.detectHeight).to.be.a('number');
+      });
+    language: text/javascript
+order: 4000

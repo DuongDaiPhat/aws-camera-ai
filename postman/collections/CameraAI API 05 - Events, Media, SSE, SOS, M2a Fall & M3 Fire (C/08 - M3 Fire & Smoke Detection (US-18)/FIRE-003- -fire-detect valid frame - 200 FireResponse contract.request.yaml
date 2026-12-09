@@ -1,0 +1,52 @@
+$kind: http-request
+name: "FIRE-003: /fire/detect valid frame -> 200 FireResponse contract"
+url: "{{aiBaseUrl}}/fire/detect"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: cameraSlug
+      value: "{{cameraSlug}}"
+    - type: text
+      key: sourceSessionId
+      value: pm-fire-session
+    - type: text
+      key: frameId
+      value: "{{fireFrameId}}"
+    - type: text
+      key: frameTimestamp
+      value: "{{fireNowIso}}"
+    - type: file
+      key: image
+      src: "{{fireImagePath}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("fireNowIso", new Date().toISOString());
+      pm.collectionVariables.set("fireFrameId", "pm-fire-" + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('FireResponse contract valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.confirmed).to.be.a('boolean');
+        pm.expect(b.detections).to.be.an('array');
+        pm.expect(b.modelVersion).to.be.a('string').and.not.empty;
+        pm.expect(b.processedAt).to.be.a('string').and.not.empty;
+        pm.expect(b.sourceSessionId).to.eql('pm-fire-session');
+        pm.expect(b.frameId).to.eql(pm.collectionVariables.get('fireFrameId'));
+        pm.expect(b.isReplay).to.eql(false);
+        pm.expect(b.consecutiveFrames).to.be.a('number').and.at.least(0);
+        pm.expect(b.requiredFrames).to.be.a('number').and.at.least(3);
+        pm.expect(b.windowSeconds).to.be.a('number').and.above(0);
+        pm.expect(b.thresholdUsed).to.be.a('number').and.at.least(0);
+        pm.expect(b.confidencePolicyVersion).to.eql('fire-only-temporal-min-v1');
+        pm.expect(['NEGATIVE', 'INSUFFICIENT_FRAMES', 'CONFIRMED', 'BELOW_THRESHOLD', 'FRAME_GAP', 'WINDOW_EXPIRED', 'ACTIVE_EPISODE']).to.include(b.reason);
+        pm.expect(b.error).to.eql(null);
+      });
+    language: text/javascript
+order: 6000

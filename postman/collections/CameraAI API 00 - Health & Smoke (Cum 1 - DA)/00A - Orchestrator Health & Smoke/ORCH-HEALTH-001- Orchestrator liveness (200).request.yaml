@@ -1,0 +1,20 @@
+$kind: http-request
+name: "ORCH-HEALTH-001: Orchestrator liveness (200)"
+description: "[HappyPath] GET /api/v1/health tra ve status=ok, service=orchestrator, version, uptimeSeconds, timestamp."
+url: "{{orchestratorBaseUrl}}/health"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Health payload fields valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.status).to.eql('ok');
+        pm.expect(b.service).to.eql('orchestrator');
+        pm.expect(b.version).to.be.a('string').and.not.empty;
+        pm.expect(b.uptimeSeconds).to.be.a('number').and.at.least(0);
+        pm.expect(b.timestamp).to.be.a('string');
+        pm.expect(Number.isNaN(Date.parse(b.timestamp))).to.eql(false);
+      });
+    language: text/javascript
+order: 1000

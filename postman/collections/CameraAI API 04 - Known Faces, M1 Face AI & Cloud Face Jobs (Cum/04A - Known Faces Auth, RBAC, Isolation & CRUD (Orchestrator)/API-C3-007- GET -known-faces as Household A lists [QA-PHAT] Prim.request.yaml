@@ -1,0 +1,20 @@
+$kind: http-request
+name: "API-C3-007: GET /known-faces as Household A lists [QA-PHAT] Primary Face (200)"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Created [QA-PHAT] face present in Household A list', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        const targetId = pm.collectionVariables.get('createdKnownFaceId');
+        const found = b.data.find((item) => item.id === targetId);
+        pm.expect(found).to.be.an('object');
+        pm.expect(found.recognitionStatus).to.eql('READY');
+      });
+    language: text/javascript
+order: 7000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "API-C3-051: POST /face/collection/sync without X-Internal-Token returns 401"
+url: "{{aiBaseUrl}}/face/collection/sync"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "ownerScopeId": "{{faceTestScopeId}}",
+      "version": 1,
+      "modelVersion": "{{faceModelVersion}}",
+      "embeddingDim": 128,
+      "faces": []
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Detail is UNAUTHORIZED', () => pm.expect(pm.response.json().detail).to.eql('UNAUTHORIZED'));
+    language: text/javascript
+order: 18000

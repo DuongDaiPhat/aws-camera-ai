@@ -1,0 +1,30 @@
+$kind: http-request
+name: "WELL-016 (API-C5-029): POST /internal/wellness-observations DEPARTURE missing directionalEvidence returns 400"
+url: "{{orchestratorBaseUrl}}/internal/wellness-observations"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "observationId": "33333333-3333-4333-8333-444444444409",
+      "ownerUserId": "{{ownerUserId}}",
+      "residentUserId": "{{residentUserId}}",
+      "knownFaceId": "dd3657f8-dc20-4b90-8848-057c96849502",
+      "identityEventId": "33333333-3333-4333-8333-444444444402",
+      "cameraId": "22222222-2222-2222-2222-222222222221",
+      "sourceSessionId": "qa-nhan-sess-1",
+      "trackId": "qa-nhan-trk-1",
+      "kind": "DEPARTURE",
+      "observedAt": "{{obsNowIso}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.variables.set('obsNowIso', new Date().toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 18000

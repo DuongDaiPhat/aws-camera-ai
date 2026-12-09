@@ -1,0 +1,3 @@
+$kind: collection
+description: Lay auth/config va dang nhap tuan tu cac vai tro (Admin / Caregiver A / Caregiver B / Viewer) bang bien environment ma khong hardcode secret.
+order: 1000

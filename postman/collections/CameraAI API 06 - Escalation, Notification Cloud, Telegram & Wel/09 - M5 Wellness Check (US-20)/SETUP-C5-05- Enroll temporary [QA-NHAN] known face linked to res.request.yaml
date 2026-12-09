@@ -1,0 +1,35 @@
+$kind: http-request
+name: "SETUP-C5-05: Enroll temporary [QA-NHAN] known face linked to residentUserId (201)"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "{{qaFaceName}}"
+    - type: text
+      key: relationship
+      value: Resident
+    - type: text
+      key: linkedUserId
+      value: "{{residentUserId}}"
+    - type: file
+      key: images
+      src: docs/test/FACE_BEST_SHOT_2026-11-23/crops/known_face_and_stranger-0-new.png
+scripts:
+  - type: beforeRequest
+    code: pm.variables.set('qaFaceName', '[QA-NHAN] Wellness Resident ' + Date.now().toString().slice(-6));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Created [QA-NHAN] known face stored', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.collectionVariables.set('createdKnownFaceId', b.id);
+      });
+    language: text/javascript
+order: 8000

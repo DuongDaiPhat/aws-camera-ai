@@ -1,0 +1,19 @@
+$kind: http-request
+name: "CAM-009 (API-C2-010): Get camera snapshot returns presigned URL (200) or 404 when absent"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/snapshot"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status in [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));
+      pm.test('Snapshot payload valid when 200', () => {
+        if (pm.response.code === 200) {
+          const b = pm.response.json();
+          pm.expect(b.cameraId).to.eql(pm.collectionVariables.get('cameraId'));
+          pm.expect(b.previewUrl || b.url).to.be.a('string').and.include('http');
+        }
+      });
+    language: text/javascript
+order: 10000

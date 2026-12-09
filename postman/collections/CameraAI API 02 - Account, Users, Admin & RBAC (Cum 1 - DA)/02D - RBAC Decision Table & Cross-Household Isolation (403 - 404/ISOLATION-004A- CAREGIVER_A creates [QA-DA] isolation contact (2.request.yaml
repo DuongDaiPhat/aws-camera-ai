@@ -1,0 +1,26 @@
+$kind: http-request
+name: "ISOLATION-004A: CAREGIVER_A creates [QA-DA] isolation contact (201)"
+description: "[Isolation] Tao contact tam trong Ho A de kiem tra co lap Ho B."
+url: "{{orchestratorBaseUrl}}/household/contacts"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Isolation Probe",
+      "phone": "+84901234566",
+      "priority": {{qaContactPriority}},
+      "isEnabled": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Save isolationContactId', () => {
+        pm.collectionVariables.set('isolationContactId', pm.response.json().id);
+      });
+    language: text/javascript
+order: 20000

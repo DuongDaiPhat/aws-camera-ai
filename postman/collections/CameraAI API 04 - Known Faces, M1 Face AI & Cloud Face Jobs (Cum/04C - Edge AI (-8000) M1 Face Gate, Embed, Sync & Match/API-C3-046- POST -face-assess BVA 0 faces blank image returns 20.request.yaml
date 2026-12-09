@@ -1,0 +1,27 @@
+$kind: http-request
+name: "API-C3-046: POST /face/assess BVA 0 faces blank image returns 200 NO_FACE_DETECTED"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{blankImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "false"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('0 faces rejected with NO_FACE_DETECTED', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(false);
+        pm.expect(b.faceCount).to.eql(0);
+        pm.expect(b.rejectionReason).to.eql('NO_FACE_DETECTED');
+      });
+    language: text/javascript
+order: 13000

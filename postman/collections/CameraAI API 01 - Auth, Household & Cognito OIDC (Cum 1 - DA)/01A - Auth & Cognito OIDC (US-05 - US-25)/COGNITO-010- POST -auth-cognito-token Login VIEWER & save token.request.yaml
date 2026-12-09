@@ -1,0 +1,27 @@
+$kind: http-request
+name: "COGNITO-010: POST /auth/cognito-token Login VIEWER & save token (200)"
+url: "{{orchestratorBaseUrl}}/auth/cognito-token"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "{{viewerEmail}}",
+      "password": "{{viewerPassword}}",
+      "clientId": "{{cognitoClientId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cognito VIEWER token saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.access_token).to.be.a('string').and.not.empty;
+        pm.expect(b.token_type).to.eql('Bearer');
+        pm.collectionVariables.set('viewerAccessToken', b.access_token);
+        pm.environment.set('viewerAccessToken', b.access_token);
+      });
+    language: text/javascript
+order: 16000

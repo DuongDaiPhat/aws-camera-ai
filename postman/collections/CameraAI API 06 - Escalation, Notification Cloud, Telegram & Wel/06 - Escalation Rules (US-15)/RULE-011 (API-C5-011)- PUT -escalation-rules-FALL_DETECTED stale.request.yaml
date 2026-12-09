@@ -1,0 +1,21 @@
+$kind: http-request
+name: "RULE-011 (API-C5-011): PUT /escalation-rules/FALL_DETECTED stale version returns 409"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PUT
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tLow": 0.55,
+      "tHigh": 0.75,
+      "tWaitSeconds": 60,
+      "expectedVersion": 999999
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 11000

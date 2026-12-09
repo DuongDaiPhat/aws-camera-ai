@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Kiểm tra và ngăn chặn rò rỉ Secrets / AWS Credentials / File nhạy cảm.
- * 
+ *
  * Cách dùng:
  *   node tools/scripts/check-secrets.mjs --staged   # Dùng trong Husky pre-commit
  *   node tools/scripts/check-secrets.mjs --ci       # Dùng trong GitHub Actions CI
@@ -22,14 +22,19 @@ const FORBIDDEN_FILE_PATTERNS = [
   /\.(pem|key)$/i, // private keys / certificates
   /^infra\/frigate\/config\.yml$/i, // config Frigate chứa URL RTSP thật
   /^(?!.*\.example\.postman_environment\.json$).*\.postman_environment\.json$/i, // Postman environment chứa secret thật
+  /^(?!.*(?:\[TEMPLATE\]|\.example)\.environment\.yaml$).*\.environment\.yaml$/i, // Postman v3 YAML environment chứa secret thật
   /\.postman_globals\.json$/i, // Postman globals local
   /\.postman_dump\.json$/i, // Postman workspace/data dump
 ];
 
-const POSTMAN_FILE_PATTERN = /\.(postman_collection|postman_environment|postman_globals)\.json$/i;
-const POSTMAN_ENV_EXAMPLE_PATTERN = /\.example\.postman_environment\.json$/i;
+const POSTMAN_FILE_PATTERN =
+  /(?:\.(?:postman_collection|postman_environment|postman_globals)\.json|(?:^|\/)postman\/(?:collections|environments)\/.*\.ya?ml)$/i;
+const POSTMAN_ENV_EXAMPLE_PATTERN =
+  /(?:\.example\.postman_environment\.json|(?:\[TEMPLATE\]|\.example)\.environment\.yaml)$/i;
+const POSTMAN_COLLECTION_PATTERN =
+  /(?:\.postman_collection\.json|(?:^|\/)postman\/collections\/.*\.ya?ml)$/i;
 const SENSITIVE_KEY_NAME_PATTERN =
-  /(?:password|passwd|passphrase|secret|(?:^|(?:access|refresh|id|bearer|session|auth|api)[_-]?)token$|api[_-]?key|access[_-]?key|private[_-]?key|authorization|x-api-key|cookie|set-cookie|credential)/i;
+  /(?:password|passwd|passphrase|secret|(?:^|(?:access|refresh|id|bearer|session|auth|api|internal|ai[_-]?internal)[_-]?)token$|api[_-]?key|access[_-]?key|private[_-]?key|authorization|x-api-key|cookie|set-cookie|credential)/i;
 const SAFE_PLACEHOLDER_VALUE_PATTERN =
   /^(?:(?:(?:Bearer|Basic)\s+)?\{\{[^}]+\}\}|(?:(?:Bearer|Basic)\s+)?(?:local\.)?(?:invalid|wrong|bad|fake|expired|tampered)[._a-z0-9-]*|<[^>]+>|your[-_ ].*|replace[-_ ].*|example[-_ ].*|changeme|dummy|placeholder)$/i;
 
@@ -43,7 +48,8 @@ const SECRET_PATTERNS = [
   },
   {
     name: 'AWS Secret Access Key trong code/config',
-    regex: /(?:aws_secret_access_key|AWS_SECRET_ACCESS_KEY)\s*[:=]\s*['"]?([A-Za-z0-9/+=]{40})['"]?/,
+    regex:
+      /(?:aws_secret_access_key|AWS_SECRET_ACCESS_KEY)\s*[:=]\s*['"]?([A-Za-z0-9/+=]{40})['"]?/,
     whitelist: [/EXAMPLEKEY/i],
   },
   {
@@ -101,7 +107,7 @@ function isWhitelisted(line, whitelist) {
 function checkFileName(filePath) {
   const normalized = filePath.replace(/\\/g, '/');
   const fileName = basename(normalized);
-  
+
   for (const pattern of FORBIDDEN_FILE_PATTERNS) {
     if (pattern.test(fileName) || pattern.test(normalized)) {
       return `Tên file "${filePath}" nằm trong danh mục cấm commit (khớp mẫu ${pattern}).`;
@@ -114,10 +120,96 @@ function isPostmanFile(fileName) {
   return POSTMAN_FILE_PATTERN.test(fileName.replace(/\\/g, '/'));
 }
 
+function stripYamlQuotes(raw) {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function checkPostmanYamlSensitiveEntries(linesWithContext) {
+  const violations = [];
+  let blockScalarIndent = null;
+
+  for (let i = 0; i < linesWithContext.length; i++) {
+    const { line, lineNumber } = linesWithContext[i];
+    const indent = line.match(/^(\s*)/)[1].length;
+
+    if (blockScalarIndent !== null) {
+      if (line.trim() === '' || indent > blockScalarIndent) {
+        continue;
+      }
+      blockScalarIndent = null;
+    }
+
+    if (/^\s*(?:[A-Za-z0-9_.-]+|-\s*[A-Za-z0-9_.-]+):\s*[|>][-+]?\s*$/.test(line)) {
+      blockScalarIndent = indent;
+      continue;
+    }
+
+    // Dạng danh sách `- key: <name>` kèm `value: <val>` (environment.yaml)
+    const listKeyMatch = line.match(/^\s*-\s*key:\s*(['"]?)([^'"\s#]+)\1\s*$/);
+    if (listKeyMatch && SENSITIVE_KEY_NAME_PATTERN.test(listKeyMatch[2])) {
+      for (let j = i + 1; j < Math.min(i + 4, linesWithContext.length); j++) {
+        const nextEntry = linesWithContext[j];
+        if (/^\s*-\s*key:/.test(nextEntry.line)) break;
+
+        const valueMatch = nextEntry.line.match(/^\s*value:\s*(.+?)\s*$/);
+        if (valueMatch) {
+          const val = stripYamlQuotes(valueMatch[1]);
+          if (
+            val &&
+            !SAFE_PLACEHOLDER_VALUE_PATTERN.test(val) &&
+            !isWhitelisted(nextEntry.line, [])
+          ) {
+            violations.push({
+              ruleName: `Giá trị nhạy cảm chưa làm sạch cho key "${listKeyMatch[2]}" trong file Postman YAML`,
+              lineNumber: nextEntry.lineNumber,
+              sample: nextEntry.line.trim().slice(0, 80),
+            });
+          }
+          break;
+        }
+      }
+      continue;
+    }
+
+    // Dạng map `key: value` trong variables/headers của collection YAML
+    const mapMatch = line.match(/^\s*([A-Za-z0-9_.-]+):\s*(.+?)\s*$/);
+    if (!mapMatch) continue;
+
+    const keyName = mapMatch[1];
+    if (!SENSITIVE_KEY_NAME_PATTERN.test(keyName)) continue;
+
+    const val = stripYamlQuotes(mapMatch[2]);
+    if (!val || val === '[]' || val === '{}') continue;
+    if (!SAFE_PLACEHOLDER_VALUE_PATTERN.test(val) && !isWhitelisted(line, [])) {
+      violations.push({
+        ruleName: `Giá trị nhạy cảm chưa làm sạch cho key "${keyName}" trong file Postman YAML`,
+        lineNumber,
+        sample: line.trim().slice(0, 80),
+      });
+    }
+  }
+
+  return violations;
+}
+
 function checkPostmanSensitiveEntries(linesWithContext, fileName) {
   const normalized = fileName.replace(/\\/g, '/');
-  if (!POSTMAN_ENV_EXAMPLE_PATTERN.test(normalized) && !/\.postman_collection\.json$/i.test(normalized)) {
+  if (
+    !POSTMAN_ENV_EXAMPLE_PATTERN.test(normalized) &&
+    !POSTMAN_COLLECTION_PATTERN.test(normalized)
+  ) {
     return [];
+  }
+
+  if (/\.ya?ml$/i.test(normalized)) {
+    return checkPostmanYamlSensitiveEntries(linesWithContext);
   }
 
   const violations = [];
@@ -136,7 +228,11 @@ function checkPostmanSensitiveEntries(linesWithContext, fileName) {
       const valueMatch = nextEntry.line.match(/"value"\s*:\s*"([^"]+)"/);
       if (valueMatch) {
         const val = valueMatch[1].trim();
-        if (val && !SAFE_PLACEHOLDER_VALUE_PATTERN.test(val) && !isWhitelisted(nextEntry.line, [])) {
+        if (
+          val &&
+          !SAFE_PLACEHOLDER_VALUE_PATTERN.test(val) &&
+          !isWhitelisted(nextEntry.line, [])
+        ) {
           violations.push({
             ruleName: `Giá trị nhạy cảm chưa làm sạch cho key "${keyMatch[1]}" trong file Postman`,
             lineNumber: nextEntry.lineNumber,
@@ -185,7 +281,7 @@ function checkContentLines(linesWithContext, fileName) {
 function scanDiff(diffOutput) {
   const fileErrors = [];
   const contentErrors = [];
-  
+
   // Phân tích diff dạng unified (-U0)
   const diffBlocks = diffOutput.split(/^diff --git /m).filter(Boolean);
 
@@ -194,7 +290,7 @@ function scanDiff(diffOutput) {
     const headerLine = lines[0] || '';
     const match = headerLine.match(/b\/(.+)$/);
     if (!match) continue;
-    
+
     const filePath = match[1].trim();
 
     // 1. Kiểm tra tên file
@@ -303,7 +399,9 @@ function reportResults({ fileErrors, contentErrors }) {
   const hasErrors = fileErrors.length > 0 || contentErrors.length > 0;
 
   if (!hasErrors) {
-    console.log('✅ [Secret-Scan] HOÀN TOÀN SẠCH: Không phát hiện file nhạy cảm hoặc chuỗi khóa AWS nào.\n');
+    console.log(
+      '✅ [Secret-Scan] HOÀN TOÀN SẠCH: Không phát hiện file nhạy cảm hoặc chuỗi khóa AWS nào.\n',
+    );
     process.exit(0);
   }
 
@@ -329,9 +427,15 @@ function reportResults({ fileErrors, contentErrors }) {
 
   console.error('💡 HƯỚNG DẪN XỬ LÝ:');
   console.error('  1. Tuyệt đối KHÔNG đưa credentials vào code, markdown hoặc commit history.');
-  console.error('  2. Đối với AWS: dùng `aws configure --profile camerai-lab` (lưu ở ~/.aws/), KHÔNG để trong repo.');
-  console.error('  3. Với biến môi trường local: lưu tại file `.env` và đảm bảo `.env` nằm trong `.gitignore`.');
-  console.error('  4. Nếu là mock dữ liệu test hợp lệ: thêm comment `// secret-scan:ignore` ở cuối dòng.');
+  console.error(
+    '  2. Đối với AWS: dùng `aws configure --profile camerai-lab` (lưu ở ~/.aws/), KHÔNG để trong repo.',
+  );
+  console.error(
+    '  3. Với biến môi trường local: lưu tại file `.env` và đảm bảo `.env` nằm trong `.gitignore`.',
+  );
+  console.error(
+    '  4. Nếu là mock dữ liệu test hợp lệ: thêm comment `// secret-scan:ignore` ở cuối dòng.',
+  );
   console.error('='.repeat(70) + '\n');
 
   process.exit(1);

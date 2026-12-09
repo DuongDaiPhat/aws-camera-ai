@@ -1,0 +1,9 @@
+$kind: http-request
+name: "TG-004 (API-C5-034): POST /auth/telegram/link without token returns 401"
+url: "{{orchestratorBaseUrl}}/auth/telegram/link"
+method: POST
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 4000

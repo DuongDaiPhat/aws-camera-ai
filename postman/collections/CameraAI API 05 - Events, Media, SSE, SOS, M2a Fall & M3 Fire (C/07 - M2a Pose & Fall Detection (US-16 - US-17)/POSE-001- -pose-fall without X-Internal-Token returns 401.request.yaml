@@ -1,0 +1,29 @@
+$kind: http-request
+name: "POSE-001: /pose/fall without X-Internal-Token returns 401"
+url: "{{aiBaseUrl}}/pose/fall"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: trackId
+      value: pm-track-unauth
+    - type: text
+      key: cameraSlug
+      value: pm-cam
+    - type: text
+      key: frameTimestamp
+      value: 2026-10-19T00:00:00.000Z
+    - type: file
+      key: image
+      src: "{{poseImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error detail present', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 1000

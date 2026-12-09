@@ -1,0 +1,13 @@
+$kind: http-request
+name: "PLAYBACK-008 (PDA-RBAC-006-04): Caregiver B cannot query Caregiver A playback recordings (404)"
+url: "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date={{todayDate}}"
+method: GET
+headers:
+  Authorization: Bearer {{rtCaregiverBToken}}
+queryParams:
+  date: "{{todayDate}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Cross-household playback hidden via 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 8000

@@ -1,0 +1,27 @@
+$kind: http-request
+name: "HOUSEHOLD-003: GET /household/ai-modules as CAREGIVER_A returns 200 + no-store"
+url: "{{orchestratorBaseUrl}}/household/ai-modules"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cache-Control includes no-store', () => {
+        pm.expect((pm.response.headers.get('Cache-Control') || '').toLowerCase()).to.include('no-store');
+      });
+      pm.test('AI modules flags valid & original state saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.m1Face).to.be.a('boolean');
+        pm.expect(b.m2aFall).to.be.a('boolean');
+        pm.expect(b.m3Fire).to.be.a('boolean');
+        pm.expect(b.m4Zone).to.be.a('boolean');
+        pm.expect(b.m5Wellness).to.be.a('boolean');
+        pm.expect(b.availability).to.be.an('object');
+        const orig = { m1Face: b.m1Face, m2aFall: b.m2aFall, m3Fire: b.m3Fire, m4Zone: b.m4Zone, m5Wellness: b.m5Wellness };
+        pm.collectionVariables.set('origAiModulesJson', JSON.stringify(orig));
+        pm.collectionVariables.set('toggledAiModulesJson', JSON.stringify({ ...orig, m5Wellness: !orig.m5Wellness }));
+      });
+    language: text/javascript
+order: 3000

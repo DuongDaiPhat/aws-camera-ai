@@ -1,0 +1,19 @@
+$kind: http-request
+name: "ADM-002: GET /admin/households as ADMIN returns 200"
+description: "[HappyPath] Danh sach ho gia dinh va han muc."
+url: "{{orchestratorBaseUrl}}/admin/households"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Households array valid', () => {
+        const b = pm.response.json();
+        pm.expect(b).to.be.an('array').and.not.empty;
+        const target = b.find((h) => h.ownerRole !== 'ADMIN') || b[0];
+        if (target && target.ownerId) pm.collectionVariables.set('targetHouseholdOwnerId', target.ownerId);
+      });
+    language: text/javascript
+order: 3000

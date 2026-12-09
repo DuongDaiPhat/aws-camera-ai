@@ -1,0 +1,20 @@
+$kind: http-request
+name: "WELL-002 (API-C5-015): List wellness schedules (200)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Schedules wrapped in data array', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        if (b.data.length > 0) {
+          pm.collectionVariables.set('wellnessScheduleId', b.data[0].id);
+          if (b.data[0].residentUserId) pm.collectionVariables.set('residentUserId', b.data[0].residentUserId);
+        }
+      });
+    language: text/javascript
+order: 2000

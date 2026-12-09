@@ -1,0 +1,213 @@
+$kind: collection
+name: CameraAI API 05 - Events, Media, SSE, SOS, M2a Fall & M3 Fire (Cum 4 - Long)
+description: "Bo kiem thu API toan dien Cum 4 (Gate 3 - Long): Events list/BVA/stats, SOS lifecycle & cleanup, S3 Private Media & multi-household RBAC, SSE, Fire Health, M2a Pose/Fall & M3 Fire."
+variables:
+  orchestratorBaseUrl: http://localhost:3001/api/v1
+  aiBaseUrl: http://localhost:8000
+  authProvider: jwt
+  stagingPrefix: "[QA-LONG]"
+  cognitoAuthority: ""
+  cognitoClientId: ""
+  cognitoDomain: ""
+  cognitoRegion: ap-southeast-1
+  cognitoScope: openid email profile
+  cognitoRedirectUri: ""
+  cognitoRefreshToken: ""
+  cognitoDirectAccessToken: ""
+  cognitoDirectRefreshToken: ""
+  cognitoIdToken: ""
+  adminEmail: ""
+  adminPassword: ""
+  adminAccessToken: ""
+  caregiverAEmail: ""
+  caregiverAPassword: ""
+  caregiverAAccessToken: ""
+  caregiverBEmail: ""
+  caregiverBPassword: ""
+  caregiverBAccessToken: ""
+  viewerEmail: ""
+  viewerPassword: ""
+  viewerAccessToken: ""
+  sosActorToken: ""
+  accessToken: ""
+  refreshToken: ""
+  internalToken: ""
+  aiInternalToken: ""
+  ownerUserId: ""
+  residentUserId: 22222222-2222-4222-8222-222222222222
+  cameraId: ""
+  createdCameraId: ""
+  cameraSlug: cam_living_room
+  zoneId: ""
+  createdZoneId: ""
+  createdContactId: ""
+  tempZoneSlug: pm_rest_default
+  knownFaceId: ""
+  createdKnownFaceId: ""
+  faceTestScopeId: 00000000-0000-4000-8000-000000000099
+  faceEmbedBase64: ""
+  eventId: ""
+  sosEventId: ""
+  confirmableEventId: ""
+  mediaEventId: ""
+  presignedMediaUrl: ""
+  unsignedS3ObjectUrl: ""
+  aiResultId: 00000000-0000-4000-8000-000000000104
+  longSosNote: ""
+  wellnessScheduleId: ""
+  createdScheduleId: ""
+  wellnessCheckId: ""
+  faceModelVersion: yunet-2023mar-sface-2021dec
+  faceImagePath: ""
+  poseImagePath: ""
+  fireImagePath: ""
+  invalidImageFilePath: ""
+  poseNowIso: 2026-10-19T00:00:00.000Z
+  poseFrameId: pm-pose-1
+  fireNowIso: 2026-10-26T00:00:00.000Z
+  fireFrameId: pm-fire-1
+  todayDate: 2026-12-04
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      (function () {
+        const getVar = (key) => {
+          const envVal = pm.environment.get(key);
+          if (envVal !== undefined && envVal !== null && String(envVal).trim() !== '') {
+            return String(envVal).trim();
+          }
+          const colVal = pm.collectionVariables.get(key);
+          return colVal !== undefined && colVal !== null ? String(colVal).trim() : '';
+        };
+
+        const setVar = (key, val) => {
+          pm.collectionVariables.set(key, val);
+          if (pm.environment.has(key)) {
+            pm.environment.set(key, val);
+          }
+        };
+
+        const decodeBase64Url = (input) => {
+          const b64 = input.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+          const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+          let bits = 0;
+          let value = 0;
+          let out = '';
+          for (let i = 0; i < b64.length; i++) {
+            const idx = alpha.indexOf(b64[i]);
+            if (idx === -1) continue;
+            value = (value << 6) | idx;
+            bits += 6;
+            if (bits >= 8) {
+              bits -= 8;
+              out += String.fromCharCode((value >> bits) & 0xff);
+            }
+          }
+          return out;
+        };
+
+        const isJwtValid = (token) => {
+          if (!token) return false;
+          const parts = token.split('.');
+          if (parts.length !== 3) return false;
+          try {
+            const payload = JSON.parse(decodeBase64Url(parts[1]));
+            if (typeof payload.exp !== 'number') return true;
+            return payload.exp * 1000 > Date.now() + 60000;
+          } catch (_e) {
+            return false;
+          }
+        };
+
+        const baseUrl = getVar('orchestratorBaseUrl');
+        if (!baseUrl) return;
+
+        const roles = [
+          { emailKey: 'caregiverAEmail', passKey: 'caregiverAPassword', tokenKey: 'caregiverAAccessToken' },
+          { emailKey: 'caregiverBEmail', passKey: 'caregiverBPassword', tokenKey: 'caregiverBAccessToken' },
+          { emailKey: 'viewerEmail', passKey: 'viewerPassword', tokenKey: 'viewerAccessToken' },
+          { emailKey: 'adminEmail', passKey: 'adminPassword', tokenKey: 'adminAccessToken' },
+        ];
+
+        const missingRoles = roles.filter((r) => {
+          const existing = getVar(r.tokenKey);
+          if (isJwtValid(existing)) return false;
+          return Boolean(getVar(r.emailKey) && getVar(r.passKey));
+        });
+
+        const finalizeFallbacks = () => {
+          const cgA = getVar('caregiverAAccessToken');
+          const adm = getVar('adminAccessToken');
+          const acc = getVar('accessToken');
+          if (!isJwtValid(cgA)) {
+            if (isJwtValid(acc)) setVar('caregiverAAccessToken', acc);
+            else if (isJwtValid(adm)) setVar('caregiverAAccessToken', adm);
+          }
+          if (!isJwtValid(acc)) {
+            const primary = getVar('caregiverAAccessToken') || getVar('adminAccessToken');
+            if (isJwtValid(primary)) setVar('accessToken', primary);
+          }
+        };
+
+        if (missingRoles.length === 0) {
+          finalizeFallbacks();
+          return;
+        }
+
+        const loginRole = (provider, clientId, index) => {
+          if (index >= missingRoles.length) {
+            finalizeFallbacks();
+            return;
+          }
+          const role = missingRoles[index];
+          const email = getVar(role.emailKey);
+          const password = getVar(role.passKey);
+          const isCognito = provider === 'cognito';
+          const url = isCognito ? `${baseUrl}/auth/cognito-token` : `${baseUrl}/auth/login`;
+          const body = isCognito ? { username: email, password, clientId } : { email, password };
+
+          pm.sendRequest(
+            {
+              url,
+              method: 'POST',
+              header: { 'Content-Type': 'application/json' },
+              body: { mode: 'raw', raw: JSON.stringify(body) },
+            },
+            (err, res) => {
+              if (!err && res && res.code === 200) {
+                try {
+                  const data = res.json();
+                  const token = data.access_token || data.accessToken || '';
+                  if (token) setVar(role.tokenKey, token);
+                } catch (_parseErr) {}
+              }
+              loginRole(provider, clientId, index + 1);
+            },
+          );
+        };
+
+        let provider = getVar('authProvider');
+        let clientId = getVar('cognitoClientId');
+
+        if (!provider || (provider === 'cognito' && !clientId)) {
+          pm.sendRequest({ url: `${baseUrl}/auth/config`, method: 'GET' }, (err, res) => {
+            if (!err && res && res.code === 200) {
+              try {
+                const cfg = res.json();
+                if (cfg.provider) {
+                  provider = cfg.provider;
+                  setVar('authProvider', cfg.provider);
+                }
+                if (cfg.cognito && cfg.cognito.clientId) {
+                  clientId = cfg.cognito.clientId;
+                  setVar('cognitoClientId', cfg.cognito.clientId);
+                }
+              } catch (_e) {}
+            }
+            loginRole(provider || 'jwt', clientId, 0);
+          });
+        } else {
+          loginRole(provider, clientId, 0);
+        }
+      })();
+    language: text/javascript

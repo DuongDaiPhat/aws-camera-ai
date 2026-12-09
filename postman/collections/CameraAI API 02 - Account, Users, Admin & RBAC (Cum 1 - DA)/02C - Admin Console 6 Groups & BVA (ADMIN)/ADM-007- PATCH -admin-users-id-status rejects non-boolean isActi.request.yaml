@@ -1,0 +1,19 @@
+$kind: http-request
+name: "ADM-007: PATCH /admin/users/:id/status rejects non-boolean isActive (400)"
+description: "[EP] isActive khong phai boolean -> 400."
+url: "{{orchestratorBaseUrl}}/admin/users/00000000-0000-4000-8000-000000000999/status"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "isActive": "invalid"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 10000

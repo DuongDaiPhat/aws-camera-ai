@@ -1,0 +1,4 @@
+$kind: collection
+name: 04C - Edge AI (:8000) M1 Face Gate, Embed, Sync & Match
+description: "Kiem thu Edge AI :8000 (Local Edge AI loopback fallback khi Staging Edge AI :8000 nam trong VPC private): X-Internal-Token 401, non-image, BVA quality thresholds (79px vs 80px, det 0.89 vs >=0.90, blurry, 2-face tailgating, 0 faces), /face/embed, /face/collection/sync, /face/match."
+order: 3000

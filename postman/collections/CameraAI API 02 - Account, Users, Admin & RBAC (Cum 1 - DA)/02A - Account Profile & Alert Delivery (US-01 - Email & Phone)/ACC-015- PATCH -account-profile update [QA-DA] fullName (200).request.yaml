@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ACC-015: PATCH /account/profile update [QA-DA] fullName (200)"
+description: "[StateTransition] Cap nhat fullName voi tien to [QA-DA]."
+url: "{{orchestratorBaseUrl}}/account/profile"
+method: PATCH
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fullName": "[QA-DA] Temp Profile Name"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Updated fullName returned', () => {
+        pm.expect(pm.response.json().fullName).to.eql('[QA-DA] Temp Profile Name');
+      });
+    language: text/javascript
+order: 24000

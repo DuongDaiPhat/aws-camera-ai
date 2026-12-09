@@ -1,0 +1,31 @@
+$kind: http-request
+name: "USER-002: GET /users?page=1&pageSize=20 as ADMIN returns 200"
+description: "[HappyPath] ADMIN doc danh sach user co phan trang."
+url: "{{orchestratorBaseUrl}}/users?page=1&pageSize=20"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+queryParams:
+  page: "1"
+  pageSize: "20"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Paginated users schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array').and.not.empty;
+        pm.expect(b.meta).to.be.an('object');
+        pm.expect(b.meta.page).to.eql(1);
+        pm.expect(b.meta.pageSize).to.eql(20);
+        pm.expect(b.meta.total).to.be.a('number').and.at.least(1);
+        const u = b.data[0];
+        pm.expect(u.id).to.match(/^[0-9a-f-]{36}$/i);
+        pm.expect(u.email).to.be.a('string');
+        pm.expect(['ADMIN', 'CAREGIVER', 'VIEWER']).to.include(u.role);
+        const adminEmail = (pm.variables.get('adminEmail') || '').toLowerCase();
+        const me = b.data.find((x) => x.email && x.email.toLowerCase() === adminEmail);
+        if (me && me.id) pm.collectionVariables.set('ownerUserId', me.id);
+      });
+    language: text/javascript
+order: 2000

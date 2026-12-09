@@ -1,0 +1,18 @@
+$kind: http-request
+name: "ZONE-010 (API-C2-032): Cross-household Caregiver B cannot PATCH Caregiver A zone (403)"
+url: "{{orchestratorBaseUrl}}/zones/{{createdZoneId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtCaregiverBToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Cross Household Hack"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Caregiver B denied (403)', () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 10000

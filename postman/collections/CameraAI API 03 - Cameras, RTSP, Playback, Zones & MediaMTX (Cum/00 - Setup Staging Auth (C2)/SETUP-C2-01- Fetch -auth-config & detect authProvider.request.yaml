@@ -1,0 +1,18 @@
+$kind: http-request
+name: "SETUP-C2-01: Fetch /auth/config & detect authProvider"
+url: "{{orchestratorBaseUrl}}/auth/config"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200 on /auth/config', () => pm.response.to.have.status(200));
+      pm.test('Valid auth config returned', () => {
+        const b = pm.response.json();
+        pm.expect(['jwt', 'cognito']).to.include(b.provider);
+        pm.collectionVariables.set('authProvider', b.provider);
+        if (b.cognito && b.cognito.clientId) {
+          pm.collectionVariables.set('cognitoClientId', b.cognito.clientId);
+        }
+      });
+    language: text/javascript
+order: 1000

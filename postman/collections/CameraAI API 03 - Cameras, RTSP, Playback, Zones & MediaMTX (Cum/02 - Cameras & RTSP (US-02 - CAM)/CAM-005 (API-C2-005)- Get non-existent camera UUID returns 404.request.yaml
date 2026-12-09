@@ -1,0 +1,11 @@
+$kind: http-request
+name: "CAM-005 (API-C2-005): Get non-existent camera UUID returns 404"
+url: "{{orchestratorBaseUrl}}/cameras/00000000-0000-4000-8000-000000000999"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 5000

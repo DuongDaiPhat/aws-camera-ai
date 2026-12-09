@@ -1,0 +1,24 @@
+$kind: http-request
+name: "API-C3-055: POST /face/collection/sync version downgrade v1 returns 409 COLLECTION_VERSION_CONFLICT"
+url: "{{aiBaseUrl}}/face/collection/sync"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "ownerScopeId": "{{faceTestScopeId}}",
+      "version": 1,
+      "modelVersion": "{{faceModelVersion}}",
+      "embeddingDim": 128,
+      "faces": []
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+      pm.test('Detail is COLLECTION_VERSION_CONFLICT', () => pm.expect(pm.response.json().detail).to.eql('COLLECTION_VERSION_CONFLICT'));
+    language: text/javascript
+order: 22000

@@ -1,0 +1,24 @@
+$kind: http-request
+name: "CLOUD-005 (API-C5-044): POST /internal/notifications/:id/claim rejects forbidNonWhitelisted extra field (400)"
+url: "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999/claim"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "claimId": "00000000-0000-4000-8000-000000000991",
+      "eventId": "00000000-0000-4000-8000-000000000992",
+      "expectedEventVersion": 1,
+      "extraProp": "bad"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Rejects extraProp', () => pm.expect(pm.response.text()).to.include('extraProp'));
+    language: text/javascript
+order: 5000

@@ -1,0 +1,16 @@
+$kind: http-request
+name: "HOUSEHOLD-007: GET /household/escalation-rules as CAREGIVER_A returns 200"
+url: "{{orchestratorBaseUrl}}/household/escalation-rules"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Household escalation rules returned', () => {
+        const b = pm.response.json();
+        pm.expect(b.data || b).to.be.an('array');
+      });
+    language: text/javascript
+order: 8000

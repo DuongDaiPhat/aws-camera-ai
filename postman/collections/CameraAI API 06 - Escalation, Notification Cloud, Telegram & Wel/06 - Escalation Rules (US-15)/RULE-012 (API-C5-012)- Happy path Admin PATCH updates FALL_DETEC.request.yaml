@@ -1,0 +1,34 @@
+$kind: http-request
+name: "RULE-012 (API-C5-012): Happy path Admin PATCH updates FALL_DETECTED (200) & increments version"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{ruleUpdateBody}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const tLow = Number(pm.collectionVariables.get('origFallTLow'));
+      const tHigh = Number(pm.collectionVariables.get('origFallTHigh'));
+      const origWait = Number(pm.collectionVariables.get('origFallTWaitSeconds'));
+      const tempWait = origWait === 61 ? 62 : 61;
+      const highWaitRaw = pm.collectionVariables.get('origFallHighWaitSeconds');
+      const highWait = highWaitRaw === 'null' ? null : Number(highWaitRaw);
+      const ver = Number(pm.collectionVariables.get('origFallVersion'));
+      const payload = { tLow, tHigh, tWaitSeconds: tempWait, expectedVersion: ver };
+      if (highWait !== null && highWait < tempWait) payload.highWaitSeconds = highWait;
+      pm.variables.set('ruleUpdateBody', JSON.stringify(payload));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Version incremented and saved for restore', () => {
+        const b = pm.response.json();
+        pm.expect(b.version).to.be.above(Number(pm.collectionVariables.get('origFallVersion')));
+        pm.collectionVariables.set('updatedFallVersion', String(b.version));
+      });
+    language: text/javascript
+order: 12000

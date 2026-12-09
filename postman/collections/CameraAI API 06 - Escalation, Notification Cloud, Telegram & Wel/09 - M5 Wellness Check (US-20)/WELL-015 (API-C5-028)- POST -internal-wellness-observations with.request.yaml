@@ -1,0 +1,29 @@
+$kind: http-request
+name: "WELL-015 (API-C5-028): POST /internal/wellness-observations without X-Internal-Token returns 401"
+url: "{{orchestratorBaseUrl}}/internal/wellness-observations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "observationId": "33333333-3333-4333-8333-444444444401",
+      "ownerUserId": "11111111-1111-4111-8111-111111111111",
+      "residentUserId": "22222222-2222-4222-8222-222222222222",
+      "knownFaceId": "dd3657f8-dc20-4b90-8848-057c96849502",
+      "identityEventId": "33333333-3333-4333-8333-444444444402",
+      "cameraId": "22222222-2222-2222-2222-222222222221",
+      "sourceSessionId": "qa-nhan-sess-1",
+      "trackId": "qa-nhan-trk-1",
+      "kind": "MOTION",
+      "observedAt": "{{obsNowIso}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.variables.set('obsNowIso', new Date().toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 17000

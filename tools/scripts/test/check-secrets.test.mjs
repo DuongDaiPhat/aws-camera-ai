@@ -17,11 +17,28 @@ describe('check-secrets scanner', () => {
   it('chặn file Postman environment/globals/dump thật nhưng cho phép collection và file example', () => {
     assert.ok(checkFileName('postman/environments/local.postman_environment.json'));
     assert.ok(checkFileName('staging.postman_environment.json'));
+    assert.ok(checkFileName('postman/environments/CameraAI - Dev (Localhost).environment.yaml'));
+    assert.ok(checkFileName('postman/environments/CameraAI - Staging (AWS EC2).environment.yaml'));
     assert.ok(checkFileName('postman/globals.postman_globals.json'));
     assert.ok(checkFileName('backup.postman_dump.json'));
 
-    assert.equal(checkFileName('postman/environments/local.example.postman_environment.json'), null);
+    assert.equal(
+      checkFileName('postman/environments/local.example.postman_environment.json'),
+      null,
+    );
+    assert.equal(
+      checkFileName(
+        'postman/environments/CameraAI - Staging (AWS EC2) [TEMPLATE].environment.yaml',
+      ),
+      null,
+    );
     assert.equal(checkFileName('postman/collections/auth.postman_collection.json'), null);
+    assert.equal(
+      checkFileName(
+        'postman/collections/CameraAI API 00 - Health & Smoke (Cum 1 - DA)/.resources/definition.yaml',
+      ),
+      null,
+    );
   });
 
   it('cho phép collection và environment mẫu dùng biến {{...}} hoặc giá trị rỗng', () => {
@@ -38,6 +55,25 @@ describe('check-secrets scanner', () => {
       [],
     );
 
+    const cleanYamlCollectionLines = [
+      { lineNumber: 1, line: 'variables:' },
+      { lineNumber: 2, line: '  adminPassword: ""' },
+      { lineNumber: 3, line: '  accessToken: ""' },
+      { lineNumber: 4, line: 'headers:' },
+      { lineNumber: 5, line: '  Authorization: Bearer {{accessToken}}' },
+      { lineNumber: 6, line: 'scripts:' },
+      { lineNumber: 7, line: '  - type: http:beforeRequest' },
+      { lineNumber: 8, line: '    code: |-' },
+      { lineNumber: 9, line: '      const body = { password: userPass };' },
+    ];
+    assert.deepEqual(
+      checkContentLines(
+        cleanYamlCollectionLines,
+        'postman/collections/CameraAI API 00/.resources/definition.yaml',
+      ),
+      [],
+    );
+
     const cleanEnvExampleLines = [
       { lineNumber: 1, line: '"key": "testUserPassword",' },
       { lineNumber: 2, line: '"value": "",' },
@@ -48,6 +84,21 @@ describe('check-secrets scanner', () => {
       checkContentLines(
         cleanEnvExampleLines,
         'postman/environments/local.example.postman_environment.json',
+      ),
+      [],
+    );
+
+    const cleanYamlEnvTemplateLines = [
+      { lineNumber: 1, line: 'values:' },
+      { lineNumber: 2, line: '  - key: adminPassword' },
+      { lineNumber: 3, line: "    value: ''" },
+      { lineNumber: 4, line: '  - key: internalToken' },
+      { lineNumber: 5, line: "    value: '<your-internal-token>'" },
+    ];
+    assert.deepEqual(
+      checkContentLines(
+        cleanYamlEnvTemplateLines,
+        'postman/environments/CameraAI - Staging (AWS EC2) [TEMPLATE].environment.yaml',
       ),
       [],
     );
@@ -75,5 +126,23 @@ describe('check-secrets scanner', () => {
       'postman/environments/local.example.postman_environment.json',
     );
     assert.equal(envPasswordViolations.length, 1);
+
+    const yamlEnvPasswordViolations = checkContentLines(
+      [
+        { lineNumber: 2, line: '  - key: adminPassword' },
+        { lineNumber: 3, line: '    value: SuperSecretPass!99' },
+      ],
+      'postman/environments/CameraAI - Dev (Localhost) [TEMPLATE].environment.yaml',
+    );
+    assert.equal(yamlEnvPasswordViolations.length, 1);
+
+    const yamlCollectionSecretViolations = checkContentLines(
+      [
+        { lineNumber: 1, line: 'variables:' },
+        { lineNumber: 2, line: '  internalToken: my-real-internal-secret' },
+      ],
+      'postman/collections/CameraAI API 00/.resources/definition.yaml',
+    );
+    assert.equal(yamlCollectionSecretViolations.length, 1);
   });
 });

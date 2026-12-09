@@ -1,0 +1,36 @@
+$kind: http-request
+name: "EVT-009E: POST /internal/events/:id/ai-result same resultId with changed payload returns 409"
+url: "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "{{aiResultId}}",
+      "eventId": "{{sosEventId}}",
+      "observationId": "obs-postman-changed",
+      "revision": 1,
+      "module": "M5_WELLNESS",
+      "modelVersion": "wellness-v1",
+      "processedAt": "{{poseNowIso}}",
+      "results": [],
+      "error": {
+        "code": "TIMEOUT",
+        "message": "{{stagingPrefix}} Postman QA conflict check"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+      pm.test('Idempotency conflict code valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.error.code).to.eql('IDEMPOTENCY_CONFLICT');
+        pm.expect(b.error.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 16000

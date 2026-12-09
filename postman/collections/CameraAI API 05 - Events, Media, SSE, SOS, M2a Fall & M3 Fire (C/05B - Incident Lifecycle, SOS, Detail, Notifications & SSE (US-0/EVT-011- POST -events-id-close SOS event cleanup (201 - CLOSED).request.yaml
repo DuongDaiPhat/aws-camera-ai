@@ -1,0 +1,30 @@
+$kind: http-request
+name: "EVT-011: POST /events/:id/close SOS event cleanup (201 -> CLOSED)"
+description: "OpenAPI Drift: EventsController.closeEvent thieu @HttpCode(200) nen NestJS tra 201 thay vi 200. Dong su kien SOS [QA-LONG] ve CLOSED de giu Staging Dashboard sach."
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "{{stagingPrefix}} Closed automatically by Postman Gate 3 cleanup"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201 (NestJS missing @HttpCode(200) drift)', () => pm.response.to.have.status(201));
+      pm.test('SOS event transitioned to CLOSED with valid ConfirmationResponseDto', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.eventId).to.eql(pm.collectionVariables.get('sosEventId'));
+        pm.expect(b.phase).to.eql('EMERGENCY');
+        pm.expect(b.response).to.eql('ACKNOWLEDGED');
+        pm.expect(b.channel).to.eql('DASHBOARD');
+        pm.expect(b.resultingStatus).to.eql('CLOSED');
+        pm.expect(b.respondedAt).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 24000

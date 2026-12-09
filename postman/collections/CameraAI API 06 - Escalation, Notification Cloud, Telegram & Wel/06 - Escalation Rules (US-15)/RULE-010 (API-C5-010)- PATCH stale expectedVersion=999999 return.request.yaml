@@ -1,0 +1,23 @@
+$kind: http-request
+name: "RULE-010 (API-C5-010): PATCH stale expectedVersion=999999 returns 409 Conflict"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tLow": 0.55,
+      "tHigh": 0.75,
+      "tWaitSeconds": 60,
+      "expectedVersion": 999999
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+      pm.test('Conflict error returned', () => pm.expect(pm.response.text()).to.include('RULE_VERSION_CONFLICT'));
+    language: text/javascript
+order: 10000

@@ -1,0 +1,18 @@
+$kind: http-request
+name: "API-C3-066: Verify [QA-PHAT] cleanup - GET /known-faces has zero [QA-PHAT] records (200)"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: GET
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Zero [QA-PHAT] faces remain in Household A', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        const leftover = b.data.filter((item) => typeof item.personName === 'string' && item.personName.startsWith('[QA-PHAT]'));
+        pm.expect(leftover).to.eql([]);
+      });
+    language: text/javascript
+order: 12000

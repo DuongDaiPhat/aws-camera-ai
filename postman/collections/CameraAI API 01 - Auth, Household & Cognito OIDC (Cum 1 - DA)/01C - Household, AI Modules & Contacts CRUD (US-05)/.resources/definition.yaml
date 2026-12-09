@@ -1,0 +1,3 @@
+$kind: collection
+description: Kiem tra Household Snapshot, AI Modules toggles (CAREGIVER_A), Contacts CRUD ([QA-DA] + cleanup), BVA, EP va forbidNonWhitelisted.
+order: 3000

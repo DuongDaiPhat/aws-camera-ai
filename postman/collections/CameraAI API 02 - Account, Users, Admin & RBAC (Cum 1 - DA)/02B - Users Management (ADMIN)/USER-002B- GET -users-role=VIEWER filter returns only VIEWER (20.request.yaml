@@ -1,0 +1,22 @@
+$kind: http-request
+name: "USER-002B: GET /users?role=VIEWER filter returns only VIEWER (200)"
+description: "[EP] Loc theo role=VIEWER chi tra ve user co role=VIEWER."
+url: "{{orchestratorBaseUrl}}/users?page=1&pageSize=20&role=VIEWER"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+queryParams:
+  page: "1"
+  pageSize: "20"
+  role: VIEWER
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('All returned users have role VIEWER', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        for (const u of b.data) pm.expect(u.role).to.eql('VIEWER');
+      });
+    language: text/javascript
+order: 3000

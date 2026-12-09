@@ -1,0 +1,36 @@
+$kind: http-request
+name: "EVT-009C: POST /internal/events/:id/ai-result unknown eventId returns 404"
+url: "{{orchestratorBaseUrl}}/internal/events/00000000-0000-4000-8000-000000000999/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "00000000-0000-4000-8000-000000000103",
+      "eventId": "00000000-0000-4000-8000-000000000999",
+      "observationId": "obs-not-found",
+      "revision": 1,
+      "module": "M5_WELLNESS",
+      "modelVersion": "wellness-v1",
+      "processedAt": "2026-10-18T00:00:00.000Z",
+      "results": [],
+      "error": {
+        "code": "TIMEOUT",
+        "message": "Not found check"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+      pm.test('Error code is EVENT_NOT_FOUND', () => {
+        const b = pm.response.json();
+        pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');
+        pm.expect(b.error.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 14000

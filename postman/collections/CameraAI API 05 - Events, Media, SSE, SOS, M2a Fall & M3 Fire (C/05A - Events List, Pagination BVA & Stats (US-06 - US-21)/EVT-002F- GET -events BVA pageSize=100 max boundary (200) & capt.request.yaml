@@ -1,0 +1,23 @@
+$kind: http-request
+name: "EVT-002F: GET /events BVA pageSize=100 max boundary (200) & capture mediaEventId [API-PAGE-005]"
+url: "{{orchestratorBaseUrl}}/events?page=1&pageSize=100"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  page: "1"
+  pageSize: "100"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('BVA pageSize=100 meta and length valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array').with.lengthOf.at.most(100);
+        pm.expect(b.meta.pageSize).to.eql(100);
+        pm.expect(b.meta.totalPages).to.eql(Math.ceil(b.meta.total / 100));
+        const withThumb = b.data.find((e) => Boolean(e.thumbnailUrl));
+        if (withThumb) pm.collectionVariables.set('mediaEventId', withThumb.id);
+      });
+    language: text/javascript
+order: 7000

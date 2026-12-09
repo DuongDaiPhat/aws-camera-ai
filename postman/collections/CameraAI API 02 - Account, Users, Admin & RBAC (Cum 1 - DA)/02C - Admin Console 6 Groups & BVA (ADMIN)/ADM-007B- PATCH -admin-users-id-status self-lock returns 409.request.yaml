@@ -1,0 +1,19 @@
+$kind: http-request
+name: "ADM-007B: PATCH /admin/users/:id/status self-lock returns 409"
+description: "[StateTransition] ADMIN khong the tu khoa tai khoan dang dang nhap -> 409."
+url: "{{orchestratorBaseUrl}}/admin/users/{{ownerUserId}}/status"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "isActive": false
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 11000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "RULE-006 (API-C5-006): PATCH rejects tLow > tHigh (400)"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tLow": 0.9,
+      "tHigh": 0.5,
+      "tWaitSeconds": 60,
+      "expectedVersion": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is INVALID_THRESHOLD', () => pm.expect(pm.response.text()).to.include('INVALID_THRESHOLD'));
+    language: text/javascript
+order: 6000

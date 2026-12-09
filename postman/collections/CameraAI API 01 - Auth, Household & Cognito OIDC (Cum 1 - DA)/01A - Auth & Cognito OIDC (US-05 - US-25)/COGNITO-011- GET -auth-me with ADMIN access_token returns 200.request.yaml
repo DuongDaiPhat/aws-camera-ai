@@ -1,0 +1,21 @@
+$kind: http-request
+name: "COGNITO-011: GET /auth/me with ADMIN access_token returns 200"
+url: "{{orchestratorBaseUrl}}/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('ADMIN profile valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.email).to.be.a('string').and.include('@');
+        pm.expect(b.role).to.eql('ADMIN');
+        pm.expect(b.isActive).to.eql(true);
+        pm.collectionVariables.set('ownerUserId', b.id);
+        pm.environment.set('ownerUserId', b.id);
+      });
+    language: text/javascript
+order: 17000

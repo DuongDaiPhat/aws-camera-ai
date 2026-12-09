@@ -1,0 +1,19 @@
+$kind: http-request
+name: "ISOLATION-003: CAREGIVER_B PATCH /cameras/:householdACameraId returns 403 Forbidden"
+description: "[Isolation] ResourceAccessGuard chan Ho B sua camera cua Ho A voi 403."
+url: "{{orchestratorBaseUrl}}/cameras/{{householdACameraId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{caregiverBAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Unauthorized Rename"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 19000

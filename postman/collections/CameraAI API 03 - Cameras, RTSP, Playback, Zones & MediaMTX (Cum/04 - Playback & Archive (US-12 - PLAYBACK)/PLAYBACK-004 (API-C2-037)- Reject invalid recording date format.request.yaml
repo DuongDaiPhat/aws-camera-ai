@@ -1,0 +1,13 @@
+$kind: http-request
+name: "PLAYBACK-004 (API-C2-037): Reject invalid recording date format (400)"
+url: "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/recordings?date=not-a-date"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+queryParams:
+  date: not-a-date
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 4000

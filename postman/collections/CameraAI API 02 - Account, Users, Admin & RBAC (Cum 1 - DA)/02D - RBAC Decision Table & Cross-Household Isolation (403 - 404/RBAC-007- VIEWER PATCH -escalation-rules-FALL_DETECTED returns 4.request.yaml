@@ -1,0 +1,22 @@
+$kind: http-request
+name: "RBAC-007: VIEWER PATCH /escalation-rules/FALL_DETECTED returns 403"
+description: "[DecisionTable] VIEWER bi chan 403 khi sua escalation rules."
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PATCH
+headers:
+  Authorization: Bearer {{viewerAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tLow": 0.55,
+      "tHigh": 0.75,
+      "tWaitSeconds": 60,
+      "expectedVersion": 1
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 7000

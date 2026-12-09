@@ -1,0 +1,15 @@
+$kind: http-request
+name: "API-C3-029: GET /internal/cloud/face-jobs/:id non-UUID jobId returns 400"
+url: "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/not-a-uuid"
+method: GET
+headers:
+  X-Internal-Token: "{{internalToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Validation error mentions uuid', () => {
+        pm.expect(JSON.stringify(pm.response.json()).toLowerCase()).to.include('uuid');
+      });
+    language: text/javascript
+order: 17000

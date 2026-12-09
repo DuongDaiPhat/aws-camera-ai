@@ -1,0 +1,55 @@
+$kind: collection
+name: CameraAI API 04 - Known Faces, M1 Face AI & Cloud Face Jobs (Cum 3 - Phat)
+description: Bo kiem thu API Cum 3 (Phat - Known Faces, M1 Face Gate Edge AI :8000, Internal AI Result & Cloud Face Jobs). Tuan thu NFR-09 (khong hardcode secret/path), idempotent voi tien to [QA-PHAT] va cleanup DELETE.
+variables:
+  orchestratorBaseUrl: http://localhost:3001/api/v1
+  aiBaseUrl: http://localhost:8000
+  accessToken: ""
+  caregiverAAccessToken: ""
+  caregiverBAccessToken: ""
+  viewerAccessToken: ""
+  effectiveCaregiverAToken: ""
+  internalToken: ""
+  aiInternalToken: ""
+  faceModelVersion: yunet-2023mar-sface-2021dec
+  faceImagePath: ""
+  faceFrontPath: ""
+  faceHalfLeftPath: ""
+  faceHalfRightPath: ""
+  faceLeftPath: ""
+  faceRightPath: ""
+  blankImagePath: ""
+  invalidImageFilePath: ""
+  truncatedJpegPath: ""
+  oversizedImagePath: ""
+  webpImagePath: ""
+  faceTooSmallImagePath: ""
+  face80pxPassImagePath: ""
+  faceLowDetImagePath: ""
+  faceBlurryImagePath: ""
+  faceTwoFacesImagePath: ""
+  createdKnownFaceId: ""
+  createdKnownFaceName: ""
+  createdMultiFaceId1: ""
+  createdMultiFaceId2: ""
+  createdWebpFaceId: ""
+  qaSosEventId: ""
+  aiResultId: ""
+  aiRequestId: ""
+  aiResultObsId: ""
+  staleResultId: ""
+  terminalResultId: ""
+  oversizedMetaStr: ""
+  faceTestScopeId: 00000000-0000-4000-8000-000000000099
+  faceEmbedBase64: ""
+  firstKnownFacePostAt: ""
+  runNonce: ""
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      const caregiverTok = pm.environment.get('caregiverAAccessToken') || pm.collectionVariables.get('caregiverAAccessToken') || pm.environment.get('accessToken') || pm.collectionVariables.get('accessToken') || '';
+      if (caregiverTok) pm.collectionVariables.set('effectiveCaregiverAToken', caregiverTok);
+      if (!pm.collectionVariables.get('runNonce')) {
+        pm.collectionVariables.set('runNonce', Math.random().toString(36).slice(2, 8));
+      }
+    language: text/javascript

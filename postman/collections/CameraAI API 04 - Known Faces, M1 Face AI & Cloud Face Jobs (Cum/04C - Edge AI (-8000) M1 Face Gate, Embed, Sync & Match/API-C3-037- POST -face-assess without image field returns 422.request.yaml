@@ -1,0 +1,20 @@
+$kind: http-request
+name: "API-C3-037: POST /face/assess without image field returns 422"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content: []
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Validation detail array mentions image', () => {
+        const d = pm.response.json().detail;
+        pm.expect(d).to.be.an('array');
+        pm.expect(d.some((e) => Array.isArray(e.loc) && e.loc.includes('image'))).to.eql(true);
+      });
+    language: text/javascript
+order: 4000

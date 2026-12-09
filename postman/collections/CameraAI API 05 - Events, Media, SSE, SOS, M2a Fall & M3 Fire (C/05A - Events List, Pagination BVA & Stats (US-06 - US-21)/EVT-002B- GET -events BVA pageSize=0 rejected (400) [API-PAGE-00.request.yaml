@@ -1,0 +1,24 @@
+$kind: http-request
+name: "EVT-002B: GET /events BVA pageSize=0 rejected (400) [API-PAGE-001]"
+url: "{{orchestratorBaseUrl}}/events?page=1&pageSize=0"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  page: "1"
+  pageSize: "0"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('BadRequest error structure valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode).to.eql(400);
+        pm.expect(b.error).to.eql('Bad Request');
+        pm.expect(b.message).to.not.be.undefined;
+        const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);
+        pm.expect(msgText.length).to.be.above(0);
+        pm.expect(msgText).to.include('pageSize');
+      });
+    language: text/javascript
+order: 3000

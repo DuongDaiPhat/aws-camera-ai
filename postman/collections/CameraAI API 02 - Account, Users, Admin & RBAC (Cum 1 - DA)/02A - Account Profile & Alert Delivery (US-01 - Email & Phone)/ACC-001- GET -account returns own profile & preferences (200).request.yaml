@@ -1,0 +1,31 @@
+$kind: http-request
+name: "ACC-001: GET /account returns own profile & preferences (200)"
+description: "[HappyPath] Lay ho so va tuy chon thong bao ca nhan cua CAREGIVER_A, luu gia tri goc de restore."
+url: "{{orchestratorBaseUrl}}/account"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Account payload valid & snapshot saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.match(/^[0-9a-f-]{36}$/i);
+        pm.expect(b.email).to.be.a('string').and.not.empty;
+        pm.expect(b.fullName).to.be.a('string').and.not.empty;
+        pm.expect(b.role).to.eql('CAREGIVER');
+        pm.expect(b.telegramLinked).to.be.a('boolean');
+        pm.expect(b.inAppAlerts).to.be.a('boolean');
+        pm.expect(b.soundAlerts).to.be.a('boolean');
+        pm.expect(b.telegramAlerts).to.be.a('boolean');
+        pm.expect(b.authProvider).to.eql('cognito');
+        pm.collectionVariables.set('origFullName', b.fullName);
+        pm.collectionVariables.set('origAccountPhone', b.phone || '');
+        pm.collectionVariables.set('origInAppAlerts', String(b.inAppAlerts));
+        pm.collectionVariables.set('origSoundAlerts', String(b.soundAlerts));
+        pm.collectionVariables.set('origTelegramAlerts', String(b.telegramAlerts));
+        pm.collectionVariables.set('toggledSoundAlerts', String(!b.soundAlerts));
+      });
+    language: text/javascript
+order: 1000

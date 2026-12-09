@@ -1,0 +1,18 @@
+$kind: http-request
+name: "WELL-013 (API-C5-026): POST /wellness-checks/:id/confirm without token returns 401"
+url: "{{orchestratorBaseUrl}}/wellness-checks/00000000-0000-4000-8000-000000000999/confirm"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "commandId": "00000000-0000-4000-8000-000000000998",
+      "response": "IM_OK"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 15000

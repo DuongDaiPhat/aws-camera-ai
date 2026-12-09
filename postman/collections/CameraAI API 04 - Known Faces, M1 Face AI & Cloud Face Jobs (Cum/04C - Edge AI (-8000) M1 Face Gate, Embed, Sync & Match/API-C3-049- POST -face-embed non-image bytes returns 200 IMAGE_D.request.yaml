@@ -1,0 +1,23 @@
+$kind: http-request
+name: "API-C3-049: POST /face/embed non-image bytes returns 200 IMAGE_DECODE_FAILED"
+url: "{{aiBaseUrl}}/face/embed"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{invalidImageFilePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Error code is IMAGE_DECODE_FAILED', () => {
+        const b = pm.response.json();
+        pm.expect(b.embeddingBase64).to.eql(null);
+        pm.expect(b.error.code).to.eql('IMAGE_DECODE_FAILED');
+      });
+    language: text/javascript
+order: 16000

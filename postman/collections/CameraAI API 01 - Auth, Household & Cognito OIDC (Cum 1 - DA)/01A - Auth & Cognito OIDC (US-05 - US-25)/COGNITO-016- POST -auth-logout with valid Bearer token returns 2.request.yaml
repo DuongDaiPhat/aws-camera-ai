@@ -1,0 +1,11 @@
+$kind: http-request
+name: "COGNITO-016: POST /auth/logout with valid Bearer token returns 204"
+url: "{{orchestratorBaseUrl}}/auth/logout"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 204', () => pm.response.to.have.status(204));
+    language: text/javascript
+order: 22000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "API-C3-026: Cleanup close [QA-PHAT] SOS event (POST /events/:id/close -> 201)"
+url: "{{orchestratorBaseUrl}}/events/{{qaSosEventId}}/close"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "[QA-PHAT] Cleanup test SOS event"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('SOS event transitioned to CLOSED', () => {
+        const b = pm.response.json();
+        pm.expect(b.resultingStatus).to.eql('CLOSED');
+      });
+    language: text/javascript
+order: 13000

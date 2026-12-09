@@ -1,0 +1,26 @@
+$kind: http-request
+name: "EVT-010C: POST /events/:id/confirm on WELLNESS_TIMEOUT (SOS) returns 409"
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}/confirm"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "response": "IM_OK",
+      "note": "{{stagingPrefix}} SOS confirm conflict check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+      pm.test('Conflict error on WELLNESS_TIMEOUT confirm valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode).to.eql(409);
+        pm.expect(b.error).to.eql('Conflict');
+        pm.expect(b.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 19000

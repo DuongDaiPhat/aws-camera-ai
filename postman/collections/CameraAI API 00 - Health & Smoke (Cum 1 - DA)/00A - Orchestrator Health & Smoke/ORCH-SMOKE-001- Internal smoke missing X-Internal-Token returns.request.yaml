@@ -1,0 +1,17 @@
+$kind: http-request
+name: "ORCH-SMOKE-001: Internal smoke missing X-Internal-Token returns 401"
+description: "[AuthN] Thieu header X-Internal-Token -> 401 INVALID_INTERNAL_TOKEN."
+url: "{{orchestratorBaseUrl}}/internal/smoke"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error code is INVALID_INTERNAL_TOKEN', () => {
+        const b = pm.response.json();
+        pm.expect(b.error).to.be.an('object');
+        pm.expect(b.error.code).to.eql('INVALID_INTERNAL_TOKEN');
+        pm.expect(b.error.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 3000

@@ -1,0 +1,24 @@
+$kind: http-request
+name: "REK-API-010: POST /known-faces duplicate personName returns 409 KNOWN_FACE_NAME_EXISTS"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "{{createdKnownFaceName}}"
+    - type: file
+      key: images
+      src: "{{faceImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+      pm.test('Error code is KNOWN_FACE_NAME_EXISTS', () => {
+        pm.expect(pm.response.json().error.code).to.eql('KNOWN_FACE_NAME_EXISTS');
+      });
+    language: text/javascript
+order: 14000

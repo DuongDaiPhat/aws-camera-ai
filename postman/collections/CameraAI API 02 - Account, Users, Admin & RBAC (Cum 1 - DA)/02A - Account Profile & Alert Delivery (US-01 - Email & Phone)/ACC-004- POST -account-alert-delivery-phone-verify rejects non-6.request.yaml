@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'ACC-004: POST /account/alert-delivery/phone/verify rejects non-6-digit "123" (400)'
+description: "[BVA] Ma OTP 3 chu so -> 400."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/phone/verify"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "123"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 4000

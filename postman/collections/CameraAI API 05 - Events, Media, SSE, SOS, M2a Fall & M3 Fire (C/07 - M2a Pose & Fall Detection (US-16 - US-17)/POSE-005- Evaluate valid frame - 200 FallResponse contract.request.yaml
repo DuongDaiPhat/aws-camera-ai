@@ -1,0 +1,57 @@
+$kind: http-request
+name: "POSE-005: Evaluate valid frame -> 200 FallResponse contract"
+url: "{{aiBaseUrl}}/pose/fall"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: trackId
+      value: pm-track-1
+    - type: text
+      key: cameraSlug
+      value: "{{cameraSlug}}"
+    - type: text
+      key: sourceSessionId
+      value: pm-session-1
+    - type: text
+      key: frameId
+      value: "{{poseFrameId}}"
+    - type: text
+      key: frameTimestamp
+      value: "{{poseNowIso}}"
+    - type: text
+      key: personBoundingBox
+      value: '{"x": 0.1, "y": 0.1, "width": 0.5, "height": 0.8}'
+    - type: text
+      key: inRestArea
+      value: "false"
+    - type: file
+      key: image
+      src: "{{poseImagePath}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("poseNowIso", new Date().toISOString());
+      pm.collectionVariables.set("poseFrameId", "pm-pose-" + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('FallResponse contract valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.trackId).to.eql('pm-track-1');
+        pm.expect(b.sourceSessionId).to.eql('pm-session-1');
+        pm.expect(['MONITORING', 'CANDIDATE', 'CONFIRMED', 'CANCELLED']).to.include(b.state);
+        pm.expect(b.poseAvailable).to.be.a('boolean');
+        pm.expect(b.modelVersion).to.be.a('string').and.not.empty;
+        pm.expect(b.processedAt).to.be.a('string').and.not.empty;
+        pm.expect(b.immobileSeconds).to.be.a('number').and.at.least(0);
+        pm.expect(b.thresholdSeconds).to.be.a('number').and.at.least(1);
+        pm.expect(b.keypointsDetected).to.be.a('number').and.at.least(0);
+        pm.expect(b.error).to.eql(null);
+      });
+    language: text/javascript
+order: 6000

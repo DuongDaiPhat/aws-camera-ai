@@ -1,0 +1,4 @@
+$kind: collection
+name: 07 - M2a Pose & Fall Detection (US-16 / US-17)
+description: Kiem tra endpoint /pose/fall cua AI Service :8000 (xac thuc X-Internal-Token, validation timestamp/bbox/missing field 422, inference 200, REST_AREA, va IMAGE_DECODE_FAILED).
+order: 5000

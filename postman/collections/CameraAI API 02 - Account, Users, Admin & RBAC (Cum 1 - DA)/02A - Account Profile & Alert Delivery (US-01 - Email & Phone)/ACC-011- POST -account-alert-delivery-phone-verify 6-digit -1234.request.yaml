@@ -1,0 +1,25 @@
+$kind: http-request
+name: 'ACC-011: POST /account/alert-delivery/phone/verify 6-digit "123456" returns 200 (stub)'
+description: "[HappyPath] Kiem tra stub verify 6 chu so hop le tra 200 (xem OpenAPI Drift)."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/phone/verify"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "123456"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Phone status returned', () => {
+        const b = pm.response.json();
+        pm.expect(b.phone).to.eql('+84909888777');
+        pm.expect(b.status).to.eql('VERIFIED');
+      });
+    language: text/javascript
+order: 20000

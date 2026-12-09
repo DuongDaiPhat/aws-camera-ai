@@ -1,0 +1,23 @@
+$kind: http-request
+name: "COGNITO-004: POST /auth/cognito-token rejects unknown clientId (400 INVALID_CLIENT_ID)"
+url: "{{orchestratorBaseUrl}}/auth/cognito-token"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "invalid@camerai.local",
+      "password": "WrongPassword123!",
+      "clientId": "invalid-client-id-check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is INVALID_CLIENT_ID', () => {
+        pm.expect(pm.response.json().error.code).to.eql('INVALID_CLIENT_ID');
+      });
+    language: text/javascript
+order: 8000

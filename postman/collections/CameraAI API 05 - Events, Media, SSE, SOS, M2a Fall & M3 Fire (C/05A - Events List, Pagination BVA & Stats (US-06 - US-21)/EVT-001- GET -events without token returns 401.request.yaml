@@ -1,0 +1,19 @@
+$kind: http-request
+name: "EVT-001: GET /events without token returns 401"
+url: "{{orchestratorBaseUrl}}/events?page=1&pageSize=20"
+method: GET
+queryParams:
+  page: "1"
+  pageSize: "20"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error code is UNAUTHORIZED', () => {
+        const b = pm.response.json();
+        pm.expect(b.error).to.be.an('object');
+        pm.expect(b.error.code).to.eql('UNAUTHORIZED');
+        pm.expect(b.error.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 1000

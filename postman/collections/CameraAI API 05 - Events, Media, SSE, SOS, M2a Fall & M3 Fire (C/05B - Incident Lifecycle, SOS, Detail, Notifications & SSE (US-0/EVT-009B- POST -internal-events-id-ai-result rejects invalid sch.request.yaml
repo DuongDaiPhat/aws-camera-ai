@@ -1,0 +1,40 @@
+$kind: http-request
+name: "EVT-009B: POST /internal/events/:id/ai-result rejects invalid schemaVersion=99 (400)"
+url: "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 99,
+      "resultId": "00000000-0000-4000-8000-000000000102",
+      "eventId": "{{sosEventId}}",
+      "observationId": "obs-bad-schema",
+      "revision": 1,
+      "module": "M5_WELLNESS",
+      "modelVersion": "wellness-v1",
+      "processedAt": "2026-10-18T00:00:00.000Z",
+      "results": [],
+      "error": {
+        "code": "TIMEOUT",
+        "message": "Invalid schemaVersion check"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('BadRequest error structure valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode).to.eql(400);
+        pm.expect(b.error).to.eql('Bad Request');
+        pm.expect(b.message).to.not.be.undefined;
+        const msgText = Array.isArray(b.message) ? b.message.join(' ') : String(b.message);
+        pm.expect(msgText.length).to.be.above(0);
+        pm.expect(msgText).to.include('schemaVersion');
+      });
+    language: text/javascript
+order: 13000

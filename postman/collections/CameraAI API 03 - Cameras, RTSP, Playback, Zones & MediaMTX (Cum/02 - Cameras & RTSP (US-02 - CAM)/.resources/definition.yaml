@@ -1,0 +1,4 @@
+$kind: collection
+name: 02 - Cameras & RTSP (US-02 / CAM)
+description: AuthN/AuthZ, CRUD [QA-NHAN], masked RTSP password, BVA fps, forbidNonWhitelisted, browser-session va cleanup.
+order: 3000

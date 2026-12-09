@@ -1,0 +1,23 @@
+$kind: http-request
+name: "API-C3-012: PATCH /known-faces/:id rejects extra field (forbidNonWhitelisted -> 400)"
+url: "{{orchestratorBaseUrl}}/known-faces/{{createdKnownFaceId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "personName": "[QA-PHAT] Extra Field Update",
+      "unknownExtraField": "rejected"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is INVALID_IMAGE', () => {
+        pm.expect(pm.response.json().error.code).to.eql('INVALID_IMAGE');
+      });
+    language: text/javascript
+order: 12000

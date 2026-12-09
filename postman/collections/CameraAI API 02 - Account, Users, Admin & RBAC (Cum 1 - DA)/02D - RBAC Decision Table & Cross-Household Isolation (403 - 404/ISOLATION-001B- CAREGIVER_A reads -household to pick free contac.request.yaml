@@ -1,0 +1,29 @@
+$kind: http-request
+name: "ISOLATION-001B: CAREGIVER_A reads /household to pick free contact priority (200)"
+description: "[Isolation] Chon priority trong trong Ho A truoc khi tao [QA-DA] isolation contact."
+url: "{{orchestratorBaseUrl}}/household"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Pick free priority for isolation contact', () => {
+        const b = pm.response.json();
+        const contacts = b.contacts || [];
+        const baseUrl = pm.variables.get('orchestratorBaseUrl');
+        const token = pm.variables.get('caregiverAAccessToken');
+        const used = new Set();
+        for (const c of contacts) {
+          if (typeof c.name === 'string' && c.name.startsWith('[QA-DA]')) {
+            pm.sendRequest({ url: `${baseUrl}/household/contacts/${c.id}`, method: 'DELETE', header: { Authorization: `Bearer ${token}` } });
+          } else {
+            used.add(c.priority);
+          }
+        }
+        const free = [3, 2, 1].find((p) => !used.has(p)) || 3;
+        pm.collectionVariables.set('qaContactPriority', String(free));
+      });
+    language: text/javascript
+order: 17000

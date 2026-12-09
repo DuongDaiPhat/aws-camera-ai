@@ -1,0 +1,14 @@
+$kind: http-request
+name: "MED-007: GET {{unsignedS3ObjectUrl}} without signature returns 403 AccessDenied"
+url: "{{unsignedS3ObjectUrl}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Private bucket denies unsigned access', () => {
+        const text = pm.response.text();
+        pm.expect(text).to.include('AccessDenied');
+      });
+    language: text/javascript
+order: 7000

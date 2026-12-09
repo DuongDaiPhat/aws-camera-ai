@@ -1,0 +1,3 @@
+$kind: collection
+description: Kiem tra 6 nhom GET/PATCH /admin/* (overview, households, services, resources, audit-logs, settings), BVA & forbidNonWhitelisted.
+order: 3000

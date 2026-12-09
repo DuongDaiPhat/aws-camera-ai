@@ -1,0 +1,39 @@
+$kind: http-request
+name: "EVT-002: GET /events paginated (200) & capture eventId / mediaEventId / confirmableEventId"
+url: "{{orchestratorBaseUrl}}/events?page=1&pageSize=20"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  page: "1"
+  pageSize: "20"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Paginated events shape & meta.totalPages valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        pm.expect(b.meta).to.be.an('object');
+        pm.expect(b.meta.page).to.eql(1);
+        pm.expect(b.meta.pageSize).to.eql(20);
+        pm.expect(b.meta.total).to.be.a('number').and.at.least(0);
+        pm.expect(b.meta.totalPages).to.be.a('number').and.eql(Math.ceil(b.meta.total / 20));
+        b.data.forEach((evt) => {
+          pm.expect(evt.id).to.be.a('string').and.not.empty;
+          pm.expect(evt.eventType).to.be.a('string').and.not.empty;
+          pm.expect(evt.status).to.be.a('string').and.not.empty;
+          pm.expect(['P0', 'P1', 'P2', 'P3']).to.include(evt.priority);
+          pm.expect(evt.detectedAt).to.be.a('string').and.not.empty;
+        });
+        if (b.data.length > 0) {
+          pm.collectionVariables.set('eventId', b.data[0].id);
+          const withThumb = b.data.find((e) => Boolean(e.thumbnailUrl));
+          const nonSos = b.data.find((e) => e.eventType !== 'WELLNESS_TIMEOUT');
+          pm.collectionVariables.set('mediaEventId', (withThumb || nonSos || b.data[0]).id);
+          const confirmable = b.data.find((e) => e.status === 'NOTIFIED' && e.eventType !== 'WELLNESS_TIMEOUT');
+          if (confirmable) pm.collectionVariables.set('confirmableEventId', confirmable.id);
+        }
+      });
+    language: text/javascript
+order: 2000

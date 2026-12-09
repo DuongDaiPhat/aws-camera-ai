@@ -1,0 +1,37 @@
+$kind: http-request
+name: "FIRE-004: /fire/detect replay same frameId & timestamp -> isReplay=true (200)"
+url: "{{aiBaseUrl}}/fire/detect"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: cameraSlug
+      value: "{{cameraSlug}}"
+    - type: text
+      key: sourceSessionId
+      value: pm-fire-session
+    - type: text
+      key: frameId
+      value: "{{fireFrameId}}"
+    - type: text
+      key: frameTimestamp
+      value: "{{fireNowIso}}"
+    - type: file
+      key: image
+      src: "{{fireImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Replay detected cleanly without error', () => {
+        const b = pm.response.json();
+        pm.expect(b.frameId).to.eql(pm.collectionVariables.get('fireFrameId'));
+        pm.expect(b.isReplay).to.eql(true);
+        pm.expect(b.reason).to.eql('REPLAY');
+        pm.expect(b.error).to.eql(null);
+      });
+    language: text/javascript
+order: 7000

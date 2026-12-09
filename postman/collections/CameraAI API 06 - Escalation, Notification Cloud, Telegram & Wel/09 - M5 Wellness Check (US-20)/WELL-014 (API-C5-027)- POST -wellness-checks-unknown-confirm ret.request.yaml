@@ -1,0 +1,19 @@
+$kind: http-request
+name: "WELL-014 (API-C5-027): POST /wellness-checks/:unknown/confirm returns 404"
+url: "{{orchestratorBaseUrl}}/wellness-checks/00000000-0000-4000-8000-000000000999/confirm"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "commandId": "00000000-0000-4000-8000-000000000998",
+      "response": "IM_OK"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 16000

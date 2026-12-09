@@ -1,0 +1,52 @@
+$kind: http-request
+name: "POSE-006: Evaluate frame inside REST_AREA (inRestArea=true) never CONFIRMED"
+url: "{{aiBaseUrl}}/pose/fall"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: trackId
+      value: pm-track-rest
+    - type: text
+      key: cameraSlug
+      value: "{{cameraSlug}}"
+    - type: text
+      key: sourceSessionId
+      value: pm-session-1
+    - type: text
+      key: frameId
+      value: "{{poseFrameId}}"
+    - type: text
+      key: frameTimestamp
+      value: "{{poseNowIso}}"
+    - type: text
+      key: personBoundingBox
+      value: '{"x": 0.1, "y": 0.1, "width": 0.5, "height": 0.8}'
+    - type: text
+      key: inRestArea
+      value: "true"
+    - type: file
+      key: image
+      src: "{{poseImagePath}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("poseNowIso", new Date().toISOString());
+      pm.collectionVariables.set("poseFrameId", "pm-pose-rest-" + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('REST_AREA never returns CONFIRMED and has no error', () => {
+        const b = pm.response.json();
+        pm.expect(b.trackId).to.eql('pm-track-rest');
+        pm.expect(b.state).to.not.eql('CONFIRMED');
+        pm.expect(['MONITORING', 'CANDIDATE', 'CANCELLED']).to.include(b.state);
+        pm.expect(b.poseAvailable).to.be.a('boolean');
+        pm.expect(b.error).to.eql(null);
+      });
+    language: text/javascript
+order: 7000

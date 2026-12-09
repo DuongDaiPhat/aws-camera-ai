@@ -1,0 +1,11 @@
+$kind: http-request
+name: "HOUSEHOLD-015: DELETE /household/contacts/:id cleanup [QA-DA] contact (204)"
+url: "{{orchestratorBaseUrl}}/household/contacts/{{createdContactId}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 204', () => pm.response.to.have.status(204));
+    language: text/javascript
+order: 21000

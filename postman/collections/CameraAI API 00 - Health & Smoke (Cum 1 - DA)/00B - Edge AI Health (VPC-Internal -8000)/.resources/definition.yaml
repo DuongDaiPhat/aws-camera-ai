@@ -1,0 +1,4 @@
+$kind: collection
+name: 00B - Edge AI Health (VPC-Internal :8000)
+description: Cac endpoint truc tiep tren Edge AI EC2 (:8000). Chi goi duoc trong VPC noi bo (se Blocked/timeout neu chay tu ngoai VPC).
+order: 2000

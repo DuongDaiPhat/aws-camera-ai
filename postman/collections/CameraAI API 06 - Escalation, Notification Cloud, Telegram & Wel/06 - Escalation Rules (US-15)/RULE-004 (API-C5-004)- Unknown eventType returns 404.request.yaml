@@ -1,0 +1,11 @@
+$kind: http-request
+name: "RULE-004 (API-C5-004): Unknown eventType returns 404"
+url: "{{orchestratorBaseUrl}}/escalation-rules/UNKNOWN_EVENT_TYPE"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 4000

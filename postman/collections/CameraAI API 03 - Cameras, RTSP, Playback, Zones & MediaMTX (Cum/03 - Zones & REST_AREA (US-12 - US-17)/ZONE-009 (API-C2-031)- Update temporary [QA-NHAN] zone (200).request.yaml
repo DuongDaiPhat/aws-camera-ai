@@ -1,0 +1,25 @@
+$kind: http-request
+name: "ZONE-009 (API-C2-031): Update temporary [QA-NHAN] zone (200)"
+url: "{{orchestratorBaseUrl}}/zones/{{createdZoneId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Rest Area Updated",
+      "isEnabled": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Zone updated', () => {
+        const b = pm.response.json();
+        pm.expect(b.name).to.eql('[QA-NHAN] Rest Area Updated');
+        pm.expect(b.isEnabled).to.eql(false);
+      });
+    language: text/javascript
+order: 9000

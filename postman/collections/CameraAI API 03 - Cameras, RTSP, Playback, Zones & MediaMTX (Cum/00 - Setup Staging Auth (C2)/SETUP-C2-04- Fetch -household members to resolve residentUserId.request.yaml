@@ -1,0 +1,24 @@
+$kind: http-request
+name: "SETUP-C2-04: Fetch /household members to resolve residentUserId"
+url: "{{orchestratorBaseUrl}}/household"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200 on /household', () => pm.response.to.have.status(200));
+      pm.test('Household members list present', () => {
+        const b = pm.response.json();
+        pm.expect(b.members).to.be.an('array');
+        const viewer = b.members.find((m) => m.role === 'VIEWER') || b.members[0];
+        if (viewer && viewer.id) {
+          pm.collectionVariables.set('residentUserId', viewer.id);
+        }
+        if (Array.isArray(b.cameras) && b.cameras.length > 0) {
+          const enabledCam = b.cameras.find((c) => c.isEnabled) || b.cameras[0];
+          if (enabledCam && enabledCam.id) pm.collectionVariables.set('cameraId', enabledCam.id);
+        }
+      });
+    language: text/javascript
+order: 7000

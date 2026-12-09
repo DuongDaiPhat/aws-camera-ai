@@ -1,0 +1,28 @@
+$kind: http-request
+name: "ADM-005: GET /admin/settings as ADMIN returns 200"
+description: "[HappyPath] Cau hinh he thong, loginPolicy, technicalLimits, adminAccounts."
+url: "{{orchestratorBaseUrl}}/admin/settings"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Admin settings schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.integrations).to.be.an('object');
+        pm.expect(b.loginPolicy).to.be.an('object');
+        pm.expect(b.loginPolicy.sessionTimeoutMinutes).to.be.a('number');
+        pm.expect(b.technicalLimits).to.be.an('object');
+        pm.expect(b.technicalLimits.maxUploadMb).to.be.a('number');
+        pm.expect(b.adminAccounts).to.be.an('array').and.not.empty;
+        const adminEmail = (pm.variables.get('adminEmail') || '').toLowerCase();
+        const me = b.adminAccounts.find((x) => x.email && x.email.toLowerCase() === adminEmail);
+        if (me && me.id) pm.collectionVariables.set('ownerUserId', me.id);
+        pm.collectionVariables.set('origMaxUploadMb', String(b.technicalLimits.maxUploadMb));
+        const nextUpload = b.technicalLimits.maxUploadMb === 20 ? 21 : 20;
+        pm.collectionVariables.set('toggledMaxUploadMb', String(nextUpload));
+      });
+    language: text/javascript
+order: 7000

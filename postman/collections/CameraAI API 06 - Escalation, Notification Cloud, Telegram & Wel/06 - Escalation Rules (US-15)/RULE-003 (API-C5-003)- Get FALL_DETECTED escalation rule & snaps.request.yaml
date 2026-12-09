@@ -1,0 +1,23 @@
+$kind: http-request
+name: "RULE-003 (API-C5-003): Get FALL_DETECTED escalation rule & snapshot baseline"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('FALL_DETECTED shape valid & baseline stored', () => {
+        const b = pm.response.json();
+        pm.expect(b.eventType).to.eql('FALL_DETECTED');
+        pm.expect(b.version).to.be.a('number');
+        pm.expect(b.tWaitSeconds).to.be.a('number');
+        pm.collectionVariables.set('origFallTLow', String(b.tLow));
+        pm.collectionVariables.set('origFallTHigh', String(b.tHigh));
+        pm.collectionVariables.set('origFallTWaitSeconds', String(b.tWaitSeconds));
+        pm.collectionVariables.set('origFallHighWaitSeconds', b.highWaitSeconds === null ? 'null' : String(b.highWaitSeconds));
+        pm.collectionVariables.set('origFallVersion', String(b.version));
+      });
+    language: text/javascript
+order: 3000

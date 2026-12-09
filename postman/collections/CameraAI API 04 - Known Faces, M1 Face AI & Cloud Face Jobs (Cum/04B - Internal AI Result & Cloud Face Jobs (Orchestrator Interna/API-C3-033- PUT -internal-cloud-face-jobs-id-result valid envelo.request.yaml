@@ -1,0 +1,62 @@
+$kind: http-request
+name: "API-C3-033: PUT /internal/cloud/face-jobs/:id/result valid envelope for unknown/stale jobId returns 404"
+url: "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/00000000-0000-4000-8000-000000000999/result"
+method: PUT
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "type": "face.result",
+      "messageId": "00000000-0000-4000-8000-000000000998",
+      "correlationId": "00000000-0000-4000-8000-000000000997",
+      "occurredAt": "2026-12-07T10:00:00.000Z",
+      "payload": {
+        "jobId": "00000000-0000-4000-8000-000000000999",
+        "ownerScopeId": "00000000-0000-4000-8000-000000000996",
+        "cameraId": "00000000-0000-4000-8000-000000000995",
+        "body": {
+          "schemaVersion": 1,
+          "resultId": "00000000-0000-4000-8000-000000000998",
+          "requestId": "00000000-0000-4000-8000-000000000994",
+          "eventId": "00000000-0000-4000-8000-000000000997",
+          "observationId": "track:1:face",
+          "revision": 1,
+          "module": "M1_FACE",
+          "modelVersion": "rekognition-v7",
+          "processedAt": "2026-12-07T10:00:00.000Z",
+          "personStatus": "UNDETERMINED",
+          "matchedKnownFaceId": null,
+          "collectionVersion": 1,
+          "results": [
+            {
+              "module": "M1_FACE",
+              "label": "UNDETERMINED",
+              "confidence": null,
+              "boundingBox": null,
+              "metadata": {
+                "sourceSessionId": "cam_1_phat:1",
+                "similarity": null,
+                "confidencePolicyVersion": "rekognition-v1",
+                "provider": "rekognition",
+                "collectionVersion": 1,
+                "fellBackToLocal": false
+              }
+            }
+          ],
+          "error": null
+        }
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+      pm.test('Message indicates missing or stale face job', () => {
+        pm.expect(pm.response.json().message).to.eql('Face job missing or stale');
+      });
+    language: text/javascript
+order: 21000

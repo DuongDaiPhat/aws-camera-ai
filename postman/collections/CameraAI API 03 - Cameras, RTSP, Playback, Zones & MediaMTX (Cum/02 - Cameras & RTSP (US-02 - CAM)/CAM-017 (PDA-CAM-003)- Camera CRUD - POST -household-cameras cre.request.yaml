@@ -1,0 +1,27 @@
+$kind: http-request
+name: "CAM-017 (PDA-CAM-003): Camera CRUD - POST /household/cameras creates [QA-NHAN] camera (201)"
+url: "{{orchestratorBaseUrl}}/household/cameras"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Camera Test"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Created [QA-NHAN] camera returned & saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.name).to.eql('[QA-NHAN] Camera Test');
+        pm.expect(b.isEnabled).to.eql(false);
+        pm.collectionVariables.set('createdCameraId', b.id);
+        pm.collectionVariables.set('createdCameraSlug', b.slug);
+      });
+    language: text/javascript
+order: 18000

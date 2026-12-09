@@ -1,0 +1,37 @@
+$kind: collection
+description: "Bo kiem thu API Cum 1 (DA): Auth JWT/Cognito, OIDC Discovery/JWKS, Household Snapshot, AI Modules, Contacts CRUD ([QA-DA] + cleanup), BVA, EP, forbidNonWhitelisted."
+variables:
+  orchestratorBaseUrl: http://localhost:3001/api/v1
+  authProvider: cognito
+  cognitoAuthority: ""
+  cognitoClientId: ""
+  cognitoDomain: ""
+  cognitoRegion: ap-southeast-1
+  cognitoScope: openid email profile
+  adminEmail: ""
+  adminPassword: ""
+  caregiverAEmail: ""
+  caregiverAPassword: ""
+  caregiverBEmail: ""
+  caregiverBPassword: ""
+  viewerEmail: ""
+  viewerPassword: ""
+  unlinkedCognitoEmail: ""
+  unlinkedCognitoPassword: ""
+  accessToken: ""
+  caregiverAAccessToken: ""
+  caregiverBAccessToken: ""
+  viewerAccessToken: ""
+  unlinkedCognitoAccessToken: ""
+  cognitoDirectAccessToken: ""
+  cognitoDirectRefreshToken: ""
+  cognitoIdToken: ""
+  ownerUserId: ""
+  caregiverAUserId: ""
+  viewerUserId: ""
+  householdAOwnerId: ""
+  householdACameraId: ""
+  qaContactPriority: "3"
+  createdContactId: ""
+  origAiModulesJson: ""
+  toggledAiModulesJson: ""

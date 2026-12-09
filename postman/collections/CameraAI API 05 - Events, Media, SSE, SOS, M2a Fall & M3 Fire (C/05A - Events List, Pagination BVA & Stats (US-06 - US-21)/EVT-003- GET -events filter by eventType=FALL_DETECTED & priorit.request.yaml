@@ -1,0 +1,24 @@
+$kind: http-request
+name: "EVT-003: GET /events filter by eventType=FALL_DETECTED & priority=P1 (200)"
+url: "{{orchestratorBaseUrl}}/events?eventType=FALL_DETECTED&priority=P1"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  eventType: FALL_DETECTED
+  priority: P1
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Filtered events match eventType and priority', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        pm.expect(b.meta).to.be.an('object');
+        b.data.forEach((evt) => {
+          pm.expect(evt.eventType).to.eql('FALL_DETECTED');
+          pm.expect(evt.priority).to.eql('P1');
+        });
+      });
+    language: text/javascript
+order: 12000

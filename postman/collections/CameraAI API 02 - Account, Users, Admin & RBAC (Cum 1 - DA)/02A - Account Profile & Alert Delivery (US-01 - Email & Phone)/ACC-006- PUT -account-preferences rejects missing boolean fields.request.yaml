@@ -1,0 +1,19 @@
+$kind: http-request
+name: "ACC-006: PUT /account/preferences rejects missing boolean fields (400)"
+description: "[EP] Thieu soundAlerts/telegramAlerts -> 400."
+url: "{{orchestratorBaseUrl}}/account/preferences"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "inAppAlerts": true
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 9000

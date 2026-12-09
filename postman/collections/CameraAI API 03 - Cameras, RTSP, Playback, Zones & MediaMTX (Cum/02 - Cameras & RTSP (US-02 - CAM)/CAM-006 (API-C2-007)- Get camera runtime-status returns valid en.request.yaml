@@ -1,0 +1,17 @@
+$kind: http-request
+name: "CAM-006 (API-C2-007): Get camera runtime-status returns valid enum"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/runtime-status"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Runtime status & frigate sync enum valid', () => {
+        const b = pm.response.json();
+        pm.expect(['ONLINE', 'OFFLINE', 'STARTING', 'FAILED', 'DISABLED']).to.include(b.runtimeStatus);
+        pm.expect(['PENDING', 'SYNCED', 'FAILED']).to.include(b.frigateSyncStatus);
+      });
+    language: text/javascript
+order: 7000

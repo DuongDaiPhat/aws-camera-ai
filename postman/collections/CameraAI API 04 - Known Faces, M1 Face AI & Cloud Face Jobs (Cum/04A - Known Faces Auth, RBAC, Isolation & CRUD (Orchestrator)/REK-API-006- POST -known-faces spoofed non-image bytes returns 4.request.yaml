@@ -1,0 +1,24 @@
+$kind: http-request
+name: "REK-API-006: POST /known-faces spoofed non-image bytes returns 400 INVALID_IMAGE"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] Spoofed {{runNonce}}"
+    - type: file
+      key: images
+      src: "{{invalidImageFilePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is INVALID_IMAGE', () => {
+        pm.expect(pm.response.json().error.code).to.eql('INVALID_IMAGE');
+      });
+    language: text/javascript
+order: 16000

@@ -1,0 +1,27 @@
+$kind: http-request
+name: "WELL-004 (API-C5-017): Reject lookbackHours=25 & graceSeconds=3601 (400 upper BVA)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "residentUserId": "{{residentUserId}}",
+      "name": "[QA-NHAN] BVA Upper",
+      "checkAt": "09:00",
+      "daysOfWeek": [
+        1,
+        2
+      ],
+      "lookbackHours": 25,
+      "graceSeconds": 3601,
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 4000
