@@ -29,7 +29,7 @@ function setup() {
 }
 
 describe('AdminRepository', () => {
-  it('maps database counters to numeric dashboard metrics and uses zero for empty aggregates', async () => {
+  it('ánh xạ các bộ đếm cơ sở dữ liệu sang chỉ số dashboard dạng số và dùng 0 cho các tổng hợp rỗng', async () => {
     const { repo, query } = setup();
     query
       .mockResolvedValueOnce({
@@ -78,7 +78,7 @@ describe('AdminRepository', () => {
     );
   });
 
-  it('computes 7-day and custom dashboard delivery rates, with 100 percent on days without deliveries', async () => {
+  it('tính tỷ lệ gửi thông báo 7 ngày và tùy chỉnh cho dashboard, trả về 100% vào ngày không có lượt gửi', async () => {
     const { repo, query } = setup();
     query.mockResolvedValueOnce({
       rows: [
@@ -119,7 +119,7 @@ describe('AdminRepository', () => {
     expect(query).toHaveBeenNthCalledWith(2, expect.stringContaining('Asia/Ho_Chi_Minh'), [2]);
   });
 
-  it('uses system defaults for legacy households while preserving explicit quotas', async () => {
+  it('dùng giá trị mặc định của hệ thống cho household cũ và giữ nguyên quota được cấu hình tường minh', async () => {
     const { repo, query } = setup();
     const legacy = {
       owner_id: ownerId,
@@ -183,7 +183,7 @@ describe('AdminRepository', () => {
     { isActive: false, action: 'USER_SUSPENDED' },
     { isActive: true, action: 'USER_ACTIVATED' },
   ])(
-    'locks actor and admins, writes $action for the selected account in one transaction',
+    'khóa actor và các admin, ghi $action cho tài khoản được chọn trong một transaction',
     async ({ isActive, action }) => {
       const { repo, write, transaction } = setup();
       const target = {
@@ -228,7 +228,7 @@ describe('AdminRepository', () => {
     },
   );
 
-  it('rejects status writes when actor is inactive/missing, target is missing, or target is the last active admin', async () => {
+  it('từ chối cập nhật trạng thái khi actor bị vô hiệu hóa/thiếu, target không tồn tại hoặc target là admin hoạt động cuối cùng', async () => {
     const { repo, write, query } = setup();
     const actorRow = { id: adminId, email: 'admin@example.test', role: 'ADMIN', is_active: true };
     const secondAdmin = {
@@ -238,7 +238,7 @@ describe('AdminRepository', () => {
       is_active: true,
     };
 
-    // Inactive actor (e.g. concurrent admin was suspended first under FOR UPDATE)
+    // Actor không hoạt động (ví dụ: admin đồng thời đã bị khóa trước dưới FOR UPDATE)
     write.mockResolvedValueOnce({
       rows: [{ ...actorRow, is_active: false }, secondAdmin],
     });
@@ -246,15 +246,15 @@ describe('AdminRepository', () => {
       status: 'actor_forbidden',
     });
 
-    // Missing target
+    // Thiếu target
     write.mockResolvedValueOnce({ rows: [actorRow] });
     await expect(repo.updateUserActiveStatus(adminId, 'missing', false)).resolves.toEqual({
       status: 'not_found',
     });
 
-    // Deactivating sole remaining active admin
+    // Vô hiệu hóa admin hoạt động duy nhất còn lại
     write.mockResolvedValueOnce({ rows: [{ ...actorRow, role: 'ADMIN', is_active: true }] });
-    // Note: actor active, target is also an active ADMIN and no other active ADMIN exists
+    // Lưu ý: actor đang hoạt động, target cũng là ADMIN đang hoạt động và không còn ADMIN hoạt động nào khác
     write.mockReset();
     write
       .mockResolvedValueOnce({
@@ -286,29 +286,29 @@ describe('AdminRepository', () => {
       status: 'actor_forbidden',
     });
 
-    // Active actor attempting to suspend the only active admin (when target is sole active admin)
+    // Actor đang hoạt động cố khóa admin hoạt động duy nhất (khi target là admin hoạt động duy nhất)
     write.mockResolvedValueOnce({
       rows: [
         { id: adminId, email: 'a1@example.test', role: 'ADMIN', is_active: true },
         { id: 'target-admin', email: 'a2@example.test', role: 'ADMIN', is_active: true },
       ],
     });
-    // Actually when both are active, suspending one succeeds because the other remains active;
-    // when actor is active ADMIN and target is a different sole active ADMIN only happens if actor != ADMIN,
-    // OR if actor suspends self (blocked in service, and if reached repo, hasOtherActiveAdmin=false -> last_admin).
+    // Thực tế khi cả hai đều đang hoạt động, khóa một người sẽ thành công vì người còn lại vẫn hoạt động;
+    // trường hợp actor là ADMIN đang hoạt động và target là ADMIN hoạt động duy nhất khác chỉ xảy ra nếu actor != ADMIN,
+    // HOẶC nếu actor tự khóa chính mình (đã bị chặn ở service, và nếu lọt xuống repo thì hasOtherActiveAdmin=false -> last_admin).
     write.mockReset();
     write.mockResolvedValueOnce({ rows: [actorRow] });
     await expect(repo.updateUserActiveStatus(adminId, adminId, false)).resolves.toEqual({
       status: 'last_admin',
     });
 
-    // Missing target when actor is active
+    // Thiếu target khi actor đang hoạt động
     write.mockResolvedValueOnce({ rows: [actorRow] });
     await expect(repo.updateUserActiveStatus(adminId, 'missing', false)).resolves.toEqual({
       status: 'not_found',
     });
 
-    // Suspending secondAdmin succeeds when actorRow remains active, and reactivating an admin succeeds
+    // Khóa secondAdmin thành công khi actorRow vẫn hoạt động, và kích hoạt lại một admin thành công
     write
       .mockResolvedValueOnce({ rows: [actorRow, secondAdmin] })
       .mockResolvedValueOnce({ rows: [{ ...secondAdmin, is_active: false }] })
@@ -325,7 +325,7 @@ describe('AdminRepository', () => {
       user: { id: secondAdmin.id, email: secondAdmin.email, isActive: true },
     });
 
-    // Household quota missing target still returns null without extra reads
+    // Target của quota household không tồn tại vẫn trả về null mà không cần đọc thêm
     write.mockResolvedValueOnce({ rows: [] });
     await expect(repo.updateHouseholdQuota(adminId, 'missing', {})).resolves.toBeNull();
     expect(query).not.toHaveBeenCalled();
@@ -344,7 +344,7 @@ describe('AdminRepository', () => {
       update: [20, 220, 21, 'PREMIUM'],
     },
   ])(
-    'fills new household defaults and leaves omitted values untouched on conflict (%j)',
+    'điền giá trị mặc định cho household mới và giữ nguyên các giá trị bỏ trống khi xung đột (%j)',
     async ({ input, insert, update }) => {
       const { repo, query, write } = setup();
       const [maxCameras, storageQuotaGb, retentionDays, servicePlan] = insert;
@@ -382,7 +382,7 @@ describe('AdminRepository', () => {
     },
   );
 
-  it('maps paginated diagnostics without media URLs and handles empty counts', async () => {
+  it('ánh xạ diagnostics có phân trang không kèm media URL và xử lý các bộ đếm rỗng', async () => {
     const { repo, query } = setup();
     query
       .mockResolvedValueOnce({ rows: [{ pending: 1, synced: 7, failed: 2 }] })
@@ -429,7 +429,7 @@ describe('AdminRepository', () => {
     });
   });
 
-  it('returns system settings or defined defaults for an uninitialized database', async () => {
+  it('trả về cài đặt hệ thống hoặc giá trị mặc định đã định nghĩa cho cơ sở dữ liệu chưa khởi tạo', async () => {
     const { repo, query } = setup();
     query.mockResolvedValueOnce({ rows: [settingsRow] });
     await expect(repo.getSystemSettings()).resolves.toEqual({
@@ -472,7 +472,7 @@ describe('AdminRepository', () => {
       params: [3, 90, 14, [7, 14]],
     },
   ])(
-    'writes only supplied resource limits and records the change (%j)',
+    'chỉ ghi các giới hạn tài nguyên được truyền vào và lưu lại thay đổi (%j)',
     async ({ dto, params }) => {
       const { repo, write, query, transaction } = setup();
       write
@@ -514,7 +514,7 @@ describe('AdminRepository', () => {
       params: [30, false, false, 3, 0.8, 50],
     },
   ])(
-    'preserves explicit false settings and leaves unspecified fields unchanged (%j)',
+    'giữ nguyên giá trị false tường minh và không làm thay đổi các trường không được chỉ định (%j)',
     async ({ dto, params }) => {
       const { repo, write, query, transaction } = setup();
       write
@@ -542,7 +542,7 @@ describe('AdminRepository', () => {
     },
   );
 
-  it('binds audit filters and pagination for both queries, mapping null metadata to an object', async () => {
+  it('gắn bộ lọc audit và phân trang cho cả hai truy vấn, ánh xạ metadata null thành object rỗng', async () => {
     const { repo, query } = setup();
     const entry = {
       id: 'audit-1',
@@ -605,7 +605,7 @@ describe('AdminRepository', () => {
     expect(query).toHaveBeenLastCalledWith(expect.stringContaining('LIMIT $1 OFFSET $2'), [5, 0]);
   });
 
-  it('returns only administrative account summary fields', async () => {
+  it('chỉ trả về các trường tóm tắt của tài khoản quản trị', async () => {
     const { repo, query } = setup();
     query.mockResolvedValueOnce({
       rows: [

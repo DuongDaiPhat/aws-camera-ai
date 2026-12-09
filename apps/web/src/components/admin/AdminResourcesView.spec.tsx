@@ -17,7 +17,7 @@ import { AdminResourcesView } from './index';
 
 setupAdminViewTest();
 
-it('keeps resources data hidden on 403 and reloads it on retry', async () => {
+it('ẩn dữ liệu tài nguyên khi gặp lỗi 403 và tải lại khi thử lại', async () => {
   await expectReadRetry({
     endpoint: '/admin/resources',
     view: <AdminResourcesView />,
@@ -27,7 +27,7 @@ it('keeps resources data hidden on 403 and reloads it on retry', async () => {
   });
 });
 
-it('validates resource retention tiers, preserves rejected edits, and reloads persisted defaults', async () => {
+it('kiểm tra hợp lệ các mức thời gian lưu trữ, giữ lại chỉnh sửa bị từ chối và tải lại giá trị mặc định đã lưu', async () => {
   request.mockResolvedValueOnce(resources);
   await mount(<AdminResourcesView />);
   const widths = Array.from(

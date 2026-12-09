@@ -23,9 +23,9 @@ import { ZoneScheduleService } from '../../../src/zones/zone-schedule.service';
 import type { ZonesRepository } from '../../../src/zones/zones.repository';
 import { ZonesService } from '../../../src/zones/zones.service';
 
-describe('Camera-only AI runtime locks while CRUD remains open', () => {
-  describe('M1 BullMQ worker stops in-flight recognition when m1_face_enabled is false', () => {
-    it('skips AI service call and submission when household disabled M1', async () => {
+describe('Khóa runtime AI chỉ áp dụng cho camera trong khi CRUD vẫn mở', () => {
+  describe('Worker BullMQ của M1 dừng nhận diện đang chạy khi m1_face_enabled là false', () => {
+    it('bỏ qua gọi AI service và gửi kết quả khi household đã tắt M1', async () => {
       const frigateAdapter = {
         getCroppedSnapshot: jest.fn(),
       } as unknown as FrigateMediaAdapter;
@@ -62,8 +62,8 @@ describe('Camera-only AI runtime locks while CRUD remains open', () => {
     });
   });
 
-  describe('M3 FireProcessorService skips disabled camera and clears cached frame state', () => {
-    it('does not call fire AI or confirm incident when findEnabledCamera returns null', async () => {
+  describe('FireProcessorService của M3 bỏ qua camera đã tắt và xóa trạng thái frame trong cache', () => {
+    it('không gọi AI phát hiện cháy hay xác nhận sự cố khi findEnabledCamera trả về null', async () => {
       const detect = jest.fn();
       const repository = {
         findEnabledCamera: jest.fn().mockResolvedValue(null),
@@ -104,8 +104,8 @@ describe('Camera-only AI runtime locks while CRUD remains open', () => {
     });
   });
 
-  describe('User CRUD remains usable even when camera AI modules are disabled', () => {
-    it('allows creating RESTRICTED and REST_AREA zones via ZonesService', async () => {
+  describe('CRUD của người dùng vẫn hoạt động bình thường ngay cả khi các module AI camera bị tắt', () => {
+    it('cho phép tạo các vùng RESTRICTED và REST_AREA thông qua ZonesService', async () => {
       const polygon = [
         [0.1, 0.1],
         [0.4, 0.1],
@@ -150,7 +150,7 @@ describe('Camera-only AI runtime locks while CRUD remains open', () => {
       ).resolves.toMatchObject({ zoneType: 'REST_AREA' });
     });
 
-    it('keeps wellness schedule CRUD open while blocking camera AI observations when M5 is off', async () => {
+    it('giữ CRUD lịch wellness mở trong khi chặn các quan sát AI từ camera khi M5 tắt', async () => {
       const caregiver: TokenClaims = {
         sub: 'cg-1',
         email: 'cg@example.test',

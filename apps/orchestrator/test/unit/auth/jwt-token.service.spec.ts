@@ -74,21 +74,21 @@ describe('JwtTokenService', () => {
   }
 
   it.each([
-    { description: 'missing subject', overrides: { sub: undefined } },
-    { description: 'missing token id', overrides: { jti: undefined } },
-    { description: 'non-string email', overrides: { email: 123 } },
-    { description: 'unknown role', overrides: { role: 'OWNER' } },
-  ])('rejects a correctly signed JWT with $description', ({ overrides }) => {
+    { description: 'thiếu subject', overrides: { sub: undefined } },
+    { description: 'thiếu token id', overrides: { jti: undefined } },
+    { description: 'email không phải kiểu chuỗi', overrides: { email: 123 } },
+    { description: 'role không hợp lệ', overrides: { role: 'OWNER' } },
+  ])('từ chối JWT có chữ ký hợp lệ nhưng $description', ({ overrides }) => {
     expect(() => service.verifyAccessToken(signedToken(overrides))).toThrow(
       'JWT thiếu claim bắt buộc.',
     );
   });
 
-  it.each(['CAREGIVER', 'VIEWER'] as const)('retains the signed %s role', (role) => {
+  it.each(['CAREGIVER', 'VIEWER'] as const)('giữ nguyên vai trò %s đã được ký', (role) => {
     expect(service.verifyAccessToken(signedToken({ role }))).toMatchObject({ role, sub: USER.id });
   });
 
-  it('rejects a signed refresh token at its exact expiration', () => {
+  it('từ chối refresh token đã ký đúng tại thời điểm hết hạn', () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     try {
       const token = signedToken({ tokenType: 'refresh', exp: 1_800_000_001 });

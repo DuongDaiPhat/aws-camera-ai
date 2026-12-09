@@ -68,8 +68,8 @@ async function boot(values: Record<string, string>): Promise<TestingModule> {
     .compile();
 }
 
-describe('AUTH_PROVIDER deployment configuration', () => {
-  it('boots default JWT mode without any Cognito configuration', async () => {
+describe('Cấu hình triển khai AUTH_PROVIDER', () => {
+  it('khởi động chế độ JWT mặc định mà không cần cấu hình Cognito', async () => {
     const module = await boot(local);
     await module.init();
     expect(module.get(TOKEN_SERVICE)).toBeInstanceOf(JwtTokenService);
@@ -77,7 +77,7 @@ describe('AUTH_PROVIDER deployment configuration', () => {
     await module.close();
   });
 
-  it('boots Cognito with no JWT or LOGIN variables and disables local issuance', async () => {
+  it('khởi động Cognito không cần biến JWT hoặc LOGIN và vô hiệu hóa cấp phát token cục bộ', async () => {
     const module = await boot(cognito);
     await module.init();
     expect(module.get(TOKEN_SERVICE)).toBeInstanceOf(CognitoTokenService);
@@ -97,13 +97,13 @@ describe('AUTH_PROVIDER deployment configuration', () => {
     await module.close();
   });
 
-  it('rejects unknown provider and incomplete selected configuration', async () => {
+  it('từ chối provider không xác định và cấu hình được chọn không đầy đủ', async () => {
     expect(() => readAuthSettings(config({ AUTH_PROVIDER: 'typo' }))).toThrow('AUTH_PROVIDER');
     await expect(boot({ AUTH_PROVIDER: 'cognito' })).rejects.toThrow('COGNITO_USER_POOL_ID');
     await expect(boot({ AUTH_PROVIDER: 'jwt' })).rejects.toThrow();
   });
 
-  it('rejects an invalid Cognito pool id before creating the verifier', () => {
+  it('từ chối Cognito pool id không hợp lệ trước khi tạo verifier', () => {
     expect(() =>
       readAuthSettings(config({ ...cognito, COGNITO_USER_POOL_ID: 'missing-region' })),
     ).toThrow('COGNITO_USER_POOL_ID');
@@ -116,17 +116,17 @@ describe('AUTH_PROVIDER deployment configuration', () => {
     'https://example.test/#fragment',
     'https://user@example.test',
     'https://:password@example.test',
-  ])('rejects Cognito domain %s when it is not an HTTPS origin', (domain) => {
+  ])('từ chối Cognito domain %s khi không phải là HTTPS origin', (domain) => {
     expect(() => readAuthSettings(config({ ...cognito, COGNITO_DOMAIN: domain }))).toThrow(
       'COGNITO_DOMAIN',
     );
   });
 
-  it.each(['0', '-1', '1.5', 'invalid'])('rejects JWT time-to-live %s', async (ttl) => {
+  it.each(['0', '-1', '1.5', 'invalid'])('từ chối giá trị JWT TTL %s không hợp lệ', async (ttl) => {
     await expect(boot({ ...local, JWT_ACCESS_TTL: ttl })).rejects.toThrow('JWT_ACCESS_TTL');
   });
 
-  it('JWT mode rejects a Cognito-shaped token instead of falling back', async () => {
+  it('chế độ JWT từ chối token dạng Cognito thay vì fallback', async () => {
     const module = await boot(local);
     const tokens = module.get<TokenService>(TOKEN_SERVICE);
     expect(() => tokens.verifyAccessToken('cognito.invalid.signature')).toThrow();
@@ -134,7 +134,7 @@ describe('AUTH_PROVIDER deployment configuration', () => {
   });
 });
 
-describe('Cognito account management over HTTP', () => {
+describe('Quản lý tài khoản Cognito qua HTTP', () => {
   const actorId = '11111111-1111-4111-8111-111111111111';
   const authority = 'https://cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_Lab123';
   const target = {
@@ -199,34 +199,37 @@ describe('Cognito account management over HTTP', () => {
     [undefined, 401],
     ['viewer', 403],
     ['caregiver', 403],
-  ])('rejects %s before writing an account', async (token, status) => {
+  ])('từ chối %s trước khi ghi tài khoản', async (token, status) => {
     expect((await create({ ...input, role: 'ADMIN' }, token)).status).toBe(status);
     expect(query).not.toHaveBeenCalled();
   });
 
-  it.each(['VIEWER', 'CAREGIVER', 'ADMIN'])('allows an admin to create a %s', async (role) => {
-    const user = {
-      id: '22222222-2222-4222-8222-222222222222',
-      email: input.email,
-      fullName: input.fullName,
-      role,
-      isActive: true,
-      createdAt: '2026-11-06T00:00:00.000Z',
-    };
-    query.mockResolvedValue({ rows: [user] });
-    const response = await create({ ...input, role }, 'admin');
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual(user);
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_logs'), [
-      input.email,
-      input.fullName,
-      role,
-      authority,
-      input.cognitoSub,
-      actorId,
-      'admin@camerai.local',
-    ]);
-  });
+  it.each(['VIEWER', 'CAREGIVER', 'ADMIN'])(
+    'cho phép admin tạo tài khoản vai trò %s',
+    async (role) => {
+      const user = {
+        id: '22222222-2222-4222-8222-222222222222',
+        email: input.email,
+        fullName: input.fullName,
+        role,
+        isActive: true,
+        createdAt: '2026-11-06T00:00:00.000Z',
+      };
+      query.mockResolvedValue({ rows: [user] });
+      const response = await create({ ...input, role }, 'admin');
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual(user);
+      expect(query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_logs'), [
+        input.email,
+        input.fullName,
+        role,
+        authority,
+        input.cognitoSub,
+        actorId,
+        'admin@camerai.local',
+      ]);
+    },
+  );
 
   it.each([
     { role: 'OWNER' },
@@ -234,12 +237,12 @@ describe('Cognito account management over HTTP', () => {
     { fullName: '   ' },
     { password: 'unexpected-password' },
     { cognitoIssuer: 'https://other.example.org' },
-  ])('rejects invalid or unexpected fields %j before writing', async (override) => {
+  ])('từ chối các trường không hợp lệ hoặc ngoài whitelist %j trước khi ghi', async (override) => {
     expect((await create({ ...input, role: 'VIEWER', ...override }, 'admin')).status).toBe(400);
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('reports a duplicate account as a conflict', async () => {
+  it('trả về HTTP 409 Conflict khi tài khoản bị trùng', async () => {
     query.mockResolvedValue({ rows: [] });
     expect((await create({ ...input, role: 'VIEWER' }, 'admin')).status).toBe(409);
   });
@@ -258,13 +261,16 @@ describe('Cognito account management over HTTP', () => {
     });
   }
 
-  it.each(['viewer', 'caregiver'])('denies listing and role changes for %s', async (token) => {
-    expect((await list(token)).status).toBe(403);
-    expect((await changeRole(target.id, { role: 'ADMIN' }, token)).status).toBe(403);
-    expect(query).not.toHaveBeenCalled();
-  });
+  it.each(['viewer', 'caregiver'])(
+    'từ chối liệt kê danh sách và đổi vai trò đối với %s',
+    async (token) => {
+      expect((await list(token)).status).toBe(403);
+      expect((await changeRole(target.id, { role: 'ADMIN' }, token)).status).toBe(403);
+      expect(query).not.toHaveBeenCalled();
+    },
+  );
 
-  it('returns a paginated list to the admin', async () => {
+  it('trả về danh sách phân trang cho admin', async () => {
     query.mockResolvedValue({ rows: [{ data: [target], total: 11 }] });
     const response = await list('admin');
     expect(response.status).toBe(200);
@@ -274,7 +280,7 @@ describe('Cognito account management over HTTP', () => {
     });
   });
 
-  it('allows a different user to be updated and audits the actual role transition', async () => {
+  it('cho phép cập nhật người dùng khác và ghi audit đúng quá trình chuyển đổi vai trò', async () => {
     const updated = { ...target, role: 'CAREGIVER' };
     query
       .mockResolvedValueOnce({ rows: [actor, target] })
@@ -290,14 +296,14 @@ describe('Cognito account management over HTTP', () => {
     ]);
   });
 
-  it('rejects self changes and unexpected fields before writing', async () => {
+  it('từ chối tự đổi vai trò và các trường không hợp lệ trước khi ghi', async () => {
     expect((await changeRole(actorId, { role: 'VIEWER' })).status).toBe(409);
     expect((await changeRole(target.id, { role: 'ADMIN', isActive: true })).status).toBe(400);
     expect((await changeRole(target.id, { role: 'OWNER' })).status).toBe(400);
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('rechecks the acting admin under lock and handles an unknown target', async () => {
+  it('kiểm tra lại quyền admin đang thực hiện dưới khóa DB và xử lý target không tồn tại', async () => {
     query
       .mockResolvedValueOnce({ rows: [{ ...actor, role: 'VIEWER' }, target] })
       .mockResolvedValueOnce({ rows: [actor] });
@@ -306,7 +312,7 @@ describe('Cognito account management over HTTP', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
-  it('prevents a household admin from editing users outside the household', async () => {
+  it('ngăn household admin chỉnh sửa người dùng ngoài phạm vi hộ gia đình', async () => {
     query.mockResolvedValueOnce({
       rows: [{ ...actor, email: 'household@example.org' }, target],
     });
@@ -315,7 +321,7 @@ describe('Cognito account management over HTTP', () => {
   });
 });
 
-describe('Cognito identity adapter', () => {
+describe('CognitoTokenService identity adapter', () => {
   const verify = jest.fn();
   const query = jest.fn();
   const adapter = new CognitoTokenService(
@@ -328,7 +334,7 @@ describe('Cognito identity adapter', () => {
     query.mockReset();
   });
 
-  it('uses verified issuer/sub and returns database ID and role', async () => {
+  it('sử dụng issuer/sub đã xác minh và trả về ID cùng vai trò từ database', async () => {
     verify.mockResolvedValue({
       iss: 'trusted-issuer',
       sub: 'cognito-sub',
@@ -345,7 +351,7 @@ describe('Cognito identity adapter', () => {
     expect(query).toHaveBeenCalledWith(expect.any(String), ['trusted-issuer', 'cognito-sub']);
   });
 
-  it('uses an empty token id when Cognito omits its optional jti', async () => {
+  it('dùng token id rỗng khi Cognito bỏ qua trường jti tùy chọn', async () => {
     verify.mockResolvedValue({ iss: 'trusted-issuer', sub: 'cognito-sub' });
     query.mockResolvedValue({
       rows: [{ id: 'application-id', email: 'local@example.org', role: 'VIEWER', is_active: true }],
@@ -357,7 +363,7 @@ describe('Cognito identity adapter', () => {
     });
   });
 
-  it('forbids issuing or verifying local refresh tokens in the Cognito adapter', () => {
+  it('cấm cấp phát hoặc xác minh refresh token cục bộ trong CognitoTokenService', () => {
     expect(() => adapter.issueTokenPair()).toThrow(ConflictException);
     expect(() => adapter.verifyRefreshToken()).toThrow(ConflictException);
     expect(verify).not.toHaveBeenCalled();
@@ -365,7 +371,7 @@ describe('Cognito identity adapter', () => {
   });
 
   it.each([{ rows: [] }, { rows: [{ id: 'disabled', is_active: false }] }])(
-    'rejects missing or disabled application users: %j',
+    'từ chối người dùng ứng dụng không tồn tại hoặc đã bị vô hiệu hóa: %j',
     async ({ rows }) => {
       verify.mockResolvedValue({ iss: 'trusted-issuer', sub: 'cognito-sub' });
       query.mockResolvedValue({ rows });
@@ -373,7 +379,7 @@ describe('Cognito identity adapter', () => {
     },
   );
 
-  it('does not query users or fall back when signature verification fails', async () => {
+  it('không truy vấn người dùng hay fallback khi xác minh chữ ký thất bại', async () => {
     verify.mockRejectedValue(new UnauthorizedException());
     await expect(adapter.verifyAccessToken('local-or-invalid')).rejects.toBeInstanceOf(
       UnauthorizedException,

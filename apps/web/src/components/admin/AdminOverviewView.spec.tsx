@@ -14,7 +14,7 @@ import { AdminOverviewView } from './index';
 
 setupAdminViewTest();
 
-it('keeps overview data hidden on 403 and reloads it on retry', async () => {
+it('ẩn dữ liệu tổng quan khi gặp lỗi 403 và tải lại khi thử lại', async () => {
   await expectReadRetry({
     endpoint: '/admin/overview',
     view: <AdminOverviewView onNavigate={() => {}} />,
@@ -24,7 +24,7 @@ it('keeps overview data hidden on 403 and reloads it on retry', async () => {
   });
 });
 
-it('shows operational totals and trends, routes diagnostics, and reflects degradation after refresh', async () => {
+it('hiển thị tổng số liệu và xu hướng vận hành, điều hướng chẩn đoán và phản ánh suy giảm sau khi làm mới', async () => {
   const navigate = vi.fn();
   request.mockResolvedValueOnce(overview).mockResolvedValueOnce(degraded);
   await mount(<AdminOverviewView onNavigate={navigate} />);

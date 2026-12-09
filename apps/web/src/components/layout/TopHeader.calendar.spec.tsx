@@ -23,8 +23,8 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe('mobile admin header', () => {
-  it('renders the mobile admin title and opens navigation through the supplied menu', async () => {
+describe('TopHeader quản trị trên di động', () => {
+  it('hiển thị tiêu đề quản trị trên di động và mở điều hướng qua menu được truyền vào', async () => {
     const openMenu = vi.fn();
     const viewEvents = vi.fn();
     await act(async () =>
@@ -64,8 +64,8 @@ describe('mobile admin header', () => {
   });
 });
 
-describe('header calendar and filters', () => {
-  it('opens and collapses the mobile calendar with the same accessible toggle', async () => {
+describe('lịch và bộ lọc trên TopHeader', () => {
+  it('mở và thu gọn lịch di động bằng cùng một nút chuyển đổi hỗ trợ truy cập', async () => {
     await act(async () => root.render(<TopHeader />));
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Mở lịch"]')!;
     const calendar = container.querySelector('[data-open]');
@@ -82,7 +82,7 @@ describe('header calendar and filters', () => {
     expect(calendar?.getAttribute('data-open')).toBe('false');
   });
 
-  it('moves across the year boundary and returns to the actual current week', async () => {
+  it('di chuyển qua mốc giao thừa sang năm mới và quay lại đúng tuần hiện tại', async () => {
     await act(async () => root.render(<TopHeader userName="Minh" />));
     expect(container.querySelector('[aria-current="date"] time')?.getAttribute('dateTime')).toBe(
       '2026-12-31',
@@ -105,7 +105,7 @@ describe('header calendar and filters', () => {
     );
   });
 
-  it('requests the previous week in fixed calendar mode and reflects the controlled date', async () => {
+  it('yêu cầu tuần trước ở chế độ lịch cố định và phản ánh ngày được kiểm soát', async () => {
     const selectDate = vi.fn();
     const today = new Date(2026, 11, 31, 12);
     const previousWeek = new Date(2026, 11, 24, 12);
@@ -145,7 +145,7 @@ describe('header calendar and filters', () => {
     );
   });
 
-  it('opens alerts from the bell and omits the area filter and theme preview', async () => {
+  it('mở cảnh báo từ biểu tượng chuông và bỏ qua bộ lọc khu vực cùng bản xem trước giao diện', async () => {
     const view = vi.fn();
     await act(async () => root.render(<TopHeader onViewEvents={view} />));
     expect(container.querySelector('[aria-label="Lọc theo khu vực"]')).toBeNull();
@@ -156,8 +156,8 @@ describe('header calendar and filters', () => {
   });
 });
 
-describe('arbitrary date picker', () => {
-  it('jumps directly to a distant local date and returns to today', async () => {
+describe('bộ chọn ngày tùy ý', () => {
+  it('nhảy trực tiếp tới một ngày cục bộ ở xa và quay lại hôm nay', async () => {
     await act(async () => root.render(<TopHeader />));
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Chọn ngày"]')!.click(),

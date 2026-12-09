@@ -13,7 +13,7 @@ import { AdminStatusStrip } from './index';
 
 setupAdminViewTest();
 
-it('refreshes the status strip every 30 seconds, retains its last result on failure, and stops on unmount', async () => {
+it('làm mới dải trạng thái mỗi 30 giây, giữ nguyên kết quả cuối cùng khi lỗi và dừng khi unmount', async () => {
   vi.useFakeTimers();
   request
     .mockResolvedValueOnce(overview)

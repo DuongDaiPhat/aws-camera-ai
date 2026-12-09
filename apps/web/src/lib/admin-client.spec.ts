@@ -6,7 +6,7 @@ vi.mock('./api-client', () => ({ apiFetch: vi.fn() }));
 
 beforeEach(() => vi.clearAllMocks());
 
-it('omits empty service and audit query parameters and preserves explicit page filters', async () => {
+it('bỏ qua tham số truy vấn dịch vụ và nhật ký rỗng đồng thời giữ nguyên bộ lọc phân trang tường minh', async () => {
   await fetchAdminServices();
   await fetchAdminServices({ incidentPageSize: 10 });
   await fetchAdminAuditLogs({});
@@ -27,6 +27,6 @@ it.each([
   [1024, '1.0 KB'],
   [1024 ** 3 * 101, '101 GB'],
   [1024 ** 5, '1024 TB'],
-])('formats admin storage usage of %s bytes as %s', (bytes, display) => {
+])('định dạng dung lượng lưu trữ quản trị %s byte thành %s', (bytes, display) => {
   expect(formatBytes(bytes)).toBe(display);
 });

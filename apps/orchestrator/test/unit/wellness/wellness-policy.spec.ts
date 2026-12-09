@@ -1,7 +1,16 @@
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { canonicalJson, wellnessInteger } from '../../../src/wellness/wellness-policy';
+import {
+  canonicalJson,
+  checkResponse,
+  scheduleResponse,
+  wellnessInteger,
+} from '../../../src/wellness/wellness-policy';
+import type {
+  WellnessCheckRunRecord,
+  WellnessScheduleRecord,
+} from '../../../src/wellness/wellness.types';
 import {
   CreateWellnessScheduleDto,
   UpdateWellnessScheduleDto,
@@ -143,5 +152,110 @@ describe('US20 policy regression', () => {
       () =>
         new TelegramAdapter(new ConfigService({ TELEGRAM_API_BASE_URL: 'http://127.0.0.1:55435' })),
     ).not.toThrow();
+  });
+
+  it('uses fallback for missing wellnessInteger keys and maps schedule/check nullable responses', () => {
+    expect(wellnessInteger(new ConfigService({}), 'MISSING_KEY', 45)).toBe(45);
+    expect(wellnessInteger(new ConfigService({ BOUND: 10 }), 'BOUND', 5, 10)).toBe(10);
+    expect(canonicalJson(null)).toBe('null');
+
+    const scheduleReady: WellnessScheduleRecord = {
+      id: 'sched-1',
+      owner_user_id: 'owner-1',
+      resident_user_id: 'res-1',
+      name: 'Morning',
+      check_at: '09:00:00',
+      days_of_week: [1, 3, 5],
+      lookback_hours: 6,
+      grace_seconds: 300,
+      camera_ids: ['cam-1'],
+      timezone: 'Asia/Ho_Chi_Minh',
+      is_enabled: true,
+      version: 2,
+      activation_started_at: new Date('2026-10-14T00:00:00Z'),
+      last_materialized_at: null,
+      last_checked_at: null,
+      deleted_at: null,
+      created_at: new Date('2026-10-14T00:00:00Z'),
+      updated_at: new Date('2026-10-14T00:00:00Z'),
+    };
+    expect(scheduleResponse(scheduleReady)).toMatchObject({
+      ownerUserId: 'owner-1',
+      checkAt: '09:00',
+      configurationStatus: 'READY',
+    });
+
+    expect(
+      scheduleResponse({
+        ...scheduleReady,
+        owner_user_id: null as unknown as string,
+      }),
+    ).toMatchObject({
+      ownerUserId: undefined,
+      configurationStatus: 'INVALID_CONFIG',
+    });
+
+    const baseCheck: WellnessCheckRunRecord = {
+      id: 'chk-1',
+      schedule_id: 'sched-1',
+      owner_user_id: 'owner-1',
+      resident_user_id: 'res-1',
+      local_date: '2026-10-14T00:00:00Z',
+      scheduled_for: new Date('2026-10-14T02:00:00Z'),
+      schedule_version: 1,
+      schedule_snapshot: {},
+      lookback_started_at: new Date('2026-10-13T20:00:00Z'),
+      lookback_ended_at: new Date('2026-10-14T02:00:00Z'),
+      last_activity_at: null,
+      presence_state: 'HOME',
+      presence_observation_id: null,
+      status: 'PENDING',
+      decision_reason: null,
+      grace_seconds: 300,
+      event_id: null,
+      event_status: null,
+      evaluated_at: null,
+      request_sent_at: null,
+      confirmation_deadline_at: null,
+      delivery_deadline_at: null,
+      attempt_count: 0,
+      available_at: new Date('2026-10-14T02:00:00Z'),
+      leased_until: null,
+      lease_token: null,
+      last_error: null,
+      created_at: new Date('2026-10-14T02:00:00Z'),
+      updated_at: new Date('2026-10-14T02:00:00Z'),
+    };
+
+    expect(checkResponse(baseCheck)).toMatchObject({
+      localDate: '2026-10-14',
+      lastActivityAt: null,
+      eventStatus: null,
+      evaluatedAt: null,
+      requestSentAt: null,
+      confirmationDeadlineAt: null,
+      deliveryDeadlineAt: null,
+    });
+
+    const ts = new Date('2026-10-14T02:05:00Z');
+    expect(
+      checkResponse({
+        ...baseCheck,
+        last_activity_at: ts,
+        event_id: 'evt-1',
+        event_status: 'NOTIFIED',
+        evaluated_at: ts,
+        request_sent_at: ts,
+        confirmation_deadline_at: ts,
+        delivery_deadline_at: ts,
+      }),
+    ).toMatchObject({
+      lastActivityAt: ts.toISOString(),
+      eventStatus: 'NOTIFIED',
+      evaluatedAt: ts.toISOString(),
+      requestSentAt: ts.toISOString(),
+      confirmationDeadlineAt: ts.toISOString(),
+      deliveryDeadlineAt: ts.toISOString(),
+    });
   });
 });

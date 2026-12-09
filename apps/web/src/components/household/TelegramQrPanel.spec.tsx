@@ -26,7 +26,7 @@ describe('TelegramQrPanel', () => {
     vi.useRealTimers();
   });
 
-  it('renders QR code, deep link, countdown and triggers refresh/close actions', async () => {
+  it('hiển thị mã QR, deep link, bộ đếm ngược và kích hoạt hành động làm mới/đóng', async () => {
     const onRefresh = vi.fn();
     const onClose = vi.fn();
 
@@ -63,7 +63,7 @@ describe('TelegramQrPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('opens fallback command when deepLink is null and marks expired when countdown ends', async () => {
+  it('mở sẵn lệnh dự phòng khi deepLink là null và đánh dấu hết hạn khi đếm ngược kết thúc', async () => {
     await act(async () =>
       root.render(
         <TelegramQrPanel

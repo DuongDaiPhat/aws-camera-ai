@@ -6,7 +6,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('fetches the current auth provider without caching', async () => {
+it('tải auth provider hiện tại mà không dùng cache', async () => {
   vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.example.test/v1');
   const cognito = {
     provider: 'cognito',
@@ -30,7 +30,7 @@ it('fetches the current auth provider without caching', async () => {
   ]);
 });
 
-it('rejects a failed request or unsupported provider rather than implicitly selecting local auth', async () => {
+it('từ chối yêu cầu lỗi hoặc provider không được hỗ trợ thay vì tự chọn xác thực cục bộ', async () => {
   vi.stubGlobal(
     'fetch',
     vi

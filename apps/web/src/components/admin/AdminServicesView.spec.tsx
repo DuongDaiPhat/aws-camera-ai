@@ -14,7 +14,7 @@ import { AdminServicesView } from './index';
 
 setupAdminViewTest();
 
-it('keeps services data hidden on 403 and reloads it on retry', async () => {
+it('ẩn dữ liệu dịch vụ khi gặp lỗi 403 và tải lại khi thử lại', async () => {
   await expectReadRetry({
     endpoint: '/admin/services?incidentPage=1&incidentPageSize=5',
     view: <AdminServicesView />,
@@ -24,7 +24,7 @@ it('keeps services data hidden on 403 and reloads it on retry', async () => {
   });
 });
 
-it('paginates service incidents and supports older responses with incident arrays', async () => {
+it('phân trang sự cố dịch vụ và hỗ trợ phản hồi cũ dạng mảng sự cố', async () => {
   request
     .mockResolvedValueOnce(services)
     .mockResolvedValueOnce({

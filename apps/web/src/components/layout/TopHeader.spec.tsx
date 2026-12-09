@@ -7,20 +7,20 @@ function render(pendingCount: number | null): string {
   return renderToStaticMarkup(<TopHeader pendingCount={pendingCount} />);
 }
 
-describe('dashboard alert status', () => {
-  it('shows pending alerts instead of claiming that the house is safe', () => {
+describe('trạng thái cảnh báo trên dashboard', () => {
+  it('hiển thị số cảnh báo đang chờ xử lý thay vì khẳng định ngôi nhà an toàn', () => {
     expect(render(1)).toContain('1 cảnh báo đang chờ xử lý.');
     expect(render(1)).not.toContain('Mọi thứ trong nhà đang an toàn');
   });
-  it('describes the absence of pending alerts without guaranteeing physical safety', () => {
+  it('mô tả việc không có cảnh báo đang chờ mà không đảm bảo an toàn vật lý', () => {
     expect(render(0)).toContain('Không có cảnh báo đang chờ xử lý.');
   });
-  it('reports unknown status while statistics are unavailable', () => {
+  it('báo trạng thái chưa xác định khi dữ liệu thống kê chưa sẵn sàng', () => {
     expect(render(null)).toContain('Đang đồng bộ trạng thái cảnh báo.');
     expect(render(null)).not.toContain('Không có cảnh báo đang chờ xử lý.');
   });
 
-  it('caps the visible badge above 99 while keeping the full accessible count', () => {
+  it('giới hạn hiển thị huy hiệu ở mức 99+ nhưng vẫn giữ nguyên số lượng đầy đủ cho trình đọc màn hình', () => {
     const markup = render(100);
 
     expect(markup).toContain('>99+</span>');

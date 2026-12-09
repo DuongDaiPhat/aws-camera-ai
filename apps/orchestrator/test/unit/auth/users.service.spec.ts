@@ -62,8 +62,8 @@ function fixture(settings: AuthSettings = SETTINGS): {
   return { query, transaction, service: new UsersService(users, settings) };
 }
 
-describe('UsersService with UsersRepository', () => {
-  it('rejects unauthenticated account reads and writes before invoking the repository', async () => {
+describe('UsersService cùng UsersRepository', () => {
+  it('từ chối đọc và ghi tài khoản chưa xác thực trước khi gọi repository', async () => {
     const { service, query, transaction } = fixture();
 
     expect(() => service.list(undefined, 1, 20)).toThrow(UnauthorizedException);
@@ -75,7 +75,7 @@ describe('UsersService with UsersRepository', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('blocks local JWT account creation and role changes before writing', async () => {
+  it('chặn tạo tài khoản và đổi vai trò trong chế độ JWT cục bộ trước khi ghi', async () => {
     const { service, query, transaction } = fixture({ provider: 'jwt' });
 
     await expect(service.create(INPUT, ACTOR_ID)).rejects.toBeInstanceOf(ConflictException);
@@ -86,7 +86,7 @@ describe('UsersService with UsersRepository', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('paginates unfiltered JWT listings without marking a Cognito issuer as current', async () => {
+  it('phân trang danh sách JWT không lọc mà không đánh dấu Cognito issuer là hiện hành', async () => {
     const { service, query } = fixture({ provider: 'jwt' });
     query.mockResolvedValue({ rows: [{ data: [], total: 0 }] });
 
@@ -100,7 +100,7 @@ describe('UsersService with UsersRepository', () => {
     );
   });
 
-  it('accepts a same-household member and does not write when the requested role is unchanged', async () => {
+  it('chấp nhận thành viên cùng hộ gia đình và không ghi DB khi vai trò yêu cầu không đổi', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({ rows: [ACTOR, MEMBER] });
 
@@ -117,7 +117,7 @@ describe('UsersService with UsersRepository', () => {
     ]);
   });
 
-  it('hides the system administrator from role changes by a same-household admin', async () => {
+  it('ẩn system administrator khỏi thao tác đổi vai trò của admin cùng hộ gia đình', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({
       rows: [ACTOR, { ...MEMBER, email: 'ADMIN@CAMERAI.LOCAL', role: 'ADMIN' }],
@@ -129,7 +129,7 @@ describe('UsersService with UsersRepository', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('blocks a user from changing their own role even when the target id is uppercase', async () => {
+  it('chặn người dùng tự đổi vai trò của chính mình ngay cả khi target id viết hoa', async () => {
     const { service, query, transaction } = fixture();
     await expect(
       service.changeRole(MEMBER_ID, MEMBER_ID.toUpperCase(), 'ADMIN'),
@@ -138,13 +138,13 @@ describe('UsersService with UsersRepository', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('returns a creation conflict when the account insert produces no user', async () => {
+  it('trả về HTTP 409 Conflict khi thao tác chèn tài khoản không tạo ra người dùng nào', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({ rows: [] });
     await expect(service.create(INPUT, ACTOR_ID)).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('returns 404 when the system administrator selects a missing target', async () => {
+  it('trả về HTTP 404 khi system administrator chọn target không tồn tại', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({ rows: [{ ...ACTOR, email: 'admin@camerai.local' }] });
     await expect(service.changeRole(ACTOR_ID, MEMBER_ID, 'CAREGIVER')).rejects.toBeInstanceOf(
@@ -153,7 +153,7 @@ describe('UsersService with UsersRepository', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('rechecks active administrator status from the rows locked for the role change', async () => {
+  it('kiểm tra lại trạng thái active của administrator từ các dòng đã khóa khi đổi vai trò', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({ rows: [{ ...ACTOR, isActive: false }, MEMBER] });
 
@@ -163,7 +163,7 @@ describe('UsersService with UsersRepository', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects a role change when the previously authenticated administrator no longer exists', async () => {
+  it('từ chối đổi vai trò khi administrator đã xác thực trước đó không còn tồn tại', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({ rows: [MEMBER] });
     await expect(service.changeRole(ACTOR_ID, MEMBER_ID, 'ADMIN')).rejects.toBeInstanceOf(
@@ -172,7 +172,7 @@ describe('UsersService with UsersRepository', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('allows the household owner to update a member whose owner id points to that account', async () => {
+  it('cho phép chủ hộ cập nhật thành viên có owner id trỏ tới tài khoản đó', async () => {
     const { service, query } = fixture();
     query.mockResolvedValueOnce({
       rows: [
@@ -188,7 +188,7 @@ describe('UsersService with UsersRepository', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
-  it('does not group unrelated root accounts together when both household owner ids are null', async () => {
+  it('không gộp chung các tài khoản gốc không liên quan khi cả hai household owner id đều null', async () => {
     const { service, query } = fixture();
     query.mockResolvedValue({
       rows: [
@@ -203,13 +203,13 @@ describe('UsersService with UsersRepository', () => {
   });
 });
 
-describe('UsersController unit boundaries', () => {
+describe('Ranh giới unit test của UsersController', () => {
   const request = {
     auth: { sub: ACTOR_ID, email: ACTOR.email, role: 'ADMIN', tokenType: 'access', jti: 'test-id' },
   } as AuthenticatedRequest;
   const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
 
-  it('defaults an omitted pagination query and uses the authenticated application user id', async () => {
+  it('đặt mặc định truy vấn phân trang khi bỏ trống và dùng application user id đã xác thực', async () => {
     const { service, query } = fixture();
     const controller = new UsersController(service);
     const [metatype] = Reflect.getMetadata('design:paramtypes', UsersController.prototype, 'list');
@@ -230,7 +230,7 @@ describe('UsersController unit boundaries', () => {
     ]);
   });
 
-  it('validates and trims the display name before creating an account against the configured issuer', async () => {
+  it('xác thực và cắt khoảng trắng tên hiển thị trước khi tạo tài khoản theo issuer đã cấu hình', async () => {
     const { service, query } = fixture();
     const controller = new UsersController(service);
     const [metatype] = Reflect.getMetadata(
@@ -257,7 +257,7 @@ describe('UsersController unit boundaries', () => {
     ]);
   });
 
-  it('rejects a blank display name and a caller-supplied Cognito issuer at the DTO boundary', async () => {
+  it('từ chối tên hiển thị trống và Cognito issuer do client tự gửi lên ở ranh giới DTO', async () => {
     const [metatype] = Reflect.getMetadata(
       'design:paramtypes',
       UsersController.prototype,
@@ -275,7 +275,7 @@ describe('UsersController unit boundaries', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('rejects a non-string display name during DTO validation', async () => {
+  it('từ chối tên hiển thị không phải kiểu chuỗi trong bước kiểm tra DTO', async () => {
     const [metatype] = Reflect.getMetadata(
       'design:paramtypes',
       UsersController.prototype,
@@ -286,7 +286,7 @@ describe('UsersController unit boundaries', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('applies the requested role change to the member and audits its actual previous role', async () => {
+  it('áp dụng thay đổi vai trò yêu cầu cho thành viên và ghi audit đúng vai trò trước đó', async () => {
     const { service, query } = fixture();
     const controller = new UsersController(service);
     const updated = { ...MEMBER, role: 'CAREGIVER' };

@@ -99,8 +99,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('AdminController and AdminService', () => {
-  it('requires the Admin role at the controller and blocks self-suspension before repository writes', async () => {
+describe('AdminController và AdminService', () => {
+  it('yêu cầu vai trò Admin ở controller và chặn tự khóa tài khoản trước khi ghi xuống repository', async () => {
     const { controller, repo } = setup();
     const guard = new RolesGuard(new Reflector());
     const contextFor = (role: TokenClaims['role']) =>
@@ -122,7 +122,7 @@ describe('AdminController and AdminService', () => {
     expect(repo.updateUserActiveStatus).not.toHaveBeenCalled();
   });
 
-  it('passes the precise admin and target ids to status updates and maps repository outcomes', async () => {
+  it('truyền chính xác ID của admin và target khi cập nhật trạng thái và ánh xạ kết quả từ repository', async () => {
     const { controller, repo } = setup();
     const updated = { id: target, isActive: false, email: 'viewer@example.test' };
     repo.updateUserActiveStatus
@@ -162,7 +162,7 @@ describe('AdminController and AdminService', () => {
     ]);
   });
 
-  it('requires actor identity for quota and settings writes and propagates a missing household', async () => {
+  it('yêu cầu danh tính actor khi ghi quota hoặc cài đặt và báo lỗi khi household không tồn tại', async () => {
     const { controller, repo } = setup();
     const anonymous = {} as AuthenticatedRequest;
     await expect(controller.updateHouseholdQuota(target, {}, anonymous)).rejects.toBeInstanceOf(
@@ -201,7 +201,7 @@ describe('AdminController and AdminService', () => {
     expect(repo.updateSystemSettings).toHaveBeenCalledWith(actor.sub, { maxLoginAttempts: 3 });
   });
 
-  it('combines healthy dashboard services with counts and trend data', async () => {
+  it('kết hợp trạng thái khỏe mạnh của các service trên dashboard cùng dữ liệu đếm và xu hướng', async () => {
     const { controller, check, repo } = setup({ AI_SERVICE_URL: 'http://ai.example.test///' });
     check.mockResolvedValue({ checks: allChecks({ status: 'ok', detail: 'ready' }) });
     const fetch = jest
@@ -231,7 +231,7 @@ describe('AdminController and AdminService', () => {
     { checkResult: { status: 'error', reason: 'down' } as const, detail: 'down' },
     { checkResult: { status: 'error' } as const, detail: '' },
   ])(
-    'reports degraded dashboard health and no private AI HTTP body (%j)',
+    'báo cáo trạng thái sức khỏe dashboard bị suy giảm (degraded) và không để lộ nội dung HTTP body nội bộ từ AI (%j)',
     async ({ checkResult, detail }) => {
       const { controller, check } = setup();
       check.mockResolvedValue({ checks: allChecks(checkResult) });
@@ -252,7 +252,7 @@ describe('AdminController and AdminService', () => {
     },
   );
 
-  it('aborts AI diagnostics after 1.5 seconds and keeps other service results available', async () => {
+  it('hủy yêu cầu chẩn đoán AI sau 1,5 giây và vẫn giữ kết quả sẵn có của các service khác', async () => {
     jest.useFakeTimers();
     const { controller, check, repo } = setup();
     check.mockResolvedValue({
@@ -285,7 +285,7 @@ describe('AdminController and AdminService', () => {
     expect(JSON.stringify(result)).not.toContain('private provider reason');
   });
 
-  it('shows healthy database and storage labels with auth and queue details', async () => {
+  it('hiển thị nhãn database và storage khỏe mạnh cùng chi tiết của auth và queue', async () => {
     const { controller, check } = setup();
     check.mockResolvedValue({ checks: allChecks({ status: 'ok', detail: 'ready' }) });
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
@@ -300,7 +300,7 @@ describe('AdminController and AdminService', () => {
     ]);
   });
 
-  it('omits admin roots and non-quota fields from the household resource view', async () => {
+  it('loại bỏ tài khoản admin gốc và các trường không thuộc quota khỏi chế độ xem tài nguyên household', async () => {
     const { controller, repo } = setup();
     await expect(controller.listHouseholds()).resolves.toHaveLength(2);
     await expect(controller.getResourcesAndQuotas()).resolves.toEqual({
@@ -315,7 +315,7 @@ describe('AdminController and AdminService', () => {
     expect(repo.getSystemSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('redacts sensitive audit keys at the top level, in nested objects, and inside array elements without mutating input', async () => {
+  it('ẩn các khóa nhạy cảm trong audit log ở cấp cao nhất, trong object lồng nhau và phần tử mảng mà không làm biến đổi dữ liệu gốc', async () => {
     const { controller, repo } = setup();
     const metadata = {
       password: 'old-value',
@@ -367,7 +367,7 @@ describe('AdminController and AdminService', () => {
     expect((metadata.counts[1] as { token: string }).token).toBe('array-token-value');
   });
 
-  it('exposes only the Telegram enabled flag and public settings for integrations', async () => {
+  it('chỉ trả về cờ bật Telegram và các cài đặt công khai cho phần tích hợp', async () => {
     const { controller } = setup({
       TELEGRAM_BOT_TOKEN: 'fixture-bot-value',
       JWT_SECRET: 'fixture-jwt-value',
@@ -395,10 +395,10 @@ describe('AdminController and AdminService', () => {
   });
 });
 
-describe('Admin request validation', () => {
+describe('Kiểm tra hợp lệ request cho Admin', () => {
   const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
 
-  it('coerces numeric quota bounds and rejects out-of-range or unknown fields', async () => {
+  it('ép kiểu các ngưỡng số của quota và từ chối giá trị ngoài phạm vi hoặc trường không xác định', async () => {
     const body = { type: 'body' as const, metatype: UpdateHouseholdQuotaDto };
     await expect(
       pipe.transform(
@@ -427,7 +427,7 @@ describe('Admin request validation', () => {
     }
   });
 
-  it('rejects attempts to change roles and string booleans in admin user updates', async () => {
+  it('từ chối thay đổi vai trò và giá trị boolean dạng chuỗi khi admin cập nhật người dùng', async () => {
     const body = { type: 'body' as const, metatype: UpdateUserStatusDto };
     await expect(pipe.transform({ isActive: false }, body)).resolves.toEqual({ isActive: false });
     await expect(pipe.transform({ isActive: false, role: 'ADMIN' }, body)).rejects.toBeInstanceOf(
@@ -438,7 +438,7 @@ describe('Admin request validation', () => {
     );
   });
 
-  it('trims audit filter strings while rejecting non-string values and out-of-range pages', async () => {
+  it('cắt khoảng trắng chuỗi lọc audit, đồng thời từ chối giá trị không phải chuỗi và số trang ngoài phạm vi', async () => {
     const query = { type: 'query' as const, metatype: ListAuditLogsQueryDto };
     await expect(
       pipe.transform(
@@ -481,7 +481,7 @@ describe('Admin request validation', () => {
     ).resolves.toEqual({ incidentPage: 3, incidentPageSize: 100 });
   });
 
-  it('preserves false settings and enforces numeric and array bounds', async () => {
+  it('giữ nguyên cài đặt giá trị false và kiểm soát giới hạn số cũng như mảng', async () => {
     const system = { type: 'body' as const, metatype: UpdateSystemSettingsDto };
     await expect(
       pipe.transform(

@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 describe('useHousehold', () => {
-  it('loads the initial snapshot and aborts its signal on unmount', async () => {
+  it('tải snapshot ban đầu và hủy signal khi unmount', async () => {
     const request = deferred<Household>();
     getSnapshot.mockReturnValueOnce(request.promise);
 
@@ -72,16 +72,19 @@ describe('useHousehold', () => {
   it.each([
     [new Error('Household permission denied'), 'Household permission denied'],
     ['offline', 'Không tải được hộ gia đình.'],
-  ])('clears initial loading and reports a rejected snapshot (%s)', async (reason, message) => {
-    getSnapshot.mockRejectedValueOnce(reason);
+  ])(
+    'tắt trạng thái loading ban đầu và báo lỗi khi tải snapshot thất bại (%s)',
+    async (reason, message) => {
+      getSnapshot.mockRejectedValueOnce(reason);
 
-    await render();
+      await render();
 
-    expect(state).toMatchObject({ data: null, loading: false, error: message, notice: '' });
-  });
+      expect(state).toMatchObject({ data: null, loading: false, error: message, notice: '' });
+    },
+  );
 
   it.each(['resolved', 'rejected'] as const)(
-    'isolates the active request from an aborted result that %s later',
+    'cô lập request đang hoạt động khỏi kết quả đã bị hủy (%s sau đó)',
     async (outcome) => {
       const oldRequest = deferred<Household>();
       const newRequest = deferred<Household>();
@@ -105,7 +108,7 @@ describe('useHousehold', () => {
     },
   );
 
-  it('reloads with the supplied live signal', async () => {
+  it('tải lại với AbortSignal đang hoạt động được truyền vào', async () => {
     await render();
     getSnapshot.mockResolvedValueOnce(updated);
     const { signal } = new AbortController();
@@ -116,7 +119,7 @@ describe('useHousehold', () => {
     expect(state.data).toEqual(updated);
   });
 
-  it('blocks a second run while work is pending, then reloads before reporting success', async () => {
+  it('chặn lệnh run thứ hai khi đang xử lý, sau đó tải lại trước khi báo thành công', async () => {
     const work = deferred<void>();
     const reload = deferred<Household>();
     getSnapshot.mockResolvedValueOnce(household).mockReturnValueOnce(reload.promise);
@@ -151,7 +154,7 @@ describe('useHousehold', () => {
     [new Error('Write denied'), 'Write denied'],
     ['offline', 'Không lưu được. Hãy thử lại.'],
   ])(
-    'reports a rejected write (%s), removes its old notice, and allows retry',
+    'báo lỗi khi thao tác ghi thất bại (%s), xóa notice cũ và cho phép thử lại',
     async (reason, message) => {
       await render();
       const work = vi.fn(async () => undefined);
@@ -175,7 +178,7 @@ describe('useHousehold', () => {
     },
   );
 
-  it('reports refresh failure without discarding the previous snapshot or showing success', async () => {
+  it('báo lỗi khi làm mới thất bại mà không xóa snapshot trước đó hay hiển thị thông báo thành công', async () => {
     await render();
     getSnapshot.mockRejectedValueOnce(new Error('Refresh failed'));
     const work = vi.fn(async () => undefined);

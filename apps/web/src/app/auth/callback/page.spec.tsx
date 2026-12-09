@@ -13,14 +13,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/cognito-session', () => ({ completeCognitoLogin: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ setAccessToken: vi.fn() }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-describe('Cognito login entrance', () => {
+describe('Hiệu ứng vào trang sau đăng nhập Cognito', () => {
   beforeEach(() => {
     consumeLoginEntrance();
     clearBrowserSession();
     vi.clearAllMocks();
     vi.mocked(completeCognitoLogin).mockReset();
   });
-  it('queues the same one-use entrance only after a successful callback', async () => {
+  it('chỉ xếp hàng một lượt hiệu ứng dùng một lần sau khi callback thành công', async () => {
     let resolve: (value: User) => void = () => {};
     vi.mocked(completeCognitoLogin).mockReturnValue(
       new Promise<User>((r) => {
@@ -59,7 +59,7 @@ describe('Cognito login entrance', () => {
       host.remove();
     }
   });
-  it('does not queue an entrance on callback failure', async () => {
+  it('không xếp hàng hiệu ứng khi callback thất bại', async () => {
     vi.mocked(completeCognitoLogin).mockRejectedValue(new Error('Invalid callback'));
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -76,7 +76,7 @@ describe('Cognito login entrance', () => {
     }
   });
 
-  it('ignores a successful callback that resolves after the page is unmounted', async () => {
+  it('bỏ qua callback thành công nếu hoàn tất sau khi trang đã unmount', async () => {
     let resolve!: (value: User) => void;
     vi.mocked(completeCognitoLogin).mockReturnValueOnce(
       new Promise((res) => {

@@ -85,7 +85,7 @@ function makePayload(token = 'tok-1', prefix: 'join_' | 'grp_' = 'join_'): Teleg
   };
 }
 
-describe('CaregiverSettingsView Telegram flows', () => {
+describe('CaregiverSettingsView — các luồng Telegram', () => {
   let host: HTMLDivElement;
   let root: Root;
 
@@ -135,7 +135,7 @@ describe('CaregiverSettingsView Telegram flows', () => {
     vi.useRealTimers();
   });
 
-  it('creates, refreshes, polls, checks status, and closes personal Telegram QR', async () => {
+  it('tạo, làm mới, poll, kiểm tra trạng thái và đóng mã QR Telegram cá nhân', async () => {
     mocks.getAccountSettings.mockResolvedValueOnce(makeAccount({ telegramLinked: false }));
     mocks.getHouseholdTelegramGroup.mockResolvedValueOnce(makeGroup());
 
@@ -153,7 +153,7 @@ describe('CaregiverSettingsView Telegram flows', () => {
     await act(async () => findButton('Tạo mã mới').click());
     expect(mocks.createTelegramLink).toHaveBeenCalledTimes(2);
 
-    // Poll while personal QR is open -> when telegramLinked becomes true, panel closes
+    // Poll khi bảng QR cá nhân đang mở -> khi telegramLinked thành true thì tự đóng
     mocks.getAccountSettings.mockResolvedValueOnce(makeAccount({ telegramLinked: true }));
     await act(async () => {
       vi.advanceTimersByTime(3000);
@@ -162,7 +162,7 @@ describe('CaregiverSettingsView Telegram flows', () => {
     expect(host.textContent).toContain('Đã liên kết Telegram thành công.');
     expect(host.textContent).not.toContain('Quét QR để liên kết Telegram cá nhân');
 
-    // Open again and close manually, plus test "Kiểm tra trạng thái"
+    // Mở lại và đóng thủ công, đồng thời kiểm tra nút "Kiểm tra trạng thái"
     mocks.createTelegramLink.mockResolvedValueOnce(makePayload('p3', 'join_'));
     await act(async () => findButton('Tạo mã QR liên kết').click());
     await act(async () => findButton('Đóng').click());
@@ -177,7 +177,7 @@ describe('CaregiverSettingsView Telegram flows', () => {
     expect(host.textContent).toContain('Đã gắn nhóm: Gia Đình A');
   });
 
-  it('creates, refreshes, polls, and unlinks household Telegram group', async () => {
+  it('tạo, làm mới, poll và hủy gắn nhóm Telegram gia đình', async () => {
     mocks.getAccountSettings.mockResolvedValueOnce(makeAccount());
     mocks.getHouseholdTelegramGroup.mockRejectedValueOnce(new Error('not ready'));
 
@@ -194,7 +194,7 @@ describe('CaregiverSettingsView Telegram flows', () => {
     await act(async () => findButton('Tạo mã mới').click());
     expect(mocks.createHouseholdTelegramGroupLink).toHaveBeenCalledTimes(2);
 
-    // Poll until group linked becomes true
+    // Poll cho đến khi trạng thái gắn nhóm thành true
     mocks.getHouseholdTelegramGroup.mockResolvedValueOnce(
       makeGroup({ linked: true, groupTitle: 'Nhà An Toàn' }),
     );
@@ -205,17 +205,118 @@ describe('CaregiverSettingsView Telegram flows', () => {
     expect(host.textContent).toContain('Đã gắn nhóm: Nhà An Toàn');
     expect(host.textContent).toContain('Đổi nhóm gia đình');
 
-    // Open group QR again and close manually
+    // Mở lại mã QR nhóm và đóng thủ công
     mocks.createHouseholdTelegramGroupLink.mockResolvedValueOnce(makePayload('g3', 'grp_'));
     await act(async () => findButton('Đổi nhóm gia đình').click());
     await act(async () => findButton('Đóng').click());
     expect(host.textContent).not.toContain('Gắn nhóm Telegram gia đình (làm 1 lần)');
 
-    // Unlink household group
+    // Hủy gắn nhóm Telegram gia đình
     mocks.unlinkHouseholdTelegramGroup.mockResolvedValueOnce(undefined);
     await act(async () => findButton('Hủy gắn nhóm').click());
     expect(mocks.unlinkHouseholdTelegramGroup).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain('Đã hủy liên kết nhóm Telegram gia đình.');
     expect(host.textContent).toContain('Chưa gắn nhóm Telegram gia đình.');
+  });
+
+  it('cập nhật hồ sơ, đổi mật khẩu, bật tắt cảnh báo và cấu hình lưu trữ hộ gia đình', async () => {
+    mocks.getAccountSettings.mockResolvedValueOnce(makeAccount({ telegramLinked: true }));
+    mocks.getHouseholdTelegramGroup.mockResolvedValueOnce(makeGroup({ linked: false }));
+    // Cảnh báo vượt dung lượng (> 10 GB)
+    const bigBytes = String(15 * 1024 ** 3);
+    const reload = vi.fn();
+    mocks.useHousehold.mockReturnValue({
+      loading: false,
+      error: '',
+      notice: '',
+      busy: false,
+      run: vi.fn(async (work: () => Promise<void>) => {
+        await work();
+        return true;
+      }),
+      reload,
+      data: {
+        authProvider: 'jwt',
+        members: [],
+        cameras: [
+          { id: 'cam-1', name: 'Cửa chính', recordingEnabled: true },
+          { id: 'cam-2', name: 'Sân', recordingEnabled: false },
+        ],
+        contacts: [],
+        settings: { retentionDays: 14, storageQuotaGb: 10 },
+        storage: { alertMediaBytes: bigBytes },
+      },
+    });
+
+    await act(async () => root.render(<CaregiverSettingsView />));
+    expect(host.textContent).toContain('Dung lượng media cảnh báo đã vượt ngưỡng theo dõi.');
+
+    // Lưu hồ sơ
+    mocks.saveProfile.mockResolvedValueOnce(
+      makeAccount({ fullName: 'Chủ Hộ Mới', phone: '0909999888' }),
+    );
+    const profileForm = host.querySelector('form[aria-label="Hồ sơ chủ hộ"]') as HTMLFormElement;
+    (profileForm.querySelector('input[name="fullName"]') as HTMLInputElement).value = 'Chủ Hộ Mới';
+    await act(async () => {
+      profileForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(mocks.saveProfile).toHaveBeenCalled();
+    expect(host.textContent).toContain('Đã lưu hồ sơ.');
+
+    // Đổi mật khẩu: lỗi trước rồi thành công
+    mocks.changePassword.mockRejectedValueOnce(new Error('Mật khẩu cũ sai'));
+    const passForm = host.querySelector('form[aria-label="Đổi mật khẩu"]') as HTMLFormElement;
+    await act(async () => {
+      passForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Mật khẩu cũ sai');
+
+    mocks.changePassword.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      passForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Đã đổi mật khẩu');
+
+    // Bật/tắt ô chọn tùy chọn cảnh báo
+    mocks.saveNotificationPreferences.mockResolvedValueOnce(undefined);
+    const firstCheckbox = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => {
+      firstCheckbox.click();
+    });
+    expect(mocks.saveNotificationPreferences).toHaveBeenCalled();
+    expect(host.textContent).toContain('Đã lưu tùy chọn cảnh báo.');
+
+    // Lưu cấu hình lưu trữ hộ gia đình với syncFailures = [] và syncFailures = ['cam-2']
+    const storageForm = Array.from(host.querySelectorAll('form')).find((f) =>
+      f.textContent?.includes('Lưu cấu hình lưu trữ'),
+    ) as HTMLFormElement;
+    mocks.saveHouseholdSettings.mockResolvedValueOnce({ syncFailures: [] });
+    await act(async () => {
+      storageForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain(
+      'Đã lưu và gửi cấu hình thời gian lưu tới các camera trong hộ.',
+    );
+
+    mocks.saveHouseholdSettings.mockResolvedValueOnce({ syncFailures: ['cam-2'] });
+    await act(async () => {
+      storageForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('1 camera chưa áp dụng được cấu hình');
+
+    // Kiểm tra trạng thái tải/lỗi khi dữ liệu hộ gia đình là null
+    mocks.useHousehold.mockReturnValue({
+      loading: false,
+      error: 'Không tải được cấu hình hộ',
+      notice: '',
+      busy: false,
+      run: vi.fn(),
+      reload: vi.fn(),
+      data: null,
+    });
+    mocks.getAccountSettings.mockResolvedValueOnce(makeAccount({ telegramLinked: true }));
+    mocks.getHouseholdTelegramGroup.mockResolvedValueOnce(makeGroup());
+    await act(async () => root.render(<CaregiverSettingsView />));
+    expect(host.textContent).toContain('Không tải được cấu hình hộ');
   });
 });

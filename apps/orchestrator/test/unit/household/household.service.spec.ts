@@ -57,7 +57,7 @@ function setup(settings: Record<string, string> = {}) {
 
 describe('HouseholdService', () => {
   it.each([undefined, { retentionDays: 14, storageQuotaGb: 40 }])(
-    'returns only scoped summary rows with stored or default settings (%j)',
+    'chỉ trả về các dòng tóm tắt đúng phạm vi cùng cài đặt đã lưu hoặc mặc định (%j)',
     async (settings) => {
       const { household, query } = setup({ AUTH_PROVIDER: 'cognito' });
       const members = [{ id: 'viewer' }];
@@ -94,7 +94,7 @@ describe('HouseholdService', () => {
     },
   );
 
-  it('creates an emergency contact in the household and audits the returned id', async () => {
+  it('tạo liên hệ khẩn cấp trong household và ghi audit log cho ID trả về', async () => {
     const { household, write } = setup();
     write.mockResolvedValueOnce({ rows: [{ id: 'contact' }] });
     await expect(household.contact(actor, contact)).resolves.toEqual({ id: 'contact' });
@@ -111,7 +111,7 @@ describe('HouseholdService', () => {
     ]);
   });
 
-  it('uses an owner-scoped contact update and clears verification when the phone changes', async () => {
+  it('dùng cập nhật liên hệ theo phạm vi owner và xóa trạng thái xác minh khi đổi số điện thoại', async () => {
     const { household, write } = setup();
     write.mockResolvedValueOnce({ rows: [{ id: 'contact' }] });
     await expect(household.contact(actor, contact, 'contact')).resolves.toEqual({ id: 'contact' });
@@ -124,7 +124,7 @@ describe('HouseholdService', () => {
     );
   });
 
-  it('rejects missing or foreign contact changes without an audit write', async () => {
+  it('từ chối thay đổi liên hệ không tồn tại hoặc thuộc household khác mà không ghi audit log', async () => {
     const { household, write } = setup();
     await expect(household.contact(actor, contact, 'foreign')).rejects.toBeInstanceOf(
       NotFoundException,
@@ -139,7 +139,7 @@ describe('HouseholdService', () => {
     );
   });
 
-  it('maps a duplicate contact priority to conflict and returns other errors to the caller', async () => {
+  it('ánh xạ lỗi trùng mức ưu tiên liên hệ thành Conflict và trả về các lỗi khác cho người gọi', async () => {
     const { household, write } = setup();
     const dbError = new Error('write failed');
     write.mockRejectedValueOnce({ code: '23505' }).mockRejectedValueOnce(dbError);
@@ -147,7 +147,7 @@ describe('HouseholdService', () => {
     await expect(household.contact(actor, contact)).rejects.toBe(dbError);
   });
 
-  it('audits a contact deletion only after deleting it inside the resolved household', async () => {
+  it('chỉ ghi audit log xóa liên hệ sau khi đã xóa thành công trong household đã xác định', async () => {
     const { household, write } = setup();
     write.mockResolvedValueOnce({ rows: [{ id: 'contact' }] });
     await household.removeContact(actor, 'contact');
@@ -157,7 +157,7 @@ describe('HouseholdService', () => {
     ]);
   });
 
-  it('saves household settings and reports only cameras with failed synchronization', async () => {
+  it('lưu cài đặt household và chỉ báo cáo các camera đồng bộ thất bại', async () => {
     const { household, query, write, updateCamera } = setup();
     query.mockResolvedValueOnce({ rows: [{ owner }] }).mockResolvedValueOnce({
       rows: [{ id: 'ok' }, { id: 'failed' }, { id: 'rejected' }, { id: 'removed' }],
@@ -190,7 +190,7 @@ describe('HouseholdService', () => {
   });
 
   it.each(['  ', 'x'.repeat(121)])(
-    'rejects camera names outside 1–120 trimmed characters (%s)',
+    'từ chối tên camera ngoài khoảng 1–120 ký tự sau khi cắt khoảng trắng (%s)',
     async (name) => {
       const { household, transaction } = setup();
       await expect(household.createCamera(actor, name)).rejects.toBeInstanceOf(BadRequestException);
@@ -198,7 +198,7 @@ describe('HouseholdService', () => {
     },
   );
 
-  it('creates a disabled camera and its default source, settings and audit under the owner', async () => {
+  it('tạo camera ở trạng thái tắt cùng nguồn mặc định, cài đặt và audit log dưới quyền owner', async () => {
     const { household, write, getCamera } = setup();
     write.mockResolvedValueOnce({ rows: [{ id: 'device' }] });
     getCamera.mockImplementation(async (id: string) => ({ id }));
@@ -252,7 +252,7 @@ describe('HouseholdRulesService', () => {
   };
   const input = { tLow: 0.4, tHigh: 0.8, tWaitSeconds: 40, expectedVersion: 7 };
 
-  it('merges own-household thresholds and preserves global rules where no override exists', async () => {
+  it('hợp nhất ngưỡng của riêng household và giữ nguyên quy tắc toàn cục khi chưa có cấu hình ghi đè', async () => {
     const { rules, query, listRules } = setup();
     const fire = { eventType: 'FIRE_SMOKE_DETECTED', version: 2 };
     const wellness = { eventType: 'WELLNESS_TIMEOUT', version: 1 };
@@ -300,7 +300,7 @@ describe('HouseholdRulesService', () => {
     expect(query).toHaveBeenLastCalledWith(expect.stringContaining('h.owner_user_id=$1'), [owner]);
   });
 
-  it('rejects invalid rule thresholds before opening a transaction', async () => {
+  it('từ chối các ngưỡng quy tắc không hợp lệ trước khi mở transaction', async () => {
     const { rules, transaction, getRuleByEventType } = setup();
     await expect(rules.save(actor, base.eventType, { ...input, tLow: 0.9 })).rejects.toBeInstanceOf(
       BadRequestException,
@@ -309,7 +309,7 @@ describe('HouseholdRulesService', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects stale versions and invalid inherited wait values before writing a rule', async () => {
+  it('từ chối phiên bản cũ và giá trị thời gian chờ kế thừa không hợp lệ trước khi ghi quy tắc', async () => {
     const { rules, write, getRuleByEventType } = setup();
     getRuleByEventType.mockResolvedValue(base);
     write.mockResolvedValueOnce({ rows: [{ id: owner }] }).mockResolvedValueOnce({ rows: [local] });
@@ -328,7 +328,7 @@ describe('HouseholdRulesService', () => {
     { previous: local, expectedVersion: 7, high: undefined, savedHigh: 8 },
     { previous: local, expectedVersion: 7, high: null, savedHigh: null },
   ])(
-    'saves a versioned household override with effective wait $savedHigh',
+    'lưu cấu hình ghi đè của household có đánh số phiên bản với thời gian chờ hiệu lực $savedHigh',
     async ({ previous, expectedVersion, high, savedHigh }) => {
       const { rules, query, write, getRuleByEventType, listRules } = setup();
       getRuleByEventType.mockResolvedValue(base);
@@ -384,7 +384,7 @@ describe('AccountService', () => {
   const preferences = { inAppAlerts: false, soundAlerts: true, telegramAlerts: false };
   const passwords = { currentPassword: 'old-test-password', newPassword: 'new-test-password' };
 
-  it('returns the active account with its auth provider and rejects inactive accounts before writing preferences', async () => {
+  it('trả về tài khoản đang hoạt động kèm nhà cung cấp xác thực và từ chối tài khoản bị vô hiệu hóa trước khi ghi tùy chọn', async () => {
     const { account, query } = setup({ AUTH_PROVIDER: 'cognito' });
     query.mockResolvedValueOnce({ rows: [profile] }).mockResolvedValueOnce({ rows: [] });
     await expect(account.get(actor.sub)).resolves.toEqual({ ...profile, authProvider: 'cognito' });
@@ -397,7 +397,7 @@ describe('AccountService', () => {
     ]);
   });
 
-  it('upserts explicit false and true preferences for the authenticated user', async () => {
+  it('upsert tường minh các tùy chọn false và true cho người dùng đã xác thực', async () => {
     const { account, query } = setup({ AUTH_PROVIDER: 'jwt' });
     query.mockResolvedValueOnce({ rows: [profile] });
     await expect(account.preferences(actor.sub, preferences)).resolves.toEqual(preferences);
@@ -410,7 +410,7 @@ describe('AccountService', () => {
   });
 
   it.each([undefined, '+84901234567'])(
-    'updates profile and synchronizes the associated phone setting (%s)',
+    'cập nhật hồ sơ và đồng bộ cài đặt số điện thoại liên kết (%s)',
     async (phone) => {
       const { account, query, write } = setup({ AUTH_PROVIDER: 'jwt' });
       write.mockResolvedValueOnce({ rows: [{ id: actor.sub }] });
@@ -437,7 +437,7 @@ describe('AccountService', () => {
     },
   );
 
-  it('rejects a blank profile name and prevents writes to phone settings of inactive users', async () => {
+  it('từ chối tên hồ sơ trống và ngăn ghi vào cài đặt số điện thoại của người dùng không hoạt động', async () => {
     const { account, write, transaction } = setup();
     await expect(account.profile(actor.sub, { fullName: ' ' })).rejects.toBeInstanceOf(
       BadRequestException,
@@ -449,7 +449,7 @@ describe('AccountService', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects local password changes for Cognito and rejects reuse for JWT accounts', async () => {
+  it('từ chối đổi mật khẩu cục bộ với tài khoản Cognito và từ chối dùng lại mật khẩu cũ với tài khoản JWT', async () => {
     const cognito = setup({ AUTH_PROVIDER: 'cognito' });
     await expect(cognito.account.password(actor.sub, passwords)).rejects.toBeInstanceOf(
       ConflictException,
@@ -465,7 +465,7 @@ describe('AccountService', () => {
     expect(jwt.transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects missing or incorrect current passwords before changing the hash or revoking sessions', async () => {
+  it('từ chối mật khẩu hiện tại bị thiếu hoặc không đúng trước khi đổi mã băm hay thu hồi phiên đăng nhập', async () => {
     const { account, write } = setup({ AUTH_PROVIDER: 'jwt' });
     write.mockResolvedValueOnce({ rows: [{ password_hash: null }] }).mockResolvedValueOnce({
       rows: [{ password_hash: await hash('different-password') }],
@@ -482,7 +482,7 @@ describe('AccountService', () => {
     ]);
   });
 
-  it('replaces the local password hash, revokes refresh tokens and audits in the same transaction', async () => {
+  it('thay thế mã băm mật khẩu cục bộ, thu hồi refresh token và ghi audit log trong cùng transaction', async () => {
     const { account, write, transaction } = setup({ AUTH_PROVIDER: 'jwt' });
     write.mockResolvedValueOnce({
       rows: [{ password_hash: await hash(passwords.currentPassword) }],

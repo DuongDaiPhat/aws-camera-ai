@@ -187,7 +187,7 @@ describe('AuthService.login', () => {
     expect(repository.auditActions).toContain('LOGIN_SUCCESS:127.0.0.1');
   });
 
-  it('PDA-JWT-003 trims the email and looks it up case-insensitively', async () => {
+  it('PDA-JWT-003 cắt khoảng trắng email và tra cứu không phân biệt chữ hoa/thường', async () => {
     const repository = new InMemoryAuthRepository();
     repository.user = createUser({ email: 'viewer@qa.example', role: 'VIEWER' });
     const lookup = jest.spyOn(repository, 'findUserByEmail');
@@ -214,7 +214,7 @@ describe('AuthService.login', () => {
     expect(repository.refreshTokens).toEqual([]);
   });
 
-  it('PDA-JWT-009 locks the next attempt after the failure counter reaches the threshold', async () => {
+  it('PDA-JWT-009 khóa lần thử tiếp theo sau khi số lần thất bại đạt ngưỡng', async () => {
     const repository = new InMemoryAuthRepository();
     repository.user = createUser({ failedLoginCount: 4 });
     const service = createService(repository);
@@ -233,7 +233,7 @@ describe('AuthService.login', () => {
     expect(repository.refreshTokens).toEqual([]);
   });
 
-  it('PDA-JWT-010 keeps the account locked one millisecond before expiry', async () => {
+  it('PDA-JWT-010 giữ tài khoản bị khóa ở thời điểm 1 mili-giây trước khi hết hạn', async () => {
     const repository = new InMemoryAuthRepository();
     const lockedUntil = new Date(NOW.getTime() + 1);
     repository.user = createUser({ failedLoginCount: 5, lockedUntil });
@@ -248,7 +248,7 @@ describe('AuthService.login', () => {
     expect(repository.refreshTokens).toEqual([]);
   });
 
-  it('PDA-JWT-010-02 clears the failure count when the lock expires exactly now', async () => {
+  it('PDA-JWT-010-02 xóa bộ đếm thất bại khi thời hạn khóa hết hiệu lực đúng tại thời điểm hiện tại', async () => {
     const repository = new InMemoryAuthRepository();
     repository.user = createUser({ failedLoginCount: 5, lockedUntil: NOW });
     const session = await createService(repository).login(
@@ -261,25 +261,28 @@ describe('AuthService.login', () => {
   });
 
   it.each([
-    { description: 'absent', user: null },
-    { description: 'disabled', user: createUser({ isActive: false }) },
-    { description: 'Cognito-only', user: createUser({ passwordHash: null }) },
-  ])('rejects $description users without recording a successful session', async ({ user }) => {
-    const repository = new InMemoryAuthRepository();
-    repository.user = user;
+    { description: 'không tồn tại', user: null },
+    { description: 'đã bị vô hiệu hóa', user: createUser({ isActive: false }) },
+    { description: 'chỉ dùng Cognito', user: createUser({ passwordHash: null }) },
+  ])(
+    'từ chối người dùng $description mà không ghi nhận phiên đăng nhập thành công',
+    async ({ user }) => {
+      const repository = new InMemoryAuthRepository();
+      repository.user = user;
 
-    await expect(createService(repository).login(LOGIN, CLIENT_CONTEXT)).rejects.toMatchObject({
-      status: 401,
-      response: { error: { code: 'INVALID_CREDENTIALS' } },
-    });
-    expect(repository.refreshTokens).toEqual([]);
-    expect(repository.auditActions).toEqual([]);
-    expect(repository.user?.failedLoginCount ?? 0).toBe(0);
-  });
+      await expect(createService(repository).login(LOGIN, CLIENT_CONTEXT)).rejects.toMatchObject({
+        status: 401,
+        response: { error: { code: 'INVALID_CREDENTIALS' } },
+      });
+      expect(repository.refreshTokens).toEqual([]);
+      expect(repository.auditActions).toEqual([]);
+      expect(repository.user?.failedLoginCount ?? 0).toBe(0);
+    },
+  );
 });
 
 describe('AuthService refresh và logout', () => {
-  it('UT-ORCH-AUTH-004 rotates a signed refresh token and rejects its replay', async () => {
+  it('UT-ORCH-AUTH-004 xoay vòng refresh token đã ký và từ chối sử dụng lại token cũ', async () => {
     const repository = new InMemoryAuthRepository();
     const tokens = new JwtTokenService({
       secret: 'test-only-refresh-signing-key-at-least-32-characters',
@@ -319,11 +322,15 @@ describe('AuthService refresh và logout', () => {
   });
 
   it.each([
-    { description: 'different token id', token: 'valid-refresh', record: { id: 'other-token' } },
-    { description: 'different user id', token: 'valid-refresh', record: { userId: 'other-user' } },
-    { description: 'unparseable token', token: 'malformed', record: {} },
-    { description: 'token expiring now', token: 'valid-refresh', record: { expiresAt: NOW } },
-  ])('does not rotate a refresh token with $description', async ({ token, record }) => {
+    { description: 'token id khác', token: 'valid-refresh', record: { id: 'other-token' } },
+    { description: 'user id khác', token: 'valid-refresh', record: { userId: 'other-user' } },
+    { description: 'token không đúng định dạng', token: 'malformed', record: {} },
+    {
+      description: 'token hết hạn đúng tại thời điểm hiện tại',
+      token: 'valid-refresh',
+      record: { expiresAt: NOW },
+    },
+  ])('không xoay vòng refresh token trong trường hợp $description', async ({ token, record }) => {
     const repository = new InMemoryAuthRepository();
     repository.activeRefreshToken = {
       id: '33333333-3333-4333-8333-333333333333',
@@ -340,7 +347,7 @@ describe('AuthService refresh và logout', () => {
     expect(repository.didRotateRefreshToken).toBe(false);
   });
 
-  it('rejects refresh after another request wins the rotation', async () => {
+  it('từ chối refresh sau khi một request khác đã xoay vòng thành công trước đó', async () => {
     const repository = new InMemoryAuthRepository();
     repository.rotationAvailable = false;
     const original = {
@@ -369,13 +376,13 @@ describe('AuthService refresh và logout', () => {
 });
 
 describe('AuthService.getCurrentUser', () => {
-  it('reads the current profile case-insensitively and preserves an absent last login', async () => {
+  it('đọc hồ sơ hiện tại không phân biệt chữ hoa/thường và giữ nguyên lastLoginAt khi chưa đăng nhập', async () => {
     await expect(
       createService(new InMemoryAuthRepository()).getCurrentUser('ADMIN@CAMERAI.LOCAL'),
     ).resolves.toMatchObject({ email: LOGIN.email, lastLoginAt: null });
   });
 
-  it('rejects a profile when the account was disabled', async () => {
+  it('từ chối trả hồ sơ khi tài khoản đã bị vô hiệu hóa', async () => {
     const repository = new InMemoryAuthRepository();
     repository.user = createUser({ isActive: false });
     await expect(createService(repository).getCurrentUser(LOGIN.email)).rejects.toMatchObject({

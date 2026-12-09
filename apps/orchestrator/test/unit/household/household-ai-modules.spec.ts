@@ -55,7 +55,7 @@ describe('HouseholdAiModulesService', () => {
     return { service, query, client, transaction, audit };
   }
 
-  it('returns default enabled settings and server availability for an active caregiver', async () => {
+  it('trả về cài đặt bật mặc định và khả năng sẵn sàng từ server cho caregiver đang hoạt động', async () => {
     const { service, query } = makeService();
     const res = await service.get(caregiver);
 
@@ -81,7 +81,7 @@ describe('HouseholdAiModulesService', () => {
     });
   });
 
-  it('reads stored flags and upserts updated toggles with an audit entry', async () => {
+  it('đọc các cờ đã lưu và upsert các trạng thái bật/tắt mới kèm bản ghi audit', async () => {
     const updatedAt = new Date('2026-11-25T09:30:00.000Z');
     const { service, client, audit } = makeService();
     client.query.mockResolvedValueOnce({
@@ -123,7 +123,7 @@ describe('HouseholdAiModulesService', () => {
     });
   });
 
-  it('rejects unauthenticated, non-caregiver roles, and inactive caregiver accounts', async () => {
+  it('từ chối yêu cầu chưa xác thực, vai trò không phải caregiver và tài khoản caregiver không hoạt động', async () => {
     const { service, query } = makeService(jest.fn(async () => ({ rows: [] })));
 
     await expect(service.get(undefined)).rejects.toThrow(UnauthorizedException);
@@ -154,7 +154,7 @@ describe('HouseholdAiModulesService', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('rolls back household AI settings when the audit insert fails', async () => {
+  it('rollback cài đặt AI của household khi ghi audit log thất bại', async () => {
     const failure = new Error('audit write failed');
     const query = jest
       .fn()
@@ -191,7 +191,7 @@ describe('HouseholdAiModulesService', () => {
   });
 });
 
-describe('HouseholdAiModulesController HTTP & Caregiver-only RolesGuard', () => {
+describe('HouseholdAiModulesController HTTP và RolesGuard chỉ cho phép Caregiver', () => {
   let app: INestApplication;
   let base: string;
   const aiModules = {
@@ -260,7 +260,7 @@ describe('HouseholdAiModulesController HTTP & Caregiver-only RolesGuard', () => 
     });
   }
 
-  it('blocks unauthenticated requests (401) and ADMIN/VIEWER roles (403)', async () => {
+  it('chặn yêu cầu chưa xác thực (401) và vai trò ADMIN/VIEWER (403)', async () => {
     expect((await request('GET')).status).toBe(401);
 
     for (const forbiddenRole of ['ADMIN', 'VIEWER']) {
@@ -282,7 +282,7 @@ describe('HouseholdAiModulesController HTTP & Caregiver-only RolesGuard', () => 
     expect(aiModules.update).not.toHaveBeenCalled();
   });
 
-  it('allows CAREGIVER with no-store header and validates strict boolean payload', async () => {
+  it('cho phép CAREGIVER kèm header no-store và kiểm tra chặt chẽ payload boolean', async () => {
     const getRes = await request('GET', 'CAREGIVER');
     expect(getRes.status).toBe(200);
     expect(getRes.headers.get('cache-control')).toBe('no-store');
@@ -329,8 +329,8 @@ describe('HouseholdAiModulesController HTTP & Caregiver-only RolesGuard', () => 
   });
 });
 
-describe('Household AI module pipeline guards (M2a, M3)', () => {
-  it('skips M2a fall evaluation when camera has ai_m2a_fall_enabled = false', async () => {
+describe('Các guard trong pipeline module AI của household (M2a, M3)', () => {
+  it('bỏ qua đánh giá té ngã M2a khi camera có ai_m2a_fall_enabled = false', async () => {
     const config = new ConfigService({ M2A_ENABLED: 'true' });
     const camerasRepository = {
       findBySlug: jest.fn().mockResolvedValue({
@@ -373,7 +373,7 @@ describe('Household AI module pipeline guards (M2a, M3)', () => {
     expect(processFrame).not.toHaveBeenCalled();
   });
 
-  it('filters M3 fire queries by m3_fire_enabled and locks camera with FOR UPDATE OF c', async () => {
+  it('lọc các truy vấn cháy M3 theo m3_fire_enabled và khóa camera bằng FOR UPDATE OF c', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [] });
     const clientQuery = jest.fn().mockResolvedValue({ rows: [] });
     const transaction = jest.fn(async (fn: (client: { query: jest.Mock }) => Promise<unknown>) =>

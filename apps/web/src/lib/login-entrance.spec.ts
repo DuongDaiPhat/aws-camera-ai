@@ -19,8 +19,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('login entrance cue', () => {
-  it('stores only the timestamp and cue ID, and consumes each marker once', () => {
+describe('mốc hiệu ứng vào trang đăng nhập', () => {
+  it('chỉ lưu timestamp và ID mốc, đồng thời tiêu thụ mỗi dấu hiệu đúng một lần', () => {
     markLoginEntrance();
 
     const stored = JSON.parse(sessionStorage.getItem(cueKey) ?? 'null') as unknown;
@@ -35,7 +35,7 @@ describe('login entrance cue', () => {
     expect(consumeLoginEntrance()).toBeNull();
   });
 
-  it('uses the in-memory marker once when storage reads and writes are blocked', () => {
+  it('dùng dấu hiệu trong bộ nhớ một lần khi đọc và ghi storage bị chặn', () => {
     const denied = () => {
       throw new DOMException('Storage access denied', 'SecurityError');
     };
@@ -47,7 +47,7 @@ describe('login entrance cue', () => {
     expect(consumeLoginEntrance()).toBeNull();
   });
 
-  it('uses the in-memory marker when the stored entry is missing', () => {
+  it('dùng dấu hiệu trong bộ nhớ khi mục đã lưu bị thiếu', () => {
     markLoginEntrance();
     sessionStorage.removeItem(cueKey);
 
@@ -60,7 +60,7 @@ describe('login entrance cue', () => {
     [120_000, 'cue-id'],
     [120_001, null],
     [-1, null],
-  ])('validates a marker from storage at age %i ms', (age, expected) => {
+  ])('xác thực dấu hiệu từ storage ở độ tuổi %i ms', (age, expected) => {
     sessionStorage.setItem(cueKey, JSON.stringify({ at: loginTime - age, id: 'cue-id' }));
 
     expect(consumeLoginEntrance()).toBe(expected);
@@ -68,11 +68,11 @@ describe('login entrance cue', () => {
   });
 
   it.each([
-    ['invalid JSON', 'broken'],
-    ['scalar JSON', '"cue-id"'],
-    ['non-numeric timestamp', JSON.stringify({ at: String(loginTime), id: 'cue-id' })],
-    ['non-string identifier', JSON.stringify({ at: loginTime, id: 42 })],
-  ])('removes a malformed marker with %s', (_, stored) => {
+    ['JSON không hợp lệ', 'broken'],
+    ['JSON dạng vô hướng', '"cue-id"'],
+    ['timestamp không phải số', JSON.stringify({ at: String(loginTime), id: 'cue-id' })],
+    ['định danh không phải chuỗi', JSON.stringify({ at: loginTime, id: 42 })],
+  ])('xóa bỏ dấu hiệu sai định dạng với %s', (_, stored) => {
     sessionStorage.setItem(cueKey, stored);
 
     expect(consumeLoginEntrance()).toBeNull();

@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { WellnessService } from '../../../src/wellness/wellness.service';
 import { WellnessRepository } from '../../../src/wellness/wellness.repository';
 import type { TokenClaims } from '../../../src/auth/auth.types';
@@ -422,6 +427,343 @@ describe('WellnessService (US-20)', () => {
         }),
         expect.anything(),
       );
+    });
+
+    it('bao phủ các nhánh phụ của listSchedules, getScheduleById, createSchedule, updateSchedule, deleteSchedule và listChecks', async () => {
+      const adminUser: TokenClaims = {
+        sub: 'admin-sys-1',
+        email: 'admin@camerai.local',
+        role: 'ADMIN',
+        tokenType: 'access',
+        jti: 'jti-admin',
+      };
+      const tenantAdminUser: TokenClaims = {
+        sub: 'tenant-admin-1',
+        email: 'tenant@example.com',
+        role: 'ADMIN',
+        tokenType: 'access',
+        jti: 'jti-tadmin',
+      };
+      // listSchedules & listChecks
+      repository.listSchedules.mockResolvedValue([mockSchedule]);
+      expect(await service.listSchedules(tenantAdminUser, residentUser.sub)).toEqual([
+        mockSchedule,
+      ]);
+      repository.listChecks.mockResolvedValue({ data: [], total: 0 });
+      expect(await service.listChecks(caregiverUser, {})).toEqual({ data: [], total: 0 });
+
+      // getScheduleById: NotFound & Viewer Forbidden & Shared Household Caregiver Allowed
+      repository.getScheduleById.mockResolvedValueOnce(null);
+      await expect(service.getScheduleById(caregiverUser, mockSchedule.id)).rejects.toThrow(
+        NotFoundException,
+      );
+      repository.getScheduleById.mockResolvedValueOnce(mockSchedule);
+      await expect(service.getScheduleById(otherUser, mockSchedule.id)).rejects.toThrow(
+        ForbiddenException,
+      );
+      repository.getScheduleById.mockResolvedValueOnce({
+        ...mockSchedule,
+        owner_user_id: 'other-owner',
+      });
+      repository.canAccessHousehold.mockResolvedValueOnce(true);
+      expect(await service.getScheduleById(caregiverUser, mockSchedule.id)).toMatchObject({
+        id: mockSchedule.id,
+      });
+
+      // validateSchedule errors & createSchedule SQLSTATE 23505 / unexpected error
+      repository.verifyResidentHouseholdLink.mockResolvedValue(true);
+      repository.timezoneExists.mockResolvedValueOnce(false);
+      await expect(
+        service.createSchedule(caregiverUser, {
+          residentUserId: residentUser.sub,
+          checkAt: '09:00',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      repository.enabledCameraIds.mockResolvedValueOnce([]);
+      await expect(
+        service.createSchedule(caregiverUser, {
+          residentUserId: residentUser.sub,
+          checkAt: '09:00',
+          cameraIds: ['cam-missing'],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      repository.residentCanReceive.mockResolvedValueOnce(false);
+      await expect(
+        service.createSchedule(caregiverUser, {
+          residentUserId: residentUser.sub,
+          checkAt: '09:00',
+          isEnabled: true,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      repository.findConflictingSchedule.mockResolvedValue(null);
+      repository.createSchedule.mockRejectedValueOnce({ code: '23505' });
+      await expect(
+        service.createSchedule(caregiverUser, {
+          residentUserId: residentUser.sub,
+          checkAt: '09:00',
+          isEnabled: false,
+        }),
+      ).rejects.toThrow(ConflictException);
+
+      repository.createSchedule.mockRejectedValueOnce(new Error('db failure'));
+      await expect(
+        service.createSchedule(adminUser, {
+          residentUserId: residentUser.sub,
+          checkAt: '09:00',
+          isEnabled: false,
+        }),
+      ).rejects.toThrow('db failure');
+
+      // updateSchedule branches: empty dto, NotFound, conflict, owner backfill & success
+      await expect(service.updateSchedule(caregiverUser, mockSchedule.id, {})).rejects.toThrow(
+        BadRequestException,
+      );
+      repository.getScheduleById.mockResolvedValueOnce(null);
+      await expect(
+        service.updateSchedule(caregiverUser, mockSchedule.id, { name: 'Moi' }),
+      ).rejects.toThrow(NotFoundException);
+
+      repository.getScheduleById.mockResolvedValueOnce(mockSchedule);
+      repository.findConflictingSchedule.mockResolvedValueOnce(mockSchedule);
+      await expect(
+        service.updateSchedule(caregiverUser, mockSchedule.id, { checkAt: '10:00' }),
+      ).rejects.toThrow(ConflictException);
+
+      repository.getScheduleById.mockResolvedValueOnce({
+        ...mockSchedule,
+        owner_user_id: null as unknown as string,
+      });
+      await expect(
+        service.updateSchedule(caregiverUser, mockSchedule.id, { name: 'Moi' }),
+      ).rejects.toThrow(ForbiddenException);
+
+      repository.getScheduleById.mockResolvedValueOnce({
+        ...mockSchedule,
+        owner_user_id: null as unknown as string,
+      });
+      repository.findConflictingSchedule.mockResolvedValueOnce(null);
+      repository.updateSchedule.mockResolvedValueOnce(null);
+      await expect(
+        service.updateSchedule(adminUser, mockSchedule.id, { name: 'Moi' }),
+      ).rejects.toThrow(NotFoundException);
+
+      repository.getScheduleById.mockResolvedValueOnce({
+        ...mockSchedule,
+        owner_user_id: null as unknown as string,
+      });
+      repository.updateSchedule.mockResolvedValueOnce({ ...mockSchedule, name: 'Moi' });
+      expect(
+        await service.updateSchedule(adminUser, mockSchedule.id, { name: 'Moi' }),
+      ).toMatchObject({ name: 'Moi' });
+
+      // deleteSchedule when repository returns false
+      repository.getScheduleById.mockResolvedValueOnce(mockSchedule);
+      repository.deleteSchedule.mockResolvedValueOnce(false);
+      await expect(service.deleteSchedule(caregiverUser, mockSchedule.id)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('bao phủ nhánh lỗi confirmCheck và submitObservation (Telegram, xung đột, deadline, thời gian)', async () => {
+      const checkBase = {
+        ...mockSchedule,
+        id: 'chk-1',
+        resident_user_id: residentUser.sub,
+        event_id: 'evt-1',
+        request_sent_at: new Date(Date.now() - 10000),
+        confirmation_deadline_at: new Date(Date.now() + 60000),
+      };
+      // 1. missing check -> NotFound; missing event_id -> Conflict
+      repository.getCheckById.mockResolvedValueOnce(null);
+      await expect(
+        service.confirmCheck(residentUser, 'chk-1', { commandId: 'c1', response: 'IM_OK' }),
+      ).rejects.toThrow(NotFoundException);
+
+      repository.getCheckById.mockResolvedValueOnce({ ...checkBase, event_id: null } as any);
+      await expect(
+        service.confirmCheck(residentUser, 'chk-1', { commandId: 'c1', response: 'IM_OK' }),
+      ).rejects.toThrow(ConflictException);
+
+      // 2. Telegram source verification fail & success + NEED_HELP escalation
+      const tgSource = {
+        channel: 'TELEGRAM' as const,
+        notificationId: 'n-1',
+        telegramUserId: 'tg-1',
+        chatId: 'chat-1',
+        messageId: 'msg-1',
+        updateId: 'upd-1',
+        ttlSeconds: 300,
+      };
+      repository.getCheckById.mockResolvedValue(checkBase as any);
+      const clientFailTg = {
+        query: jest.fn().mockImplementation((q: string) => {
+          if (q.includes('SELECT id,status,version'))
+            return { rows: [{ id: 'evt-1', status: 'NOTIFIED', version: 1 }] };
+          if (q.includes('FROM notifications n')) return { rows: [] };
+          return { rows: [] };
+        }),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValueOnce(clientFailTg as any);
+      await expect(
+        service.confirmCheck(
+          residentUser,
+          'chk-1',
+          { commandId: 'c2', response: 'IM_OK' },
+          tgSource,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      const clientNeedHelp = {
+        query: jest.fn().mockImplementation((q: string) => {
+          if (q.includes('SELECT id,status,version'))
+            return { rows: [{ id: 'evt-1', status: 'NOTIFIED', version: 1 }] };
+          if (q.includes('FROM notifications n')) return { rows: [{ '?column?': 1 }] };
+          if (q.includes('INSERT INTO confirmations'))
+            return { rows: [{ id: 'conf-tg', responded_at: new Date() }] };
+          return { rows: [] };
+        }),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValueOnce(clientNeedHelp as any);
+      const helpRes = await service.confirmCheck(
+        residentUser,
+        'chk-1',
+        { commandId: 'c3', response: 'NEED_HELP' },
+        tgSource,
+      );
+      expect(helpRes).toMatchObject({ channel: 'TELEGRAM', resultingStatus: 'ESCALATED' });
+
+      // 3. IDEMPOTENCY_CONFLICT, REQUEST_NOT_SENT, INVALID_STATE, ALREADY_CONFIRMED
+      const clientConflictCmd = {
+        query: jest.fn().mockImplementation((q: string) => {
+          if (q.includes('SELECT id,status,version'))
+            return { rows: [{ id: 'evt-1', status: 'NOTIFIED', version: 1 }] };
+          if (q.includes('FROM confirmations WHERE event_id=$1 AND source_message_id=$2')) {
+            return {
+              rows: [
+                {
+                  id: 'x',
+                  event_id: 'evt-1',
+                  response: 'NEED_HELP',
+                  note: null,
+                  user_id: residentUser.sub,
+                  channel: 'DASHBOARD',
+                  responded_at: new Date(),
+                  is_authoritative: true,
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        }),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValueOnce(clientConflictCmd as any);
+      await expect(
+        service.confirmCheck(residentUser, 'chk-1', { commandId: 'c4', response: 'IM_OK' }),
+      ).rejects.toThrow(ConflictException);
+
+      repository.getCheckById.mockResolvedValueOnce({ ...checkBase, request_sent_at: null } as any);
+      repository.getCheckById.mockResolvedValueOnce({ ...checkBase, request_sent_at: null } as any);
+      const clientNotSent = {
+        query: jest
+          .fn()
+          .mockImplementation((q: string) =>
+            q.includes('SELECT id,status,version')
+              ? { rows: [{ id: 'evt-1', status: 'NOTIFIED', version: 1 }] }
+              : { rows: [] },
+          ),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValueOnce(clientNotSent as any);
+      await expect(
+        service.confirmCheck(residentUser, 'chk-1', { commandId: 'c5', response: 'IM_OK' }),
+      ).rejects.toThrow(ConflictException);
+
+      repository.getCheckById.mockResolvedValue(checkBase as any);
+      const clientInvalidState = {
+        query: jest
+          .fn()
+          .mockImplementation((q: string) =>
+            q.includes('SELECT id,status,version')
+              ? { rows: [{ id: 'evt-1', status: 'RESOLVED', version: 2 }] }
+              : { rows: [] },
+          ),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValueOnce(clientInvalidState as any);
+      await expect(
+        service.confirmCheck(residentUser, 'chk-1', { commandId: 'c6', response: 'IM_OK' }),
+      ).rejects.toThrow(ConflictException);
+
+      const clientAlreadyConfirmed = {
+        query: jest.fn().mockImplementation((q: string) => {
+          if (q.includes('SELECT id,status,version'))
+            return { rows: [{ id: 'evt-1', status: 'NOTIFIED', version: 1 }] };
+          if (q.includes("is_authoritative AND phase='INITIAL'"))
+            return { rows: [{ id: 'prev-1' }] };
+          return { rows: [] };
+        }),
+        release: jest.fn(),
+      };
+      repository.getPoolClient.mockResolvedValueOnce(clientAlreadyConfirmed as any);
+      await expect(
+        service.confirmCheck(residentUser, 'chk-1', { commandId: 'c7', response: 'IM_OK' }),
+      ).rejects.toThrow(ConflictException);
+
+      // 4. submitObservation: disabled module, duplicate match/conflict, invalid timestamps, bad evidence, ARRIVAL
+      const baseObs = {
+        observationId: 'obs-3333',
+        ownerUserId: caregiverUser.sub,
+        residentUserId: residentUser.sub,
+        knownFaceId: 'face-1',
+        identityEventId: 'evt-1',
+        cameraId: 'cam-1',
+        sourceSessionId: 'sess-1',
+        trackId: 't-1',
+        kind: 'MOTION' as const,
+        observedAt: '2026-10-14T08:00:00Z',
+      };
+      (repository as any).isWellnessModuleEnabled = jest.fn().mockResolvedValueOnce(false);
+      repository.findObservationById.mockResolvedValueOnce(null);
+      await expect(service.submitObservation(baseObs)).rejects.toThrow(ForbiddenException);
+      (repository as any).isWellnessModuleEnabled = jest.fn().mockResolvedValue(true);
+
+      // Duplicate payload hash conflict -> ConflictException
+      repository.findObservationById.mockResolvedValueOnce({
+        payload_hash: 'different-hash',
+      } as any);
+      await expect(service.submitObservation(baseObs)).rejects.toThrow(ConflictException);
+
+      // Future timestamp -> BadRequestException
+      repository.findObservationById.mockResolvedValueOnce(null);
+      await expect(
+        service.submitObservation({ ...baseObs, observedAt: '2026-10-14T10:00:00Z' }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Missing directionalEvidence on ARRIVAL -> BadRequestException
+      repository.findObservationById.mockResolvedValueOnce(null);
+      await expect(service.submitObservation({ ...baseObs, kind: 'ARRIVAL' })).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Unverified source -> BadRequestException
+      repository.findObservationById.mockResolvedValueOnce(null);
+      (repository as any).verifyObservationSource.mockResolvedValueOnce(null);
+      await expect(service.submitObservation(baseObs)).rejects.toThrow(BadRequestException);
+
+      // ARRIVAL valid -> HOME
+      repository.findObservationById.mockResolvedValueOnce(null);
+      const arrivalRes = await service.submitObservation({
+        ...baseObs,
+        kind: 'ARRIVAL',
+        directionalEvidence: { boundaryId: 'front', direction: 'ENTER', policyVersion: 'v1' },
+      });
+      expect(arrivalRes).toMatchObject({ status: 'ACCEPTED', presenceUpdated: true });
     });
   });
 });

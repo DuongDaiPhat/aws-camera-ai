@@ -27,15 +27,15 @@ Object.defineProperty(window, 'location', {
   configurable: true,
 });
 
-describe('login form', () => {
-  it('prevents submitting credentials through a native GET while JavaScript is loading', () => {
+describe('LoginForm', () => {
+  it('ngăn gửi thông tin đăng nhập qua GET gốc khi JavaScript đang tải', () => {
     const host = document.createElement('div');
     host.innerHTML = renderToStaticMarkup(<LoginForm />);
     expect(host.querySelector('form')).toBeNull();
     expect(host.textContent).toContain('Đang tải');
   });
 
-  it('submits the actual autofilled field values and preserves spaces in the password', async () => {
+  it('gửi đúng giá trị được trình duyệt tự điền và giữ nguyên khoảng trắng trong mật khẩu', async () => {
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
       value: true,
       configurable: true,
@@ -48,7 +48,7 @@ describe('login form', () => {
     try {
       await act(async () => root.render(<LoginForm />));
       const form = host.querySelector('form')!;
-      // Browser autofill can update native values without firing a React change event.
+      // Trình duyệt tự điền có thể cập nhật giá trị DOM gốc mà không kích hoạt sự kiện change của React.
       form.querySelector<HTMLInputElement>('[name="email"]')!.value = '  saved@example.test  ';
       form.querySelector<HTMLInputElement>('[name="password"]')!.value = ' password with spaces ';
       await act(async () =>
@@ -68,7 +68,7 @@ describe('login form', () => {
   });
 });
 
-it('does not schedule an entrance after failed authentication', async () => {
+it('không lên lịch hiệu ứng vào trang sau khi xác thực thất bại', async () => {
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
@@ -94,7 +94,7 @@ it('does not schedule an entrance after failed authentication', async () => {
   }
 });
 
-it('renders inline email/password form for Cognito and signs in without Hosted UI redirect', async () => {
+it('hiển thị form email/mật khẩu trực tiếp cho Cognito và đăng nhập không cần chuyển hướng Hosted UI', async () => {
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,
@@ -139,41 +139,44 @@ it.each([
   ['EMAIL_OR_PASSWORD_INCORRECT', 'Email hoặc mật khẩu không đúng'],
   ['ACCOUNT_LOCKED', 'Tài khoản tạm khóa trong 15 phút'],
   ['UNKNOWN', 'Không kết nối được hệ thống'],
-] as const)('displays localized error message for CognitoLoginError %s', async (code, expected) => {
-  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
-    value: true,
-    configurable: true,
-  });
-  cognitoLoginMock.mockReset().mockRejectedValue(new CognitoLoginError(code));
-  vi.mocked(getAuthConfig).mockResolvedValueOnce({
-    provider: 'cognito',
-    cognito: {
-      authority: 'https://issuer.invalid/pool',
-      clientId: 'client',
-      domain: 'https://login.invalid',
-      scope: 'openid email profile',
-    },
-  });
-  const host = document.createElement('div');
-  document.body.appendChild(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<LoginForm />));
-    const form = host.querySelector('form')!;
-    form.querySelector<HTMLInputElement>('[name="email"]')!.value = 'admin@camerai.local';
-    form.querySelector<HTMLInputElement>('[name="password"]')!.value = 'ArgusAI@2026!';
-    await act(async () =>
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
-    );
-    expect(host.querySelector('#login-error')?.textContent).toContain(expected);
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
+] as const)(
+  'hiển thị thông báo lỗi bản địa hóa cho CognitoLoginError %s',
+  async (code, expected) => {
+    Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
+      value: true,
+      configurable: true,
+    });
+    cognitoLoginMock.mockReset().mockRejectedValue(new CognitoLoginError(code));
+    vi.mocked(getAuthConfig).mockResolvedValueOnce({
+      provider: 'cognito',
+      cognito: {
+        authority: 'https://issuer.invalid/pool',
+        clientId: 'client',
+        domain: 'https://login.invalid',
+        scope: 'openid email profile',
+      },
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<LoginForm />));
+      const form = host.querySelector('form')!;
+      form.querySelector<HTMLInputElement>('[name="email"]')!.value = 'admin@camerai.local';
+      form.querySelector<HTMLInputElement>('[name="password"]')!.value = 'ArgusAI@2026!';
+      await act(async () =>
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+      );
+      expect(host.querySelector('#login-error')?.textContent).toContain(expected);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
 
-describe('local login and provider loading', () => {
-  it('clears prior browser credentials and blocks submission when provider configuration fails', async () => {
+describe('đăng nhập cục bộ và tải cấu hình provider', () => {
+  it('xóa thông tin xác thực trình duyệt trước đó và chặn gửi form khi tải cấu hình provider thất bại', async () => {
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
       value: true,
       configurable: true,
@@ -202,7 +205,7 @@ describe('local login and provider loading', () => {
     [400, 'Thông tin chưa hợp lệ'],
     [401, 'Email hoặc mật khẩu không đúng'],
     [423, 'Tài khoản tạm khóa trong 15 phút'],
-  ])('shows the local API %s error and re-enables form submission', async (status, message) => {
+  ])('hiển thị lỗi API cục bộ %s và bật lại nút gửi form', async (status, message) => {
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
       value: true,
       configurable: true,

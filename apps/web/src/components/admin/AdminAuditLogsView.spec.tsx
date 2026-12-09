@@ -15,7 +15,7 @@ import { AdminAuditLogsView } from './index';
 
 setupAdminViewTest();
 
-it('keeps audit logs data hidden on 403 and reloads it on retry', async () => {
+it('ẩn dữ liệu nhật ký kiểm toán khi gặp lỗi 403 và tải lại khi thử lại', async () => {
   await expectReadRetry({
     endpoint: '/admin/audit-logs?page=1&pageSize=5',
     view: <AdminAuditLogsView />,
@@ -25,7 +25,7 @@ it('keeps audit logs data hidden on 403 and reloads it on retry', async () => {
   });
 });
 
-it('combines audit filters with pagination and resets page on new searches, actions, or sizes', async () => {
+it('kết hợp bộ lọc nhật ký với phân trang và đặt lại trang khi tìm kiếm, lọc hành động hoặc đổi kích thước trang', async () => {
   request
     .mockResolvedValueOnce(auditPage)
     .mockResolvedValueOnce({ ...auditPage, page: 2 })

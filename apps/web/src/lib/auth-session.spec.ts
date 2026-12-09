@@ -3,14 +3,14 @@ import { clearBrowserSession, markBrowserSession } from './auth-session';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('is safe to call without a browser document', () => {
+it('an toàn khi gọi mà không có document trình duyệt', () => {
   expect(() => {
     markBrowserSession();
     clearBrowserSession();
   }).not.toThrow();
 });
 
-it('marks an HTTPS session with Secure and clears the same cookie at the root path', () => {
+it('đánh dấu phiên HTTPS bằng Secure và xóa cùng cookie đó tại đường dẫn gốc', () => {
   const document = { cookie: '' };
   vi.stubGlobal('document', document);
   vi.stubGlobal('window', { location: { protocol: 'https:' } });
