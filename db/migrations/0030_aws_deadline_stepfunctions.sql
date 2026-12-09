@@ -33,7 +33,7 @@ COMMENT ON COLUMN events.deadline_version IS
     'Tang doc lap moi khi lich/huy escalation_deadline_at; khong dung aggregate version lam deadlineVersion (G0 §4).';
 
 -- 2. Durable idempotency receipts for POST /api/v1/internal/events/{eventId}/deadline
-CREATE TABLE deadline_command_receipts (
+CREATE TABLE IF NOT EXISTS deadline_command_receipts (
     command_id           UUID        PRIMARY KEY,
     event_id             UUID        NOT NULL REFERENCES events (id) ON DELETE CASCADE,
     deadline_version     INTEGER     NOT NULL CHECK (deadline_version >= 1),
@@ -50,14 +50,14 @@ CREATE TABLE deadline_command_receipts (
     processed_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_deadline_command_receipts_event
+CREATE INDEX IF NOT EXISTS idx_deadline_command_receipts_event
     ON deadline_command_receipts (event_id, processed_at DESC);
 
 COMMENT ON TABLE deadline_command_receipts IS
     'US-13 / AWS-06 durable receipt theo command_id cho endpoint deadline noi bo; replay tra ket qua da luu, khac payload tra 409 COMMAND_CONFLICT.';
 
 -- 3. Durable workflow dispatch outbox and reconciliation ledger for Step Functions
-CREATE TABLE deadline_workflow_dispatches (
+CREATE TABLE IF NOT EXISTS deadline_workflow_dispatches (
     command_id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id             UUID        NOT NULL REFERENCES events (id) ON DELETE CASCADE,
     deadline_version     INTEGER     NOT NULL CHECK (deadline_version >= 1),
@@ -81,20 +81,30 @@ CREATE TABLE deadline_workflow_dispatches (
         CHECK (execution_name = 'deadline-' || command_id::text)
 );
 
-CREATE INDEX idx_deadline_workflow_dispatches_pending
+CREATE INDEX IF NOT EXISTS idx_deadline_workflow_dispatches_pending
     ON deadline_workflow_dispatches (available_at, created_at)
     WHERE status = 'PENDING';
 
-CREATE INDEX idx_deadline_workflow_dispatches_started
+CREATE INDEX IF NOT EXISTS idx_deadline_workflow_dispatches_started
     ON deadline_workflow_dispatches (expected_deadline_at)
     WHERE status = 'STARTED';
 
-CREATE INDEX idx_deadline_workflow_dispatches_event
+CREATE INDEX IF NOT EXISTS idx_deadline_workflow_dispatches_event
     ON deadline_workflow_dispatches (event_id, deadline_version DESC);
 
-CREATE TRIGGER trg_deadline_workflow_dispatches_updated_at
-    BEFORE UPDATE ON deadline_workflow_dispatches
-    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_trigger
+        WHERE tgname = 'trg_deadline_workflow_dispatches_updated_at'
+          AND tgrelid = 'deadline_workflow_dispatches'::regclass
+    ) THEN
+        CREATE TRIGGER trg_deadline_workflow_dispatches_updated_at
+            BEFORE UPDATE ON deadline_workflow_dispatches
+            FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+    END IF;
+END$$;
 
 COMMENT ON TABLE deadline_workflow_dispatches IS
     'US-13 / AWS-06 outbox ben vung cho Step Functions StartExecution (name=deadline-<commandId>) va doi soat DescribeExecution.';
