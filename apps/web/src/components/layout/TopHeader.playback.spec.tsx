@@ -4,8 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { describe, it, expect, vi } from 'vitest';
 import { TopHeader } from './TopHeader';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-describe('Dashboard calendar to playback', () => {
-  it('shares the picked date and only navigates on the explicit replay action', async () => {
+describe('Lịch Dashboard sang xem lại', () => {
+  it('chia sẻ ngày đã chọn và chỉ điều hướng khi người dùng chủ động nhấn xem lại', async () => {
     const onReplay = vi.fn();
     const selected: { date: Date | null } = { date: null };
     function Harness() {

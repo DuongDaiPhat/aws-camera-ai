@@ -14,7 +14,7 @@ describe('loginWithCognitoPassword', () => {
     clearBrowserSession();
   });
 
-  it('stores access token, session cookie, and a valid oidc-client-ts User via storeUser', async () => {
+  it('lưu access token, cookie phiên và đối tượng User oidc-client-ts hợp lệ qua storeUser', async () => {
     const authConfig = {
       provider: 'cognito' as const,
       cognito: {
@@ -60,7 +60,7 @@ describe('loginWithCognitoPassword', () => {
     expect(storedUser?.refresh_token).toBe('refresh-tok-789');
   });
 
-  it('throws when auth provider is not cognito', async () => {
+  it('ném lỗi khi auth provider không phải cognito', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ provider: 'jwt' }), {
         status: 200,
@@ -73,7 +73,7 @@ describe('loginWithCognitoPassword', () => {
     ).rejects.toThrow('Ứng dụng không dùng Cognito.');
   });
 
-  it('maps 401, 423, and 500 responses to CognitoLoginError codes', async () => {
+  it('ánh xạ mã phản hồi 401, 423 và 500 sang mã lỗi CognitoLoginError', async () => {
     const authConfig = {
       provider: 'cognito' as const,
       cognito: {
@@ -112,7 +112,7 @@ describe('loginWithCognitoPassword', () => {
     ).rejects.toThrow(CognitoLoginError);
   });
 
-  it('falls back to sessionStorage when manager.storeUser is unavailable', async () => {
+  it('dự phòng lưu vào sessionStorage khi manager.storeUser không khả dụng', async () => {
     const authConfig = {
       provider: 'cognito' as const,
       cognito: {
@@ -145,7 +145,7 @@ describe('loginWithCognitoPassword', () => {
     expect(raw).toContain('acc-fallback');
   });
 
-  it('posts exact credentials to the Cognito proxy and avoids an OIDC refresh session when the response omits refresh_token', async () => {
+  it('gửi chính xác thông tin đăng nhập tới proxy Cognito và bỏ qua phiên làm mới OIDC khi phản hồi thiếu refresh_token', async () => {
     const config = {
       provider: 'cognito',
       cognito: {
@@ -178,7 +178,7 @@ describe('loginWithCognitoPassword', () => {
     [400, 'EMAIL_OR_PASSWORD_INCORRECT'],
     [502, 'UNKNOWN'],
   ])(
-    'preserves the Cognito login error for a non-JSON HTTP %s response without storing a session',
+    'giữ nguyên lỗi đăng nhập Cognito cho phản hồi HTTP %s không phải JSON mà không lưu phiên',
     async (status, code) => {
       vi.spyOn(globalThis, 'fetch')
         .mockResolvedValueOnce(

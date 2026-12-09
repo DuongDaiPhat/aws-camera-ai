@@ -22,7 +22,7 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-it('uses PKCE authorization code and scopes the OIDC manager to issuer and app client', async () => {
+it('sử dụng PKCE authorization code và giới hạn phạm vi OIDC manager theo issuer và app client', async () => {
   const manager = await getCognitoManager(config);
   expect(manager.settings).toMatchObject({
     authority: 'https://issuer.invalid/pool',
@@ -44,7 +44,7 @@ it('uses PKCE authorization code and scopes the OIDC manager to issuer and app c
   );
 });
 
-it('sends a fresh nonce on each managed-login redirect', async () => {
+it('gửi nonce mới cho mỗi lần chuyển hướng managed-login', async () => {
   vi.mocked(getAuthConfig).mockResolvedValue(config);
   const redirect = vi.spyOn(UserManager.prototype, 'signinRedirect').mockResolvedValue(undefined);
   await startCognitoLogin();
@@ -57,7 +57,7 @@ it('sends a fresh nonce on each managed-login redirect', async () => {
   expect(second).not.toBe(first);
 });
 
-it('shares one callback exchange per URL and lets a new callback proceed after rejection', async () => {
+it('dùng chung một lần trao đổi callback cho mỗi URL và cho phép callback mới tiếp tục sau khi bị từ chối', async () => {
   vi.mocked(getAuthConfig).mockResolvedValue(config);
   const user = { access_token: 'callback-access' } as User;
   const callback = vi
@@ -78,9 +78,9 @@ it('shares one callback exchange per URL and lets a new callback proceed after r
   );
 });
 
-describe('Cognito token renewal', () => {
+describe('Gia hạn token Cognito', () => {
   it.each([null, { access_token: 'expired-token' }])(
-    'skips silent renewal when the stored user has no refresh token: %j',
+    'bỏ qua làm mới ngầm khi người dùng đã lưu không có refresh token: %j',
     async (user) => {
       vi.spyOn(UserManager.prototype, 'getUser').mockResolvedValue(user as User | null);
       const renew = vi.spyOn(UserManager.prototype, 'signinSilent').mockResolvedValue(null);
@@ -90,7 +90,7 @@ describe('Cognito token renewal', () => {
   );
 
   it.each([null, { access_token: '' }])(
-    'rejects silent renewal with no usable access token: %j',
+    'từ chối làm mới ngầm khi không có access token hợp lệ: %j',
     async (user) => {
       vi.spyOn(UserManager.prototype, 'getUser').mockResolvedValue({
         refresh_token: 'stored-refresh',
@@ -100,7 +100,7 @@ describe('Cognito token renewal', () => {
     },
   );
 
-  it('returns the renewed token and propagates an OIDC rejection', async () => {
+  it('trả về token mới và lan truyền lỗi từ chối OIDC', async () => {
     vi.spyOn(UserManager.prototype, 'getUser').mockResolvedValue({
       refresh_token: 'stored-refresh',
     } as User);

@@ -24,7 +24,7 @@ vi.mock('./cognito-session', () => ({ getCognitoManager: async () => mocks }));
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('Cognito logout', () => {
+describe('Đăng xuất Cognito', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getAuthConfig).mockResolvedValue({
@@ -42,7 +42,7 @@ describe('Cognito logout', () => {
   });
 
   it.each([false, true])(
-    'clears both sessions when revocation fails: %s',
+    'xóa cả hai phiên khi thu hồi token thất bại: %s',
     async (revocationFails) => {
       if (revocationFails)
         mocks.revokeTokens.mockRejectedValue(new Error('revocation unavailable'));
@@ -61,7 +61,7 @@ describe('Cognito logout', () => {
   );
 });
 
-describe('local authentication', () => {
+describe('xác thực cục bộ', () => {
   const credentials = { email: 'new-user@example.test', password: 'test password only' };
 
   beforeEach(() => {
@@ -69,7 +69,7 @@ describe('local authentication', () => {
     vi.mocked(getAuthConfig).mockResolvedValue({ provider: 'jwt' });
   });
 
-  it('establishes a session only after POST login succeeds', async () => {
+  it('chỉ thiết lập phiên sau khi POST đăng nhập thành công', async () => {
     const tokens = { accessToken: 'local-access', refreshToken: '', expiresIn: 900 };
     vi.mocked(apiFetch).mockResolvedValueOnce(tokens);
     await expect(login(credentials)).resolves.toEqual(tokens);
@@ -81,14 +81,14 @@ describe('local authentication', () => {
     expect(markBrowserSession).toHaveBeenCalledOnce();
   });
 
-  it('propagates local login rejection without obtaining a browser session', async () => {
+  it('lan truyền lỗi từ chối đăng nhập cục bộ mà không tạo phiên trình duyệt', async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new Error('login denied'));
     await expect(login(credentials)).rejects.toThrow('login denied');
     expect(mocks.setAccessToken).not.toHaveBeenCalled();
     expect(markBrowserSession).not.toHaveBeenCalled();
   });
 
-  it('gets identity from the server and clears local tokens after logout', async () => {
+  it('lấy danh tính từ server và xóa token cục bộ sau khi đăng xuất', async () => {
     const user = { id: 'account-1', role: 'VIEWER' };
     vi.mocked(apiFetch).mockResolvedValueOnce(user).mockResolvedValueOnce(undefined);
     await expect(getCurrentUser()).resolves.toEqual(user);

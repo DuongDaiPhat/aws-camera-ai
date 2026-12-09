@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateCodeChallenge, generateCodeVerifier } from './pkce';
 
-// RFC 7636 Appendix B
+// RFC 7636 Phụ lục B
 const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
 const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 
@@ -14,7 +14,7 @@ describe('PKCE', () => {
     vi.unstubAllGlobals();
   });
 
-  it('generates a default verifier from 64 random bytes as unpadded Base64url', () => {
+  it('tạo verifier mặc định từ 64 byte ngẫu nhiên dưới dạng Base64url không padding', () => {
     const random = vi.spyOn(webcrypto, 'getRandomValues');
 
     const result = generateCodeVerifier();
@@ -26,7 +26,7 @@ describe('PKCE', () => {
     expect(Buffer.from(result, 'base64url')).toHaveLength(64);
   });
 
-  it('encodes the RFC random bytes at explicit length 32 as the published verifier', () => {
+  it('mã hóa các byte ngẫu nhiên theo RFC với độ dài tường minh 32 thành verifier đã công bố', () => {
     const bytes = [
       116, 24, 223, 180, 151, 153, 224, 37, 79, 250, 96, 125, 216, 173, 187, 186, 22, 212, 37, 77,
       105, 214, 191, 240, 91, 88, 5, 88, 83, 132, 141, 121,
@@ -42,7 +42,7 @@ describe('PKCE', () => {
     expect(random).toHaveBeenCalledOnce();
   });
 
-  it('matches the published RFC 7636 S256 vector using real Web Crypto', async () => {
+  it('khớp với vector S256 của RFC 7636 bằng Web Crypto thật', async () => {
     await expect(generateCodeChallenge(verifier)).resolves.toBe(challenge);
   });
 });

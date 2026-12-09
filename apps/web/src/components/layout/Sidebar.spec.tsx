@@ -60,8 +60,8 @@ const render = async (
   );
   return host.innerHTML;
 };
-describe('Merged sidebar navigation', () => {
-  it('shows dedicated system administration pages and hides camera/playback for ADMIN', async () => {
+describe('Điều hướng Sidebar hợp nhất', () => {
+  it('hiển thị các trang quản trị hệ thống chuyên biệt và ẩn camera/xem lại cho ADMIN', async () => {
     const html = await render('ADMIN');
     for (const label of [
       'Tổng quan hệ thống',
@@ -76,7 +76,7 @@ describe('Merged sidebar navigation', () => {
     expect(html).not.toContain('Xem lại thời gian');
     expect(html).not.toContain('>Camera<');
   });
-  it('keeps account management hidden for CAREGIVER', async () => {
+  it('ẩn quản lý tài khoản đối với CAREGIVER', async () => {
     const html = await render('CAREGIVER');
     expect(html).toContain('Xem lại thời gian');
     expect(html).not.toContain('>Quản lý tài khoản<');
@@ -93,12 +93,12 @@ describe('Merged sidebar navigation', () => {
     ])
       expect(html).toContain(label);
   });
-  it('hides a zero notification badge and keeps positive counts visible', async () => {
+  it('ẩn huy hiệu thông báo bằng 0 và giữ hiển thị số lượng dương', async () => {
     expect(await render('CAREGIVER', 0)).not.toContain('aria-label="Thông báo (0)"');
     expect(await render('CAREGIVER', 3)).toContain('aria-label="Thông báo (3)"');
     expect(await render('CAREGIVER', 3, 5)).toContain('aria-label="Camera (5)"');
   });
-  it('shows only Viewer pages and hides Caregiver/Admin pages for VIEWER', async () => {
+  it('chỉ hiển thị trang của Viewer và ẩn trang Caregiver/Admin đối với VIEWER', async () => {
     const html = await render('VIEWER');
     expect(html).toContain('Trang của tôi');
     expect(html).toContain('Xem lại');
@@ -112,7 +112,7 @@ describe('Merged sidebar navigation', () => {
   });
 });
 
-it('routes admin menu selections and exposes close and logout actions in a drawer', async () => {
+it('điều hướng các mục menu admin và cung cấp nút đóng cùng đăng xuất trong drawer', async () => {
   const navigate = vi.fn();
   const close = vi.fn();
   const logout = vi.fn();
@@ -146,7 +146,7 @@ it('routes admin menu selections and exposes close and logout actions in a drawe
   expect(logout).toHaveBeenCalledOnce();
 });
 
-it('exposes an expand control and account placeholder while identity is loading', async () => {
+it('hiển thị nút mở rộng và phần giữ chỗ tài khoản trong khi đang tải danh tính', async () => {
   await act(async () =>
     root.render(
       <Sidebar

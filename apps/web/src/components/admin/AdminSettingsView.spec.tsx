@@ -17,7 +17,7 @@ import { AdminSettingsView } from './index';
 
 setupAdminViewTest();
 
-it('keeps settings data hidden on 403 and reloads it on retry', async () => {
+it('ẩn dữ liệu cài đặt khi gặp lỗi 403 và tải lại khi thử lại', async () => {
   await expectReadRetry({
     endpoint: '/admin/settings',
     view: <AdminSettingsView />,
@@ -27,7 +27,7 @@ it('keeps settings data hidden on 403 and reloads it on retry', async () => {
   });
 });
 
-it('persists numeric limits and changed policy toggles only after the settings request succeeds', async () => {
+it('chỉ lưu giới hạn số và các công tắc chính sách đã thay đổi sau khi yêu cầu cài đặt thành công', async () => {
   request.mockResolvedValueOnce(settings);
   await mount(<AdminSettingsView />);
   expect(host.textContent).toContain('Đã cấu hình token');

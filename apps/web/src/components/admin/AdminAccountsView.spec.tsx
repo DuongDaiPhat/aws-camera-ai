@@ -17,7 +17,7 @@ import { AdminAccountsView } from './index';
 
 setupAdminViewTest();
 
-it('keeps households data hidden on 403 and reloads it on retry', async () => {
+it('ẩn dữ liệu hộ gia đình khi gặp lỗi 403 và tải lại khi thử lại', async () => {
   await expectReadRetry({
     endpoint: '/admin/households',
     view: <AdminAccountsView currentUserId="admin-1" />,
@@ -27,7 +27,7 @@ it('keeps households data hidden on 403 and reloads it on retry', async () => {
   });
 });
 
-it('edits only the selected quota and leaves rejected edits available to retry', async () => {
+it('chỉ chỉnh sửa hạn mức được chọn và giữ lại chỉnh sửa bị từ chối để thử lại', async () => {
   request.mockResolvedValueOnce([household]);
   await mount(<AdminAccountsView currentUserId="admin-1" />);
   await click('Sửa hạn mức');
@@ -73,7 +73,7 @@ it('edits only the selected quota and leaves rejected edits available to retry',
   expect(host.textContent).toContain('Đã cập nhật hạn mức');
 });
 
-it('protects the signed-in admin and reloads the selected household after lock and unlock', async () => {
+it('bảo vệ admin đang đăng nhập và tải lại hộ gia đình đã chọn sau khi khóa và mở khóa', async () => {
   const self = {
     ...household,
     ownerId: 'ADMIN-1',
@@ -107,7 +107,7 @@ it('protects the signed-in admin and reloads the selected household after lock a
   expect(host.textContent).toContain('Đã kích hoạt lại tài khoản owner@example.test');
 });
 
-it('keeps self-role management unavailable when switching to the accounts tab', async () => {
+it('không cho phép tự quản lý vai trò của chính mình khi chuyển sang tab tài khoản', async () => {
   request.mockResolvedValueOnce([household]).mockResolvedValueOnce({
     data: [
       {

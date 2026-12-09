@@ -24,7 +24,7 @@ vi.mock('./useCameras', () => ({ clearCameraListCache: vi.fn() }));
 vi.mock('./usePlaybackArchive', () => ({ clearPlaybackCache: vi.fn() }));
 
 it.each(['redirect', 'failure', 'local'] as const)(
-  'cleans up local camera data on logout with %s',
+  'dọn dẹp dữ liệu camera cục bộ khi đăng xuất với kết quả %s',
   async (outcome) => {
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
       value: true,
@@ -71,7 +71,7 @@ it.each(['redirect', 'failure', 'local'] as const)(
   },
 );
 
-it('loads server identity, refreshes it on profile changes, and ignores refresh errors', async () => {
+it('tải danh tính từ server, làm mới khi hồ sơ thay đổi và bỏ qua lỗi làm mới', async () => {
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
     value: true,
     configurable: true,

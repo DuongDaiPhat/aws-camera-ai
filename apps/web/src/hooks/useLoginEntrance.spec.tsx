@@ -36,7 +36,7 @@ const show = async (userId?: string, key = 'initial') =>
       </StrictMode>,
     ),
   );
-it('plays one login entrance after readiness and never replays after a remount or refresh', async () => {
+it('phát một lần hiệu ứng vào trang sau khi sẵn sàng và không phát lại sau khi remount hoặc tải lại trang', async () => {
   markLoginEntrance();
   await show();
   expect(entrance!.phase).toBe('idle');
@@ -52,7 +52,7 @@ it('plays one login entrance after readiness and never replays after a remount o
   await show('a', 'next-login');
   expect(entrance!.phase).toBe('pending');
 });
-it('does not animate normal page visits and cancels when the user navigates away', async () => {
+it('không chạy hiệu ứng ở lần truy cập trang bình thường và hủy khi người dùng rời trang', async () => {
   await show('a');
   expect(entrance!.phase).toBe('idle');
   markLoginEntrance();
@@ -63,7 +63,7 @@ it('does not animate normal page visits and cancels when the user navigates away
   await show('a', 'reload');
   expect(entrance!.phase).toBe('idle');
 });
-it('starts after a bounded wait and consumes malformed or stale cues without playing', async () => {
+it('bắt đầu sau thời gian chờ giới hạn và tiêu thụ các mốc bị lỗi hoặc quá hạn mà không phát hiệu ứng', async () => {
   markLoginEntrance();
   await show('a');
   await act(async () => vi.advanceTimersByTime(1200));
@@ -80,7 +80,7 @@ it('starts after a bounded wait and consumes malformed or stale cues without pla
   expect(sessionStorage.getItem('cameraai.login-entrance')).toBeNull();
 });
 
-it('starts immediately when the view became ready before the signed-in user was resolved', async () => {
+it('bắt đầu ngay lập tức khi giao diện đã sẵn sàng trước khi xác định xong người dùng đã đăng nhập', async () => {
   markLoginEntrance();
   await show(undefined);
   await act(async () => entrance.onReady());
