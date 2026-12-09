@@ -218,4 +218,105 @@ describe('CaregiverSettingsView Telegram flows', () => {
     expect(host.textContent).toContain('Đã hủy liên kết nhóm Telegram gia đình.');
     expect(host.textContent).toContain('Chưa gắn nhóm Telegram gia đình.');
   });
+
+  it('cập nhật hồ sơ, đổi mật khẩu, bật tắt cảnh báo và cấu hình lưu trữ hộ gia đình', async () => {
+    mocks.getAccountSettings.mockResolvedValueOnce(makeAccount({ telegramLinked: true }));
+    mocks.getHouseholdTelegramGroup.mockResolvedValueOnce(makeGroup({ linked: false }));
+    // Quota exceeded warning (> 10 GB)
+    const bigBytes = String(15 * 1024 ** 3);
+    const reload = vi.fn();
+    mocks.useHousehold.mockReturnValue({
+      loading: false,
+      error: '',
+      notice: '',
+      busy: false,
+      run: vi.fn(async (work: () => Promise<void>) => {
+        await work();
+        return true;
+      }),
+      reload,
+      data: {
+        authProvider: 'jwt',
+        members: [],
+        cameras: [
+          { id: 'cam-1', name: 'Cửa chính', recordingEnabled: true },
+          { id: 'cam-2', name: 'Sân', recordingEnabled: false },
+        ],
+        contacts: [],
+        settings: { retentionDays: 14, storageQuotaGb: 10 },
+        storage: { alertMediaBytes: bigBytes },
+      },
+    });
+
+    await act(async () => root.render(<CaregiverSettingsView />));
+    expect(host.textContent).toContain('Dung lượng media cảnh báo đã vượt ngưỡng theo dõi.');
+
+    // Save profile
+    mocks.saveProfile.mockResolvedValueOnce(
+      makeAccount({ fullName: 'Chủ Hộ Mới', phone: '0909999888' }),
+    );
+    const profileForm = host.querySelector('form[aria-label="Hồ sơ chủ hộ"]') as HTMLFormElement;
+    (profileForm.querySelector('input[name="fullName"]') as HTMLInputElement).value = 'Chủ Hộ Mới';
+    await act(async () => {
+      profileForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(mocks.saveProfile).toHaveBeenCalled();
+    expect(host.textContent).toContain('Đã lưu hồ sơ.');
+
+    // Change password error then success
+    mocks.changePassword.mockRejectedValueOnce(new Error('Mật khẩu cũ sai'));
+    const passForm = host.querySelector('form[aria-label="Đổi mật khẩu"]') as HTMLFormElement;
+    await act(async () => {
+      passForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Mật khẩu cũ sai');
+
+    mocks.changePassword.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      passForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Đã đổi mật khẩu');
+
+    // Toggle notification preference checkbox
+    mocks.saveNotificationPreferences.mockResolvedValueOnce(undefined);
+    const firstCheckbox = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => {
+      firstCheckbox.click();
+    });
+    expect(mocks.saveNotificationPreferences).toHaveBeenCalled();
+    expect(host.textContent).toContain('Đã lưu tùy chọn cảnh báo.');
+
+    // Save household storage with syncFailures = [] and syncFailures = ['cam-2']
+    const storageForm = Array.from(host.querySelectorAll('form')).find((f) =>
+      f.textContent?.includes('Lưu cấu hình lưu trữ'),
+    ) as HTMLFormElement;
+    mocks.saveHouseholdSettings.mockResolvedValueOnce({ syncFailures: [] });
+    await act(async () => {
+      storageForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain(
+      'Đã lưu và gửi cấu hình thời gian lưu tới các camera trong hộ.',
+    );
+
+    mocks.saveHouseholdSettings.mockResolvedValueOnce({ syncFailures: ['cam-2'] });
+    await act(async () => {
+      storageForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('1 camera chưa áp dụng được cấu hình');
+
+    // Test loading/error state when household data is null
+    mocks.useHousehold.mockReturnValue({
+      loading: false,
+      error: 'Không tải được cấu hình hộ',
+      notice: '',
+      busy: false,
+      run: vi.fn(),
+      reload: vi.fn(),
+      data: null,
+    });
+    mocks.getAccountSettings.mockResolvedValueOnce(makeAccount({ telegramLinked: true }));
+    mocks.getHouseholdTelegramGroup.mockResolvedValueOnce(makeGroup());
+    await act(async () => root.render(<CaregiverSettingsView />));
+    expect(host.textContent).toContain('Không tải được cấu hình hộ');
+  });
 });
