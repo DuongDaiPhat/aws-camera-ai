@@ -1,0 +1,27 @@
+$kind: http-request
+name: "RBAC-005: VIEWER PUT /household/ai-modules returns 403 FORBIDDEN"
+description: "[DecisionTable] VIEWER bi chan 403 khi goi PUT /household/ai-modules."
+url: "{{orchestratorBaseUrl}}/household/ai-modules"
+method: PUT
+headers:
+  Authorization: Bearer {{viewerAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "m1Face": true,
+      "m2aFall": true,
+      "m3Fire": true,
+      "m4Zone": true,
+      "m5Wellness": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Error code is FORBIDDEN', () => {
+        pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');
+      });
+    language: text/javascript
+order: 5000

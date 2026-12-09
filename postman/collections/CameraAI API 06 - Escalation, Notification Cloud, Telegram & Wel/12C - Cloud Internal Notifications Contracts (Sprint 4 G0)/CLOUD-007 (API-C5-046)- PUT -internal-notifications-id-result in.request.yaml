@@ -1,0 +1,15 @@
+$kind: http-request
+name: "CLOUD-007 (API-C5-046): PUT /internal/notifications/:id/result invalid envelope returns 400"
+url: "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999/result"
+method: PUT
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 7000

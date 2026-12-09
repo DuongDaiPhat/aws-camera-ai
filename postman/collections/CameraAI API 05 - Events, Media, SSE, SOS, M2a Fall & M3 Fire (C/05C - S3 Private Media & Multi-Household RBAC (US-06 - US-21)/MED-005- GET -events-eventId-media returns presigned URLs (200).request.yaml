@@ -1,0 +1,28 @@
+$kind: http-request
+name: "MED-005: GET /events/:eventId/media returns presigned URLs (200)"
+url: "{{orchestratorBaseUrl}}/events/{{mediaEventId}}/media"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Media list schema and presigned URLs valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        b.data.forEach((m) => {
+          pm.expect(m.id).to.be.a('string').and.not.empty;
+          pm.expect(['SNAPSHOT', 'CLIP']).to.include(m.mediaType);
+          pm.expect(m.url).to.be.a('string').and.match(/^https?:\/\//);
+          pm.expect(m.expiresAt).to.be.a('string').and.not.empty;
+          pm.expect(m.contentType).to.be.a('string').and.not.empty;
+          pm.expect(m.createdAt).to.be.a('string').and.not.empty;
+        });
+        if (b.data.length > 0) {
+          pm.collectionVariables.set('presignedMediaUrl', b.data[0].url);
+          pm.collectionVariables.set('unsignedS3ObjectUrl', b.data[0].url.split('?')[0]);
+        }
+      });
+    language: text/javascript
+order: 5000

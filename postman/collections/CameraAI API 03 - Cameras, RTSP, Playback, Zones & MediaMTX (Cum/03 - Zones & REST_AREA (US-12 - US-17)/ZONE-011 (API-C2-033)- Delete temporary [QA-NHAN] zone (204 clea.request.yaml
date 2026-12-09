@@ -1,0 +1,11 @@
+$kind: http-request
+name: "ZONE-011 (API-C2-033): Delete temporary [QA-NHAN] zone (204 cleanup)"
+url: "{{orchestratorBaseUrl}}/zones/{{createdZoneId}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 204', () => pm.response.to.have.status(204));
+    language: text/javascript
+order: 11000

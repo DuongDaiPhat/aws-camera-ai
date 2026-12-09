@@ -1,0 +1,11 @@
+$kind: http-request
+name: "CLOUD-003 (API-C5-042): GET /internal/notifications/:unknown returns 404"
+url: "{{orchestratorBaseUrl}}/internal/notifications/00000000-0000-4000-8000-000000000999"
+method: GET
+headers:
+  X-Internal-Token: "{{internalToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 3000

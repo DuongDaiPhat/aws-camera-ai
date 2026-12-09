@@ -1,0 +1,19 @@
+$kind: http-request
+name: "CAM-008 (API-C2-009): Get camera debug-stream info shape"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/debug-stream"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Debug stream contains cameraId, streamUrl, detections, activeZones', () => {
+        const b = pm.response.json();
+        pm.expect(b.cameraId).to.eql(pm.collectionVariables.get('cameraId'));
+        pm.expect(b.streamUrl).to.be.a('string').and.not.empty;
+        pm.expect(b.detections).to.be.an('array');
+        pm.expect(b.activeZones).to.be.an('array');
+      });
+    language: text/javascript
+order: 9000

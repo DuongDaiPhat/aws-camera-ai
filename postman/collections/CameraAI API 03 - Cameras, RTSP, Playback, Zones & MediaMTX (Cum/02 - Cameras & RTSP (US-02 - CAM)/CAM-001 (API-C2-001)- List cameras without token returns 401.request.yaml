@@ -1,0 +1,14 @@
+$kind: http-request
+name: "CAM-001 (API-C2-001): List cameras without token returns 401"
+url: "{{orchestratorBaseUrl}}/cameras"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('401 JSON error shape valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode || 401).to.eql(401);
+      });
+    language: text/javascript
+order: 1000

@@ -1,0 +1,27 @@
+$kind: http-request
+name: "REK-API-012: POST /known-faces valid WebP converts to JPEG -> 201 READY"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] WebP {{runNonce}}"
+    - type: file
+      key: images
+      src: "{{webpImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('WebP enrolled and READY', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.recognitionStatus).to.eql('READY');
+        pm.collectionVariables.set('createdWebpFaceId', b.id);
+      });
+    language: text/javascript
+order: 7000

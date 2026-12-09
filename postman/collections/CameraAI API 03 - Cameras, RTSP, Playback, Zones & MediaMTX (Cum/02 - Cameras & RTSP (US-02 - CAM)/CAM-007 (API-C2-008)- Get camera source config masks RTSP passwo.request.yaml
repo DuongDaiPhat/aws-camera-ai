@@ -1,0 +1,19 @@
+$kind: http-request
+name: "CAM-007 (API-C2-008): Get camera source config masks RTSP password"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/source"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Source type valid & RTSP credentials masked if present', () => {
+        const b = pm.response.json();
+        pm.expect(['RTSP', 'BROWSER_WEBCAM', 'VIDEO_FILE', 'NOT_CONFIGURED']).to.include(b.sourceType);
+        if (b.rtspUrl && b.rtspUrl.includes('@')) {
+          pm.expect(b.rtspUrl).to.include('***');
+        }
+      });
+    language: text/javascript
+order: 8000

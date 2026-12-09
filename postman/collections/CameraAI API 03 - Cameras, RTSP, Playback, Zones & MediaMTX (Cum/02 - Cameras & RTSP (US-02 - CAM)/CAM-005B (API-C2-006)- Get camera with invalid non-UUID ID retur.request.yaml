@@ -1,0 +1,15 @@
+$kind: http-request
+name: "CAM-005B (API-C2-006): Get camera with invalid non-UUID ID returns 400"
+url: "{{orchestratorBaseUrl}}/cameras/not-a-uuid"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Validation error mentions uuid', () => {
+        pm.expect(pm.response.text().toLowerCase()).to.include('uuid');
+      });
+    language: text/javascript
+order: 6000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ADM-010E: PATCH /admin/settings restore maxUploadMb (200)"
+description: "[Cleanup] Khoi phuc maxUploadMb goc."
+url: "{{orchestratorBaseUrl}}/admin/settings"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "maxUploadMb": {{origMaxUploadMb}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Restored maxUploadMb', () => {
+        pm.expect(pm.response.json().maxUploadMb).to.eql(Number(pm.collectionVariables.get('origMaxUploadMb')));
+      });
+    language: text/javascript
+order: 24000

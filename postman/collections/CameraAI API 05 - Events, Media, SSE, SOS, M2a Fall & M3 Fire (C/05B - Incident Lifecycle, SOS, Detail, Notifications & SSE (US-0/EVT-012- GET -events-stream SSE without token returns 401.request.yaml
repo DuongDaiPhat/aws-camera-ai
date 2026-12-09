@@ -1,0 +1,17 @@
+$kind: http-request
+name: "EVT-012: GET /events/stream SSE without token returns 401"
+description: "Negative test: SSE stream bat buoc query ?token= hop le."
+url: "{{orchestratorBaseUrl}}/events/stream"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error code is UNAUTHORIZED', () => {
+        const b = pm.response.json();
+        pm.expect(b.error).to.be.an('object');
+        pm.expect(b.error.code).to.eql('UNAUTHORIZED');
+        pm.expect(b.error.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 27000

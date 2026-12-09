@@ -1,0 +1,24 @@
+$kind: http-request
+name: "ADM-004: GET /admin/resources as ADMIN returns 200"
+description: "[HappyPath] Tai nguyen & han muc mac dinh he thong."
+url: "{{orchestratorBaseUrl}}/admin/resources"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Admin resources schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.defaults).to.be.an('object');
+        pm.expect(b.defaults.defaultMaxCameras).to.be.a('number');
+        pm.expect(b.defaults.defaultStorageQuotaGb).to.be.a('number');
+        pm.expect(b.defaults.allowedRetentionDays).to.be.an('array').and.not.empty;
+        pm.expect(b.households).to.be.an('array');
+        pm.collectionVariables.set('origDefaultMaxCameras', String(b.defaults.defaultMaxCameras));
+        const nextVal = b.defaults.defaultMaxCameras === 8 ? 9 : 8;
+        pm.collectionVariables.set('toggledDefaultMaxCameras', String(nextVal));
+      });
+    language: text/javascript
+order: 6000

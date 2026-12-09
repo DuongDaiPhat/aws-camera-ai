@@ -1,0 +1,25 @@
+$kind: http-request
+name: "HOUSEHOLD-006B: PUT /household/ai-modules restore original flags (200)"
+url: "{{orchestratorBaseUrl}}/household/ai-modules"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{origAiModulesJson}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Original AI module flags restored', () => {
+        const expected = JSON.parse(pm.collectionVariables.get('origAiModulesJson'));
+        const b = pm.response.json();
+        pm.expect(b.m1Face).to.eql(expected.m1Face);
+        pm.expect(b.m2aFall).to.eql(expected.m2aFall);
+        pm.expect(b.m3Fire).to.eql(expected.m3Fire);
+        pm.expect(b.m4Zone).to.eql(expected.m4Zone);
+        pm.expect(b.m5Wellness).to.eql(expected.m5Wellness);
+      });
+    language: text/javascript
+order: 7000

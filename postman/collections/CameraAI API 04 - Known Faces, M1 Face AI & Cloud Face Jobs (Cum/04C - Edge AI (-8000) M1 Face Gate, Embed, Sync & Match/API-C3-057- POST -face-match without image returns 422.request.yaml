@@ -1,0 +1,16 @@
+$kind: http-request
+name: "API-C3-057: POST /face/match without image returns 422"
+url: "{{aiBaseUrl}}/face/match"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content: []
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Detail is array', () => pm.expect(pm.response.json().detail).to.be.an('array'));
+    language: text/javascript
+order: 24000

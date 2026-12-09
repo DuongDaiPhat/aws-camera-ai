@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ADM-009C: PATCH /admin/resources safe update defaultMaxCameras (200)"
+description: "[StateTransition] Cap nhat defaultMaxCameras hop le."
+url: "{{orchestratorBaseUrl}}/admin/resources"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "defaultMaxCameras": {{toggledDefaultMaxCameras}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Updated defaultMaxCameras returned', () => {
+        pm.expect(pm.response.json().defaultMaxCameras).to.eql(Number(pm.collectionVariables.get('toggledDefaultMaxCameras')));
+      });
+    language: text/javascript
+order: 18000

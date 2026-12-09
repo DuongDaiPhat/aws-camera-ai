@@ -1,0 +1,15 @@
+$kind: http-request
+name: "AI-FIRE-HEALTH-001: /fire/health missing X-Internal-Token returns 401"
+description: "[AuthN] Thieu X-Internal-Token tren AI Service -> 401."
+url: "{{aiBaseUrl}}/fire/health"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error payload present', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail || b.error).to.not.be.undefined;
+      });
+    language: text/javascript
+order: 2000

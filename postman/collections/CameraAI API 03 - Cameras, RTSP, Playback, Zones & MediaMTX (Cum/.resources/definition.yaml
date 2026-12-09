@@ -1,0 +1,47 @@
+$kind: collection
+name: CameraAI API 03 - Cameras, RTSP, Playback, Zones & MediaMTX (Cum 2 - Nhan)
+description: "Bo kiem thu API hop den Tang 3 (Gate 3) cho Cum 2: Cameras CRUD/RBAC/BVA, RTSP validation, Zones BVA/CRUD, Playback & MediaMTX auth. Tat ca du lieu tao moi dung tien to [QA-NHAN] va cleanup sau khi chay."
+variables:
+  orchestratorBaseUrl: http://localhost:3001/api/v1
+  aiBaseUrl: http://localhost:8000
+  authProvider: cognito
+  cognitoClientId: ""
+  adminEmail: ""
+  adminPassword: ""
+  caregiverAEmail: ""
+  caregiverAPassword: ""
+  caregiverBEmail: ""
+  caregiverBPassword: ""
+  viewerEmail: ""
+  viewerPassword: ""
+  accessToken: ""
+  caregiverAAccessToken: ""
+  caregiverBAccessToken: ""
+  viewerAccessToken: ""
+  rtAdminToken: ""
+  rtCaregiverAToken: ""
+  rtCaregiverBToken: ""
+  rtViewerToken: ""
+  rtPrimaryToken: ""
+  internalToken: ""
+  telegramWebhookSecret: ""
+  ownerUserId: ""
+  residentUserId: ""
+  cameraId: ""
+  createdCameraId: ""
+  createdCameraSlug: ""
+  createdKnownFaceId: ""
+  cameraSlug: cam_living_room
+  zoneId: ""
+  createdZoneId: ""
+  tempZoneSlug: qa_nhan_rest
+  wellnessScheduleId: ""
+  createdScheduleId: ""
+  wellnessCheckId: ""
+  origFallTLow: ""
+  origFallTHigh: ""
+  origFallTWaitSeconds: ""
+  origFallHighWaitSeconds: ""
+  origFallVersion: ""
+  updatedFallVersion: ""
+  todayDate: 2026-12-07

@@ -1,0 +1,3 @@
+$kind: collection
+description: Kiem tra endpoint /fire/detect cua AI Service :8000 (X-Internal-Token 401, timestamp/form 422, FireResponse contract 200, replay isReplay=true, va IMAGE_DECODE_FAILED).
+order: 6000

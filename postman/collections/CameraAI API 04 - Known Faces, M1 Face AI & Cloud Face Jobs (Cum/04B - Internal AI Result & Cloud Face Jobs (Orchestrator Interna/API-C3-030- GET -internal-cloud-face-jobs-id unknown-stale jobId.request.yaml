@@ -1,0 +1,15 @@
+$kind: http-request
+name: "API-C3-030: GET /internal/cloud/face-jobs/:id unknown/stale jobId returns 404"
+url: "{{orchestratorBaseUrl}}/internal/cloud/face-jobs/00000000-0000-4000-8000-000000000999"
+method: GET
+headers:
+  X-Internal-Token: "{{internalToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+      pm.test('Message indicates missing or stale face job', () => {
+        pm.expect(pm.response.json().message).to.eql('Face job missing or stale');
+      });
+    language: text/javascript
+order: 18000

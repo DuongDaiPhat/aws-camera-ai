@@ -1,0 +1,30 @@
+$kind: http-request
+name: "ACC-002: GET /account/alert-delivery/email (200 + Cache-Control: no-store)"
+description: "[HappyPath] Kiem tra day du 8 truong email alert-delivery va header no-store."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/email"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cache-Control includes no-store', () => {
+        pm.expect((pm.response.headers.get('Cache-Control') || '').toLowerCase()).to.include('no-store');
+      });
+      pm.test('Email alert-delivery schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.available).to.be.a('boolean');
+        pm.expect(b.accountEmail).to.be.a('string').and.not.empty;
+        pm.expect(b.email).to.be.a('string').and.not.empty;
+        pm.expect(b.enabled).to.be.a('boolean');
+        pm.expect(['OFF', 'PENDING', 'VERIFIED']).to.include(b.status);
+        pm.expect(b.confirmationSent).to.be.a('boolean');
+        pm.expect(b).to.have.property('pendingEmail');
+        pm.expect(b.pendingConfirmationSent).to.be.a('boolean');
+        pm.collectionVariables.set('origEmailAlertEnabled', String(b.enabled));
+        pm.collectionVariables.set('origEmailAlertAddress', b.email);
+        pm.collectionVariables.set('origEmailAlertStatus', b.status);
+      });
+    language: text/javascript
+order: 2000

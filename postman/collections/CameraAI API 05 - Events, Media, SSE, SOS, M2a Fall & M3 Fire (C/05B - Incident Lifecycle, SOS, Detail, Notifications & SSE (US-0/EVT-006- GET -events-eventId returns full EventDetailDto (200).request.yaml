@@ -1,0 +1,26 @@
+$kind: http-request
+name: "EVT-006: GET /events/:eventId returns full EventDetailDto (200)"
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Event detail fields and statusHistory valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.eql(pm.collectionVariables.get('sosEventId'));
+        pm.expect(b.eventType).to.eql('WELLNESS_TIMEOUT');
+        pm.expect(b.priority).to.eql('P1');
+        pm.expect(b.status).to.eql('ESCALATED');
+        pm.expect(b.source).to.eql('MANUAL');
+        pm.expect(b.correlationId).to.be.a('string').and.not.empty;
+        pm.expect(b.aggregateVersion).to.be.a('number').and.at.least(1);
+        pm.expect(b.media).to.be.an('array');
+        pm.expect(b.statusHistory).to.be.an('array').with.lengthOf.at.least(1);
+        pm.expect(b.statusHistory[0].toStatus).to.eql('ESCALATED');
+        pm.expect(b.statusHistory[0].reason).to.eql('VIEWER_SOS_HELP');
+      });
+    language: text/javascript
+order: 5000

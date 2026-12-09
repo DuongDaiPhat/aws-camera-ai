@@ -1,0 +1,26 @@
+$kind: http-request
+name: "COGNITO-017A: Login unlinked Cognito user via /auth/cognito-token (200)"
+url: "{{orchestratorBaseUrl}}/auth/cognito-token"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "{{unlinkedCognitoEmail}}",
+      "password": "{{unlinkedCognitoPassword}}",
+      "clientId": "{{cognitoClientId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Save unlinkedCognitoAccessToken', () => {
+        const b = pm.response.json();
+        pm.expect(b.access_token).to.be.a('string').and.not.empty;
+        pm.collectionVariables.set('unlinkedCognitoAccessToken', b.access_token);
+        pm.environment.set('unlinkedCognitoAccessToken', b.access_token);
+      });
+    language: text/javascript
+order: 1000

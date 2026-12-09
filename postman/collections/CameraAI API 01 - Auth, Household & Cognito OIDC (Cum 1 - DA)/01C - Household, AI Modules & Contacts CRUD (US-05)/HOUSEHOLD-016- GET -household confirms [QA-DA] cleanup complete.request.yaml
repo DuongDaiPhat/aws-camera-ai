@@ -1,0 +1,18 @@
+$kind: http-request
+name: "HOUSEHOLD-016: GET /household confirms [QA-DA] cleanup complete (200)"
+url: "{{orchestratorBaseUrl}}/household"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('No [QA-DA] contacts remain in household', () => {
+        const id = pm.collectionVariables.get('createdContactId');
+        const contacts = pm.response.json().contacts;
+        pm.expect(contacts.some((x) => x.id === id)).to.eql(false);
+        pm.expect(contacts.some((x) => typeof x.name === 'string' && x.name.includes('[QA-DA]'))).to.eql(false);
+      });
+    language: text/javascript
+order: 22000

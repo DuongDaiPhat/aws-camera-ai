@@ -1,0 +1,14 @@
+$kind: http-request
+name: "FIRE-HLTH-004: GET /fire/health (AI :8000) without X-Internal-Token returns 401"
+url: "{{aiBaseUrl}}/fire/health"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('AI service unauthorized detail returned', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail).to.eql('UNAUTHORIZED');
+      });
+    language: text/javascript
+order: 4000

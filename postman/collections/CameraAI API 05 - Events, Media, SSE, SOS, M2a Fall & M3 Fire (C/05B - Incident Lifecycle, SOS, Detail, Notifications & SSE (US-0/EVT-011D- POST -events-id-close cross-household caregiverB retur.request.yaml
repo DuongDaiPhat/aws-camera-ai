@@ -1,0 +1,25 @@
+$kind: http-request
+name: "EVT-011D: POST /events/:id/close cross-household caregiverB returns 403"
+url: "{{orchestratorBaseUrl}}/events/{{sosEventId}}/close"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverBAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "{{stagingPrefix}} cross-household close check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Forbidden error structure valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.statusCode).to.eql(403);
+        pm.expect(b.error).to.eql('Forbidden');
+        pm.expect(b.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 23000

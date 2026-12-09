@@ -1,0 +1,4 @@
+$kind: collection
+name: 02A - Account Profile & Alert Delivery (US-01 / Email & Phone)
+description: Kiem tra /account, /account/profile, /account/preferences, /account/password va /account/alert-delivery/{email,phone}.
+order: 1000

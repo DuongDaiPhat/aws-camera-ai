@@ -1,0 +1,25 @@
+$kind: http-request
+name: "HOUSEHOLD-014: PUT /household/contacts/:id update [QA-DA] contact (200)"
+url: "{{orchestratorBaseUrl}}/household/contacts/{{createdContactId}}"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Emergency Contact Updated",
+      "phone": "0901234568",
+      "priority": {{qaContactPriority}},
+      "isEnabled": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Updated contact ID matches', () => {
+        pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('createdContactId'));
+      });
+    language: text/javascript
+order: 20000

@@ -1,0 +1,28 @@
+$kind: http-request
+name: "FIRE-002: /fire/detect rejects timestamp without timezone (422)"
+url: "{{aiBaseUrl}}/fire/detect"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: cameraSlug
+      value: pm-cam-fire
+    - type: text
+      key: frameTimestamp
+      value: 2026-10-26T00:00:00
+    - type: file
+      key: image
+      src: "{{fireImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Detail explains Invalid frameTimestamp', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail).to.eql('Invalid frameTimestamp');
+      });
+    language: text/javascript
+order: 3000

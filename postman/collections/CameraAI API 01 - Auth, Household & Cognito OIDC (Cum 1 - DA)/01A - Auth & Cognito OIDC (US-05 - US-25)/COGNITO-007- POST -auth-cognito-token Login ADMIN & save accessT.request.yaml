@@ -1,0 +1,33 @@
+$kind: http-request
+name: "COGNITO-007: POST /auth/cognito-token Login ADMIN & save accessToken (200)"
+url: "{{orchestratorBaseUrl}}/auth/cognito-token"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "{{adminEmail}}",
+      "password": "{{adminPassword}}",
+      "clientId": "{{cognitoClientId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cognito ADMIN tokens saved', () => {
+        const b = pm.response.json();
+        pm.expect(b.access_token).to.be.a('string').and.not.empty;
+        pm.expect(b.id_token).to.be.a('string').and.not.empty;
+        pm.expect(b.refresh_token).to.be.a('string').and.not.empty;
+        pm.expect(b.token_type).to.eql('Bearer');
+        pm.expect(b.expires_in).to.be.a('number').and.above(0);
+        pm.collectionVariables.set('accessToken', b.access_token);
+        pm.environment.set('accessToken', b.access_token);
+        pm.collectionVariables.set('cognitoDirectAccessToken', b.access_token);
+        pm.collectionVariables.set('cognitoIdToken', b.id_token);
+        pm.collectionVariables.set('cognitoDirectRefreshToken', b.refresh_token);
+      });
+    language: text/javascript
+order: 13000

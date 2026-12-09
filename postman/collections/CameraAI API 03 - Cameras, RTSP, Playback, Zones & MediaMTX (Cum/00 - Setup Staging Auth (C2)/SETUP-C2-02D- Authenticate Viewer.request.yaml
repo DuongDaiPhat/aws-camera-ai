@@ -1,0 +1,31 @@
+$kind: http-request
+name: "SETUP-C2-02D: Authenticate Viewer"
+url: "{{orchestratorBaseUrl}}/auth/{{loginEndpoint}}"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{loginPayload}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const isCog = (pm.collectionVariables.get('authProvider') || pm.environment.get('authProvider') || 'cognito') === 'cognito';
+      const clientId = pm.collectionVariables.get('cognitoClientId') || pm.environment.get('cognitoClientId') || '';
+      const email = pm.environment.get('viewerEmail') || pm.collectionVariables.get('viewerEmail') || '';
+      const password = pm.environment.get('viewerPassword') || pm.collectionVariables.get('viewerPassword') || '';
+      pm.variables.set('loginEndpoint', isCog ? 'cognito-token' : 'login');
+      pm.variables.set('loginPayload', JSON.stringify(isCog ? { username: email, password, clientId } : { email, password }));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200 on role login', () => pm.response.to.have.status(200));
+      pm.test('Access token captured', () => {
+        const b = pm.response.json();
+        const tok = b.access_token || b.accessToken || '';
+        pm.expect(tok).to.be.a('string').and.not.empty;
+        pm.collectionVariables.set('rtViewerToken', tok);
+        if (!pm.collectionVariables.get('rtPrimaryToken')) pm.collectionVariables.set('rtPrimaryToken', tok);
+      });
+    language: text/javascript
+order: 5000

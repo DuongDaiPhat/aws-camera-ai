@@ -1,0 +1,12 @@
+$kind: http-request
+name: "ISOLATION-002: CAREGIVER_B GET /cameras/:householdACameraId returns 403 Forbidden"
+description: "[Isolation] ResourceAccessGuard chan Ho B doc camera cua Ho A voi 403."
+url: "{{orchestratorBaseUrl}}/cameras/{{householdACameraId}}"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverBAccessToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 18000

@@ -1,0 +1,21 @@
+$kind: http-request
+name: "EVT-002D: GET /events BVA pageSize=2 accepted (200) [API-PAGE-003]"
+url: "{{orchestratorBaseUrl}}/events?page=1&pageSize=2"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  page: "1"
+  pageSize: "2"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('BVA pageSize=2 meta and length valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array').with.lengthOf.at.most(2);
+        pm.expect(b.meta.pageSize).to.eql(2);
+        pm.expect(b.meta.totalPages).to.eql(Math.ceil(b.meta.total / 2));
+      });
+    language: text/javascript
+order: 5000

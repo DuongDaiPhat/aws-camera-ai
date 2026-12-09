@@ -1,0 +1,18 @@
+$kind: http-request
+name: "HOUSEHOLD-020: PUT /household/members/:id/cameras unknown UUID returns 404"
+url: "{{orchestratorBaseUrl}}/household/members/00000000-0000-4000-8000-000000000999/cameras"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "grants": []
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 26000

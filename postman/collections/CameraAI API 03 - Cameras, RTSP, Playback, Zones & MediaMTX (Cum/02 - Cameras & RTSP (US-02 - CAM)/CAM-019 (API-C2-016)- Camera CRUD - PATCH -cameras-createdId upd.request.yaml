@@ -1,0 +1,25 @@
+$kind: http-request
+name: "CAM-019 (API-C2-016): Camera CRUD - PATCH /cameras/:createdId updates name and valid fps=10 (200)"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Camera Updated",
+      "fps": 10
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Camera name and fps updated', () => {
+        const b = pm.response.json();
+        pm.expect(b.name).to.eql('[QA-NHAN] Camera Updated');
+        pm.expect(b.fps).to.eql(10);
+      });
+    language: text/javascript
+order: 20000

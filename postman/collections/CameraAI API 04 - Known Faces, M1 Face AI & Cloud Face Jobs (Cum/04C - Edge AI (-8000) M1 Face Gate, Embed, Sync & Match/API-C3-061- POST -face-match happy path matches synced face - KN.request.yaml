@@ -1,0 +1,37 @@
+$kind: http-request
+name: "API-C3-061: POST /face/match happy path matches synced face -> KNOWN (200)"
+url: "{{aiBaseUrl}}/face/match"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceImagePath}}"
+    - type: text
+      key: requestId
+      value: 00000000-0000-4000-8000-000000000778
+    - type: text
+      key: ownerScopeId
+      value: "{{faceTestScopeId}}"
+    - type: text
+      key: collectionVersion
+      value: "2"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Matched synced face as KNOWN with full MatchResponse contract', () => {
+        const b = pm.response.json();
+        pm.expect(b.personStatus).to.eql('KNOWN');
+        pm.expect(b.matchedKnownFaceId).to.eql('00000000-0000-4000-8000-000000000777');
+        pm.expect(b.matchedPersonName).to.eql('[QA-PHAT] Edge Match User');
+        pm.expect(b.similarity).to.be.a('number').and.at.least(b.thresholdUsed);
+        pm.expect(b.labelConfidence).to.be.a('number');
+        pm.expect(b.provider).to.eql('local');
+        pm.expect(b.error).to.eql(null);
+      });
+    language: text/javascript
+order: 28000

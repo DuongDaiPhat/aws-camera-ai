@@ -1,0 +1,28 @@
+$kind: http-request
+name: "PLAYBACK-005 (API-C2-038): Get camera playback metadata for 60s window (200)"
+url: "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/metadata?startAt={{pbMetaStart}}&endAt={{pbMetaEnd}}"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+queryParams:
+  startAt: "{{pbMetaStart}}"
+  endAt: "{{pbMetaEnd}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const endMs = Date.now() - 60000;
+      const startMs = endMs - 60000;
+      pm.variables.set('pbMetaStart', new Date(startMs).toISOString());
+      pm.variables.set('pbMetaEnd', new Date(endMs).toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Metadata payload contains frames, events & toleranceMs', () => {
+        const b = pm.response.json();
+        pm.expect(b.frames).to.be.an('array');
+        pm.expect(b.events).to.be.an('array');
+        pm.expect(b.toleranceMs).to.be.a('number');
+      });
+    language: text/javascript
+order: 5000

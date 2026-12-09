@@ -1,0 +1,26 @@
+$kind: http-request
+name: "API-C3-002: POST /known-faces missing personName and images returns 400 INVALID_IMAGE"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+body:
+  type: formdata
+  content: []
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.collectionVariables.get('firstKnownFacePostAt')) {
+        pm.collectionVariables.set('firstKnownFacePostAt', String(Date.now()));
+      }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('KnownFacesFilter wraps 400 with INVALID_IMAGE', () => {
+        const b = pm.response.json();
+        pm.expect(b.error).to.be.an('object');
+        pm.expect(b.error.code).to.eql('INVALID_IMAGE');
+      });
+    language: text/javascript
+order: 2000

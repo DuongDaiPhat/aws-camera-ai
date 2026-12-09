@@ -1,0 +1,11 @@
+$kind: http-request
+name: "API-C3-062: Cleanup DELETE [QA-PHAT] Primary Face (204/202)"
+url: "{{orchestratorBaseUrl}}/known-faces/{{createdKnownFaceId}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status in [202, 204]', () => pm.expect([202, 204]).to.include(pm.response.code));
+    language: text/javascript
+order: 8000

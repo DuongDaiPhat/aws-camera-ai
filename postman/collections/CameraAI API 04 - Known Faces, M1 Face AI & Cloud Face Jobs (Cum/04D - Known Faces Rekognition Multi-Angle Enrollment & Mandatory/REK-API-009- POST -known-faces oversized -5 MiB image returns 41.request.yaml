@@ -1,0 +1,38 @@
+$kind: http-request
+name: "REK-API-009: POST /known-faces oversized >5 MiB image returns 413 IMAGE_TOO_LARGE"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] Oversized {{runNonce}}"
+    - type: file
+      key: images
+      src: "{{oversizedImagePath}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const admTok = pm.environment.get('accessToken') || pm.collectionVariables.get('accessToken') || '';
+      const cgTok = pm.collectionVariables.get('effectiveCaregiverAToken') || '';
+      if (!admTok || admTok === cgTok) {
+        const firstAt = Number(pm.collectionVariables.get('firstKnownFacePostAt') || 0);
+        const elapsed = Date.now() - firstAt;
+        const waitMs = firstAt > 0 && elapsed < 62000 ? 62000 - elapsed : 0;
+        if (waitMs > 0) {
+          console.log(`Waiting ${waitMs}ms for KnownFacesGuard 60s rate-limit window reset...`);
+          setTimeout(() => {}, waitMs);
+        }
+      }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 413', () => pm.response.to.have.status(413));
+      pm.test('Error code is IMAGE_TOO_LARGE', () => {
+        pm.expect(pm.response.json().error.code).to.eql('IMAGE_TOO_LARGE');
+      });
+    language: text/javascript
+order: 1000

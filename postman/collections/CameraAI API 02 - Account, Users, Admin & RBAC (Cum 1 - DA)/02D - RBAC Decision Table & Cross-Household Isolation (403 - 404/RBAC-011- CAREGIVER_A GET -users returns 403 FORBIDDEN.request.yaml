@@ -1,0 +1,19 @@
+$kind: http-request
+name: "RBAC-011: CAREGIVER_A GET /users returns 403 FORBIDDEN"
+description: "[DecisionTable] CAREGIVER bi chan 403 khi doc danh sach users."
+url: "{{orchestratorBaseUrl}}/users?page=1&pageSize=20"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  page: "1"
+  pageSize: "20"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Error code is FORBIDDEN', () => {
+        pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');
+      });
+    language: text/javascript
+order: 11000

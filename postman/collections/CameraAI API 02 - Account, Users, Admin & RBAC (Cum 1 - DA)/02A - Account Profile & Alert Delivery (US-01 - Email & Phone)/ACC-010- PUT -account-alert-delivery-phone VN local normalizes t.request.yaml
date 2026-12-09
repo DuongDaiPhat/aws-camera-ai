@@ -1,0 +1,27 @@
+$kind: http-request
+name: "ACC-010: PUT /account/alert-delivery/phone VN local normalizes to +84 (200)"
+description: "[HappyPath] Chuan hoa so VN 0909888777 -> +84909888777 va trang thai VERIFIED."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/phone"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "smsEnabled": false,
+      "callEnabled": false,
+      "phone": "0909888777"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Normalized E.164 phone returned', () => {
+        const b = pm.response.json();
+        pm.expect(b.phone).to.eql('+84909888777');
+        pm.expect(b.status).to.eql('VERIFIED');
+      });
+    language: text/javascript
+order: 19000

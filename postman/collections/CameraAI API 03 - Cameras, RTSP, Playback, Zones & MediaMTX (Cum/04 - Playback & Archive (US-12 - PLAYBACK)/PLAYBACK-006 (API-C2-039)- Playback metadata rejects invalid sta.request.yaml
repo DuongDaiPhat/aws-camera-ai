@@ -1,0 +1,14 @@
+$kind: http-request
+name: "PLAYBACK-006 (API-C2-039): Playback metadata rejects invalid startAt/endAt (400)"
+url: "{{orchestratorBaseUrl}}/playback/cameras/{{cameraId}}/metadata?startAt=bad&endAt=bad"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+queryParams:
+  startAt: bad
+  endAt: bad
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 6000

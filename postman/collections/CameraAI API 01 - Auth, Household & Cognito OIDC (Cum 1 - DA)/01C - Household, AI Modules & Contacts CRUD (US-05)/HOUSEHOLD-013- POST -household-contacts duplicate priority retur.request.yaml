@@ -1,0 +1,21 @@
+$kind: http-request
+name: "HOUSEHOLD-013: POST /household/contacts duplicate priority returns 409"
+url: "{{orchestratorBaseUrl}}/household/contacts"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Duplicate Priority",
+      "phone": "+84901234569",
+      "priority": {{qaContactPriority}},
+      "isEnabled": false
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 19000

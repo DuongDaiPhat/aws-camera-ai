@@ -1,0 +1,50 @@
+$kind: http-request
+name: "ZONE-008 (API-C2-030): Create temporary [QA-NHAN] REST_AREA zone on temp camera (201)"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Rest Area",
+      "slug": "{{tempZoneSlug}}",
+      "zoneType": "REST_AREA",
+      "polygon": [
+        [
+          0.1,
+          0.1
+        ],
+        [
+          0.4,
+          0.1
+        ],
+        [
+          0.4,
+          0.4
+        ],
+        [
+          0.1,
+          0.4
+        ]
+      ],
+      "isEnabled": true
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('tempZoneSlug', 'qa_nhan_' + Date.now().toString().slice(-6));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Zone created with expected fields', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.name).to.eql('[QA-NHAN] Rest Area');
+        pm.expect(b.zoneType).to.eql('REST_AREA');
+        pm.collectionVariables.set('createdZoneId', b.id);
+      });
+    language: text/javascript
+order: 8000

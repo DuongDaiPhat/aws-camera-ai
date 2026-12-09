@@ -1,0 +1,31 @@
+$kind: http-request
+name: "ACC-003: GET /account/alert-delivery/phone (200 + Cache-Control: no-store)"
+description: "[HappyPath] Kiem tra 7 truong phone alert-delivery va header no-store."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/phone"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Cache-Control includes no-store', () => {
+        pm.expect((pm.response.headers.get('Cache-Control') || '').toLowerCase()).to.include('no-store');
+      });
+      pm.test('Phone alert-delivery schema valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.smsAvailable).to.eql(false);
+        pm.expect(b.callAvailable).to.eql(false);
+        pm.expect(b.smsEnabled).to.be.a('boolean');
+        pm.expect(b.callEnabled).to.be.a('boolean');
+        pm.expect(b).to.have.property('accountPhone');
+        pm.expect(b).to.have.property('phone');
+        pm.expect(['OFF', 'PENDING', 'VERIFIED']).to.include(b.status);
+        pm.collectionVariables.set('origPhoneSmsEnabled', String(b.smsEnabled));
+        pm.collectionVariables.set('origPhoneCallEnabled', String(b.callEnabled));
+        pm.collectionVariables.set('origPhoneNumber', b.phone || '');
+        const restoreBody = { smsEnabled: b.smsEnabled, callEnabled: b.callEnabled, phone: b.phone || null };
+        pm.collectionVariables.set('origPhoneRestoreJson', JSON.stringify(restoreBody));
+      });
+    language: text/javascript
+order: 3000

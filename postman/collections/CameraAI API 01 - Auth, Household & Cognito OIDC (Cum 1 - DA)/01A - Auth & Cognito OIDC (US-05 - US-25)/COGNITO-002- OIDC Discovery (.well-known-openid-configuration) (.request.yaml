@@ -1,0 +1,18 @@
+$kind: http-request
+name: "COGNITO-002: OIDC Discovery (.well-known/openid-configuration) (200)"
+url: "{{cognitoAuthority}}/.well-known/openid-configuration"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('OIDC discovery supports RS256 & PKCE S256', () => {
+        const b = pm.response.json();
+        pm.expect(b.authorization_endpoint).to.include('/oauth2/authorize');
+        pm.expect(b.token_endpoint).to.include('/oauth2/token');
+        pm.expect(b.jwks_uri).to.include('jwks.json');
+        pm.expect(b.id_token_signing_alg_values_supported).to.include('RS256');
+        pm.expect(b.code_challenge_methods_supported).to.include('S256');
+      });
+    language: text/javascript
+order: 2000

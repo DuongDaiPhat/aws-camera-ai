@@ -1,0 +1,38 @@
+$kind: http-request
+name: "ZONE-006 (API-C2-028): Reject self-intersecting polygon (400)"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/zones"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-NHAN] Invalid Cross",
+      "slug": "qa_inv_cross",
+      "zoneType": "REST_AREA",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.2
+        ]
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 6000

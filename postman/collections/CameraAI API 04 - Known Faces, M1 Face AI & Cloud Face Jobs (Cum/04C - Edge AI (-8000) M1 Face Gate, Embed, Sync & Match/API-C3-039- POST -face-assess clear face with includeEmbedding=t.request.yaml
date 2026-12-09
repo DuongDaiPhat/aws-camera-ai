@@ -1,0 +1,47 @@
+$kind: http-request
+name: "API-C3-039: POST /face/assess clear face with includeEmbedding=true returns 200 READY + L2 normalized embedding"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "true"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Full FaceAssessResponse contract & metrics valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(true);
+        pm.expect(b.gateStatus).to.eql('READY');
+        pm.expect(b.faceCount).to.eql(1);
+        pm.expect(b.rejectionReason).to.eql(null);
+        pm.expect(b.qualityScore).to.be.a('number').and.above(0);
+        pm.expect(b.metrics.faceWidthPx).to.be.at.least(80);
+        pm.expect(b.metrics.faceHeightPx).to.be.at.least(80);
+        pm.expect(b.metrics.detectionScore).to.be.at.least(0.9);
+        pm.expect(b.metrics.sharpness).to.be.at.least(45);
+        pm.expect(b.metrics.normalizedSharpness).to.be.at.least(12);
+        pm.expect(b.metrics.poseYawRatio).to.be.at.most(0.45);
+        pm.expect(b.metrics.posePitchRatio).to.be.at.most(0.45);
+        pm.expect(b.boundingBox).to.include.all.keys('x', 'y', 'width', 'height');
+        pm.expect([128, 512]).to.include(b.embeddingDim);
+        const bytes = Buffer.from(b.embeddingBase64, 'base64');
+        pm.expect(bytes.length).to.eql(b.embeddingDim * 4);
+        let norm = 0;
+        for (let i = 0; i < b.embeddingDim; i++) {
+          const x = bytes.readFloatLE(i * 4);
+          pm.expect(Number.isFinite(x)).to.eql(true);
+          norm += x * x;
+        }
+        pm.expect(Math.abs(norm - 1)).to.be.below(0.0001);
+      });
+    language: text/javascript
+order: 6000

@@ -1,0 +1,26 @@
+$kind: http-request
+name: "ACC-014: PUT /account/preferences restore original preferences (200)"
+description: "[Cleanup] Khoi phuc preferences goc."
+url: "{{orchestratorBaseUrl}}/account/preferences"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "inAppAlerts": {{origInAppAlerts}},
+      "soundAlerts": {{origSoundAlerts}},
+      "telegramAlerts": {{origTelegramAlerts}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Original preferences restored', () => {
+        const b = pm.response.json();
+        pm.expect(b.soundAlerts).to.eql(pm.collectionVariables.get('origSoundAlerts') === 'true');
+      });
+    language: text/javascript
+order: 23000

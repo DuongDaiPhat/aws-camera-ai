@@ -1,0 +1,3 @@
+$kind: collection
+description: Kiem tra tai khoan Cognito hop le nhung chua map trong DB PostgreSQL bi chan 403 USER_NOT_PROVISIONED.
+order: 2000

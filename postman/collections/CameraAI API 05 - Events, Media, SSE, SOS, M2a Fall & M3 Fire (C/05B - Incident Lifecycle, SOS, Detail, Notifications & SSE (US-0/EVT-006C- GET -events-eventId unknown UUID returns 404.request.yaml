@@ -1,0 +1,22 @@
+$kind: http-request
+name: "EVT-006C: GET /events/:eventId unknown UUID returns 404"
+url: "{{orchestratorBaseUrl}}/events/00000000-0000-4000-8000-000000000999"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+      pm.test('NotFound error structure valid', () => {
+        const b = pm.response.json();
+        if (b.error && typeof b.error === "object") {
+          pm.expect(b.error.code).to.eql('EVENT_NOT_FOUND');
+          pm.expect(b.error.message).to.be.a('string').and.not.empty;
+        } else {
+          pm.expect(b.statusCode).to.eql(404);
+          pm.expect(b.message).to.be.a('string').and.not.empty;
+        }
+      });
+    language: text/javascript
+order: 7000

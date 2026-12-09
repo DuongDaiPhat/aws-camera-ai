@@ -1,0 +1,4 @@
+$kind: collection
+name: 05C - S3 Private Media & Multi-Household RBAC (US-06 / US-21)
+description: Kiem thu GET /events/:eventId/media (401/400/404/403/200), tai presigned URL tu S3/MinIO (200) va chung minh S3 bucket private khi bo chu ky tra 403 AccessDenied.
+order: 3000

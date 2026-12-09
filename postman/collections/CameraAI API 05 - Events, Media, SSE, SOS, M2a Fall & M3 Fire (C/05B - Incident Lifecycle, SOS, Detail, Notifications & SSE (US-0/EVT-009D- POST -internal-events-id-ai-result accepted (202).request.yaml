@@ -1,0 +1,43 @@
+$kind: http-request
+name: "EVT-009D: POST /internal/events/:id/ai-result accepted (202)"
+url: "{{orchestratorBaseUrl}}/internal/events/{{sosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "{{aiResultId}}",
+      "eventId": "{{sosEventId}}",
+      "observationId": "obs-postman-1",
+      "revision": 1,
+      "module": "M5_WELLNESS",
+      "modelVersion": "wellness-v1",
+      "processedAt": "{{poseNowIso}}",
+      "results": [],
+      "error": {
+        "code": "TIMEOUT",
+        "message": "{{stagingPrefix}} Postman QA synthetic callback"
+      }
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const hex = () => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0");
+      pm.collectionVariables.set("aiResultId", `${hex()}-0000-4000-8000-000000000104`);
+      pm.collectionVariables.set("poseNowIso", new Date().toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 202', () => pm.response.to.have.status(202));
+      pm.test('AI result accepted response valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.resultId).to.eql(pm.collectionVariables.get('aiResultId'));
+        pm.expect(b.disposition).to.eql('ACCEPTED');
+        pm.expect(b.aggregateVersion).to.be.a('number').and.at.least(1);
+      });
+    language: text/javascript
+order: 15000

@@ -1,0 +1,16 @@
+$kind: http-request
+name: "USER-002C: GET /users BVA page=0 & pageSize=101 & invalid role return 400"
+description: "[BVA] page=0 (<1), pageSize=101 (>100), role=SUPERADMIN -> 400."
+url: "{{orchestratorBaseUrl}}/users?page=0&pageSize=101&role=SUPERADMIN"
+method: GET
+headers:
+  Authorization: Bearer {{accessToken}}
+queryParams:
+  page: "0"
+  pageSize: "101"
+  role: SUPERADMIN
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 4000

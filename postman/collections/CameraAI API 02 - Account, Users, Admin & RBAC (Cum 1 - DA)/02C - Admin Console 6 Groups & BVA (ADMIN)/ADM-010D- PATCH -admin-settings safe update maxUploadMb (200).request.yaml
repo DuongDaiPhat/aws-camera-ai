@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ADM-010D: PATCH /admin/settings safe update maxUploadMb (200)"
+description: "[StateTransition] Cap nhat maxUploadMb hop le."
+url: "{{orchestratorBaseUrl}}/admin/settings"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "maxUploadMb": {{toggledMaxUploadMb}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Updated maxUploadMb returned', () => {
+        pm.expect(pm.response.json().maxUploadMb).to.eql(Number(pm.collectionVariables.get('toggledMaxUploadMb')));
+      });
+    language: text/javascript
+order: 23000

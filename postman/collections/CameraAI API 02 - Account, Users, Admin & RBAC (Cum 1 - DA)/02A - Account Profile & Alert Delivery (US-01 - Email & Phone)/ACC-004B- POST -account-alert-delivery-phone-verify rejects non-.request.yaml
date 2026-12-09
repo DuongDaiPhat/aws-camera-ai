@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'ACC-004B: POST /account/alert-delivery/phone/verify rejects non-numeric "abcdef" (400)'
+description: "[EP] Ma OTP 6 ky tu chu cai -> 400."
+url: "{{orchestratorBaseUrl}}/account/alert-delivery/phone/verify"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "abcdef"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 5000

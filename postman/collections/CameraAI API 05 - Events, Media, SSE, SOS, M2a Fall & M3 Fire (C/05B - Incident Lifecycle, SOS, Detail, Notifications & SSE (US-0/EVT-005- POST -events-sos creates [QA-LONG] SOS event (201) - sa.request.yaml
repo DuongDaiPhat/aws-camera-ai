@@ -1,0 +1,40 @@
+$kind: http-request
+name: "EVT-005: POST /events/sos creates [QA-LONG] SOS event (201) -> saves sosEventId"
+description: Tao su kien SOS (WELLNESS_TIMEOUT, P1, ESCALATED, MANUAL) bang viewerAccessToken (fallback caregiverAAccessToken) va luu {{sosEventId}}. Se duoc dong sach trong EVT-011.
+url: "{{orchestratorBaseUrl}}/events/sos"
+method: POST
+headers:
+  Authorization: Bearer {{sosActorToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "{{stagingPrefix}} Postman Gate 3 SOS verification (auto-closed in EVT-011)"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const vTok = pm.environment.get("viewerAccessToken") || pm.collectionVariables.get("viewerAccessToken");
+      const cTok = pm.environment.get("caregiverAAccessToken") || pm.collectionVariables.get("caregiverAAccessToken");
+      const aTok = pm.environment.get("accessToken") || pm.collectionVariables.get("accessToken");
+      pm.collectionVariables.set("sosActorToken", vTok || cTok || aTok || "");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('SOS event created with WELLNESS_TIMEOUT P1 ESCALATED', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.eventType).to.eql('WELLNESS_TIMEOUT');
+        pm.expect(b.priority).to.eql('P1');
+        pm.expect(b.status).to.eql('ESCALATED');
+        pm.expect(b.detectedAt).to.be.a('string').and.not.empty;
+        pm.expect(b.wellnessResidentUserId).to.be.a('string').and.not.empty;
+        pm.collectionVariables.set('sosEventId', b.id);
+        if (!pm.collectionVariables.get('eventId')) {
+          pm.collectionVariables.set('eventId', b.id);
+        }
+      });
+    language: text/javascript
+order: 4000

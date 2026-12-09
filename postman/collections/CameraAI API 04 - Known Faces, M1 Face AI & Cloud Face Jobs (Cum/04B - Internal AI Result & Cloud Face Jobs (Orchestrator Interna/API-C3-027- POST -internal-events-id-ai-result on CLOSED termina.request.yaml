@@ -1,0 +1,56 @@
+$kind: http-request
+name: "API-C3-027: POST /internal/events/:id/ai-result on CLOSED terminal event returns 202 STALE"
+url: "{{orchestratorBaseUrl}}/internal/events/{{qaSosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "{{terminalResultId}}",
+      "requestId": "{{aiRequestId}}",
+      "eventId": "{{qaSosEventId}}",
+      "observationId": "{{aiResultObsId}}",
+      "revision": 3,
+      "module": "M1_FACE",
+      "modelVersion": "{{faceModelVersion}}",
+      "processedAt": "2026-12-07T10:00:00.000Z",
+      "personStatus": "UNKNOWN",
+      "matchedKnownFaceId": null,
+      "collectionVersion": 1,
+      "results": [
+        {
+          "module": "M1_FACE",
+          "label": "UNKNOWN",
+          "confidence": 0.92,
+          "boundingBox": {
+            "x": 0.1,
+            "y": 0.1,
+            "width": 0.2,
+            "height": 0.2
+          },
+          "metadata": {
+            "similarity": 0.08,
+            "confidencePolicyVersion": "v1"
+          }
+        }
+      ],
+      "error": null
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => Math.floor(Math.random() * 16).toString(16));
+      pm.collectionVariables.set('terminalResultId', uuid());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 202', () => pm.response.to.have.status(202));
+      pm.test('Terminal event returns STALE', () => {
+        pm.expect(pm.response.json().disposition).to.eql('STALE');
+      });
+    language: text/javascript
+order: 14000

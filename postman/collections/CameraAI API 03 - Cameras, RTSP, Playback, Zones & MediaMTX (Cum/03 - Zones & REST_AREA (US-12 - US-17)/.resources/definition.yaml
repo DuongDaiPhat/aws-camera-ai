@@ -1,0 +1,4 @@
+$kind: collection
+name: 03 - Zones & REST_AREA (US-12 / US-17)
+description: Kiem thu BVA polygon 5 truong hop, forbidNonWhitelisted, CRUD [QA-NHAN] zone tren camera tam va RBAC chéo hộ.
+order: 4000

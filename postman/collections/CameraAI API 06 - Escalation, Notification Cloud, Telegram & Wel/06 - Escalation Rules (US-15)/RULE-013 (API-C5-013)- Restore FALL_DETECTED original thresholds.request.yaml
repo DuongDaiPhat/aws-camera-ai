@@ -1,0 +1,31 @@
+$kind: http-request
+name: "RULE-013 (API-C5-013): Restore FALL_DETECTED original thresholds (200 cleanup)"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{ruleRestoreBody}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const tLow = Number(pm.collectionVariables.get('origFallTLow'));
+      const tHigh = Number(pm.collectionVariables.get('origFallTHigh'));
+      const origWait = Number(pm.collectionVariables.get('origFallTWaitSeconds'));
+      const highWaitRaw = pm.collectionVariables.get('origFallHighWaitSeconds');
+      const highWait = highWaitRaw === 'null' ? null : Number(highWaitRaw);
+      const ver = Number(pm.collectionVariables.get('updatedFallVersion'));
+      const payload = { tLow, tHigh, tWaitSeconds: origWait, highWaitSeconds: highWait, expectedVersion: ver };
+      pm.variables.set('ruleRestoreBody', JSON.stringify(payload));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Restored tWaitSeconds matches original baseline', () => {
+        const b = pm.response.json();
+        pm.expect(b.tWaitSeconds).to.eql(Number(pm.collectionVariables.get('origFallTWaitSeconds')));
+      });
+    language: text/javascript
+order: 13000

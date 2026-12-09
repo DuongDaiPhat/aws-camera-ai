@@ -1,0 +1,28 @@
+$kind: http-request
+name: "FIRE-001B: /fire/detect with wrong X-Internal-Token returns 401"
+url: "{{aiBaseUrl}}/fire/detect"
+method: POST
+headers:
+  X-Internal-Token: wrong-token-value
+body:
+  type: formdata
+  content:
+    - type: text
+      key: cameraSlug
+      value: pm-cam-fire
+    - type: text
+      key: frameTimestamp
+      value: 2026-10-26T00:00:00.000Z
+    - type: file
+      key: image
+      src: "{{fireImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error detail is UNAUTHORIZED', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail).to.eql('UNAUTHORIZED');
+      });
+    language: text/javascript
+order: 2000

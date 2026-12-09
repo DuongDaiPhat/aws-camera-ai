@@ -1,0 +1,11 @@
+$kind: http-request
+name: "HOUSEHOLD-021: DELETE /household/members/:id unknown UUID returns 404"
+url: "{{orchestratorBaseUrl}}/household/members/00000000-0000-4000-8000-000000000999"
+method: DELETE
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 27000

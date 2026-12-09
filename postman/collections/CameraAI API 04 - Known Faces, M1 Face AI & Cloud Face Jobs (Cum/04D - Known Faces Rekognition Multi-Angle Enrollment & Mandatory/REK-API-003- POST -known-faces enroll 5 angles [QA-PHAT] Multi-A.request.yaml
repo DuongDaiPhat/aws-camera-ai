@@ -1,0 +1,43 @@
+$kind: http-request
+name: "REK-API-003: POST /known-faces enroll 5 angles [QA-PHAT] Multi-Angle with faceSelections=[null,0,null,null,null] -> 201 READY"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] MultiAngle1 {{runNonce}}"
+    - type: text
+      key: faceSelections
+      value: "[null,0,null,null,null]"
+    - type: file
+      key: images
+      src: "{{faceFrontPath}}"
+    - type: file
+      key: images
+      src: "{{faceHalfLeftPath}}"
+    - type: file
+      key: images
+      src: "{{faceHalfRightPath}}"
+    - type: file
+      key: images
+      src: "{{faceLeftPath}}"
+    - type: file
+      key: images
+      src: "{{faceRightPath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Multi-angle enrollment READY with 5 source images', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.sourceImageCount).to.eql(5);
+        pm.expect(b.recognitionStatus).to.eql('READY');
+        pm.collectionVariables.set('createdMultiFaceId1', b.id);
+      });
+    language: text/javascript
+order: 5000

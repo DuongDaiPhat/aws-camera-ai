@@ -1,0 +1,24 @@
+$kind: http-request
+name: "COGNITO-005C: POST /auth/cognito-token forbidNonWhitelisted extra field returns 400"
+url: "{{orchestratorBaseUrl}}/auth/cognito-token"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "qa-forbid@camerai.local",
+      "password": "WrongPassword123!",
+      "clientId": "{{cognitoClientId}}",
+      "unexpectedAuthField": "forbid_check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('forbidNonWhitelisted message mentions unexpectedAuthField', () => {
+        pm.expect(JSON.stringify(pm.response.json().message)).to.include('unexpectedAuthField');
+      });
+    language: text/javascript
+order: 11000

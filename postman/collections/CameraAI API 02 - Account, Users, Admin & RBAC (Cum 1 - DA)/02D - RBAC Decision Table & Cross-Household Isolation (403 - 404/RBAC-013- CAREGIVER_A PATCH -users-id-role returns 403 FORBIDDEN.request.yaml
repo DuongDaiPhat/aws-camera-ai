@@ -1,0 +1,23 @@
+$kind: http-request
+name: "RBAC-013: CAREGIVER_A PATCH /users/:id/role returns 403 FORBIDDEN"
+description: "[DecisionTable] CAREGIVER bi chan 403 khi doi role user."
+url: "{{orchestratorBaseUrl}}/users/00000000-0000-4000-8000-000000000999/role"
+method: PATCH
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "role": "VIEWER"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Error code is FORBIDDEN', () => {
+        pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');
+      });
+    language: text/javascript
+order: 13000

@@ -1,0 +1,11 @@
+$kind: http-request
+name: "TG-006 (API-C5-036): POST /household/telegram/members/:unknown/link returns 404"
+url: "{{orchestratorBaseUrl}}/household/telegram/members/00000000-0000-4000-8000-000000000999/link"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 6000

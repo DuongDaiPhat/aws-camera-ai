@@ -1,0 +1,21 @@
+$kind: http-request
+name: "HOUSEHOLD-010C: POST /household/contacts BVA priority=4 returns 400"
+url: "{{orchestratorBaseUrl}}/household/contacts"
+method: POST
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "[QA-DA] Priority Four",
+      "phone": "+84901234567",
+      "priority": 4,
+      "isEnabled": false
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 15000

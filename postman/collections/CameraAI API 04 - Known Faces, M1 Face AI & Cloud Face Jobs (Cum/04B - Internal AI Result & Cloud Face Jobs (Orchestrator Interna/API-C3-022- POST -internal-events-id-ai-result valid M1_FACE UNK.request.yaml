@@ -1,0 +1,61 @@
+$kind: http-request
+name: "API-C3-022: POST /internal/events/:id/ai-result valid M1_FACE UNKNOWN returns 202 ACCEPTED"
+url: "{{orchestratorBaseUrl}}/internal/events/{{qaSosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "{{aiResultId}}",
+      "requestId": "{{aiRequestId}}",
+      "eventId": "{{qaSosEventId}}",
+      "observationId": "{{aiResultObsId}}",
+      "revision": 2,
+      "module": "M1_FACE",
+      "modelVersion": "{{faceModelVersion}}",
+      "processedAt": "2026-12-07T10:00:00.000Z",
+      "personStatus": "UNKNOWN",
+      "matchedKnownFaceId": null,
+      "collectionVersion": 1,
+      "results": [
+        {
+          "module": "M1_FACE",
+          "label": "UNKNOWN",
+          "confidence": 0.92,
+          "boundingBox": {
+            "x": 0.1,
+            "y": 0.1,
+            "width": 0.2,
+            "height": 0.2
+          },
+          "metadata": {
+            "similarity": 0.08,
+            "confidencePolicyVersion": "v1"
+          }
+        }
+      ],
+      "error": null
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => Math.floor(Math.random() * 16).toString(16));
+      pm.collectionVariables.set('aiResultId', uuid());
+      pm.collectionVariables.set('aiRequestId', uuid());
+      pm.collectionVariables.set('aiResultObsId', 'obs-c3-' + pm.collectionVariables.get('runNonce'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 202', () => pm.response.to.have.status(202));
+      pm.test('Disposition is ACCEPTED with aggregateVersion', () => {
+        const b = pm.response.json();
+        pm.expect(b.resultId).to.eql(pm.collectionVariables.get('aiResultId'));
+        pm.expect(b.disposition).to.eql('ACCEPTED');
+        pm.expect(b.aggregateVersion).to.be.a('number').and.at.least(1);
+      });
+    language: text/javascript
+order: 9000

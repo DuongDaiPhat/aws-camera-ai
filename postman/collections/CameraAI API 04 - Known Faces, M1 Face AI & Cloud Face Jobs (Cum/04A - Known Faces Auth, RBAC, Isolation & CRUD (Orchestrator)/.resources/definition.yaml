@@ -1,0 +1,3 @@
+$kind: collection
+description: Kiem thu Known Faces CRUD, phan quyen RBAC (401/403), co lap ho gia dinh (B->A 404) va EP/BVA negative cases voi tien to [QA-PHAT].
+order: 1000

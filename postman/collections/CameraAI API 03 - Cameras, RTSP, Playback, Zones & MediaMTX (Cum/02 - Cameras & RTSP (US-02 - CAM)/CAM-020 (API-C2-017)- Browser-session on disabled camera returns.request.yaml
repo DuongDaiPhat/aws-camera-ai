@@ -1,0 +1,16 @@
+$kind: http-request
+name: "CAM-020 (API-C2-017): Browser-session on disabled camera returns 400 SOURCE_NOT_CONFIGURED"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}/source/browser-session"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error code is SOURCE_NOT_CONFIGURED', () => {
+        const b = pm.response.json();
+        pm.expect(b.error && b.error.code).to.eql('SOURCE_NOT_CONFIGURED');
+      });
+    language: text/javascript
+order: 21000

@@ -1,0 +1,20 @@
+$kind: http-request
+name: "COGNITO-003: Fetch Cognito JWKS public keys (200)"
+url: "{{cognitoAuthority}}/.well-known/jwks.json"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('JWKS contains RSA RS256 signing keys', () => {
+        const b = pm.response.json();
+        pm.expect(b.keys).to.be.an('array').and.not.empty;
+        b.keys.forEach((k) => {
+          pm.expect(k.kty).to.eql('RSA');
+          pm.expect(k.alg).to.eql('RS256');
+          pm.expect(k.use).to.eql('sig');
+          pm.expect(k.kid).to.be.a('string').and.not.empty;
+        });
+      });
+    language: text/javascript
+order: 3000

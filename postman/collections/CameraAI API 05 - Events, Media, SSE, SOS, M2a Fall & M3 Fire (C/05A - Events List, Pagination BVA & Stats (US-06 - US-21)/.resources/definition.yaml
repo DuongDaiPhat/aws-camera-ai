@@ -1,0 +1,4 @@
+$kind: collection
+name: 05A - Events List, Pagination BVA & Stats (US-06 / US-21)
+description: Kiem thu GET /events, phan trang BVA (0/1/2/99/100/101), bo loc, forbidNonWhitelisted, va GET /events/stats (windowHours BVA 0/1/24/168/169).
+order: 1000

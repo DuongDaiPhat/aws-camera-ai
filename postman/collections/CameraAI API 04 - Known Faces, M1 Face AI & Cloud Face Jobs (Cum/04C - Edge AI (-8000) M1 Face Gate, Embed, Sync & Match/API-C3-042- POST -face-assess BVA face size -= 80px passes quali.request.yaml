@@ -1,0 +1,28 @@
+$kind: http-request
+name: "API-C3-042: POST /face/assess BVA face size >= 80px passes quality gate (200 READY)"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{face80pxPassImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "false"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Passed at >=80px boundary', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(true);
+        pm.expect(b.gateStatus).to.eql('READY');
+        pm.expect(b.rejectionReason).to.eql(null);
+        pm.expect(Math.min(b.metrics.faceWidthPx, b.metrics.faceHeightPx)).to.be.at.least(80);
+      });
+    language: text/javascript
+order: 9000

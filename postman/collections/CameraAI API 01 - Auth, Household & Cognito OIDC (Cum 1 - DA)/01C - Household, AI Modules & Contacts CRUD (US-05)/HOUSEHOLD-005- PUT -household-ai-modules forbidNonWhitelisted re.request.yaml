@@ -1,0 +1,27 @@
+$kind: http-request
+name: "HOUSEHOLD-005: PUT /household/ai-modules forbidNonWhitelisted returns 400"
+url: "{{orchestratorBaseUrl}}/household/ai-modules"
+method: PUT
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "m1Face": true,
+      "m2aFall": true,
+      "m3Fire": true,
+      "m4Zone": true,
+      "m5Wellness": true,
+      "unexpectedAiModuleFlag": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Non-whitelisted field rejected', () => {
+        pm.expect(JSON.stringify(pm.response.json().message)).to.include('unexpectedAiModuleFlag');
+      });
+    language: text/javascript
+order: 5000

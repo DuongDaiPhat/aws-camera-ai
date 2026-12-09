@@ -1,0 +1,27 @@
+$kind: http-request
+name: "REK-API-011: POST /known-faces non-array faceSelections {} returns 422 FACE_SELECTION_INVALID"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: personName
+      value: "[QA-PHAT] SelObj {{runNonce}}"
+    - type: text
+      key: faceSelections
+      value: "{}"
+    - type: file
+      key: images
+      src: "{{faceImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Error code is FACE_SELECTION_INVALID', () => {
+        pm.expect(pm.response.json().error.code).to.eql('FACE_SELECTION_INVALID');
+      });
+    language: text/javascript
+order: 4000

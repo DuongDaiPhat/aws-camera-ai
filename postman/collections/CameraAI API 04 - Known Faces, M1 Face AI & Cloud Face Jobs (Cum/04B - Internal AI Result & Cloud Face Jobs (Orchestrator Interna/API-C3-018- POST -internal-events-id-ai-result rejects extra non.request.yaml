@@ -1,0 +1,46 @@
+$kind: http-request
+name: "API-C3-018: POST /internal/events/:id/ai-result rejects extra non-whitelisted field (400)"
+url: "{{orchestratorBaseUrl}}/internal/events/{{qaSosEventId}}/ai-result"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "schemaVersion": 1,
+      "resultId": "00000000-0000-4000-8000-000000000105",
+      "eventId": "{{qaSosEventId}}",
+      "observationId": "obs-c3-extra",
+      "revision": 1,
+      "module": "M1_FACE",
+      "modelVersion": "{{faceModelVersion}}",
+      "processedAt": "2026-12-07T10:00:00.000Z",
+      "personStatus": "UNDETERMINED",
+      "matchedKnownFaceId": null,
+      "results": [
+        {
+          "module": "M1_FACE",
+          "label": "UNDETERMINED",
+          "confidence": null,
+          "boundingBox": null,
+          "metadata": {
+            "similarity": null,
+            "confidencePolicyVersion": "v1"
+          }
+        }
+      ],
+      "error": null,
+      "unexpectedExtraField": "forbidNonWhitelisted"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('ValidationPipe rejected unexpectedExtraField', () => {
+        const b = pm.response.json();
+        pm.expect(JSON.stringify(b)).to.include('unexpectedExtraField');
+      });
+    language: text/javascript
+order: 5000

@@ -1,0 +1,28 @@
+$kind: http-request
+name: "API-C3-041: POST /face/assess BVA face size 79px (< 80px) returns 200 FACE_TOO_SMALL"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceTooSmallImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "false"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Rejected at <80px boundary with FACE_TOO_SMALL', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(false);
+        pm.expect(b.faceCount).to.eql(1);
+        pm.expect(b.rejectionReason).to.eql('FACE_TOO_SMALL');
+        pm.expect(Math.min(b.metrics.faceWidthPx, b.metrics.faceHeightPx)).to.be.below(80);
+      });
+    language: text/javascript
+order: 8000

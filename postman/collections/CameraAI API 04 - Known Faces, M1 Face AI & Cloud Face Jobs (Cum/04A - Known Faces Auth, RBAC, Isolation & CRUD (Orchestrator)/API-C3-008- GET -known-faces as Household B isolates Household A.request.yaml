@@ -1,0 +1,19 @@
+$kind: http-request
+name: "API-C3-008: GET /known-faces as Household B isolates Household A faces (200)"
+url: "{{orchestratorBaseUrl}}/known-faces"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverBAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Household A face is NOT visible to Household B', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        const targetId = pm.collectionVariables.get('createdKnownFaceId');
+        const leaked = b.data.some((item) => item.id === targetId);
+        pm.expect(leaked).to.eql(false);
+      });
+    language: text/javascript
+order: 8000

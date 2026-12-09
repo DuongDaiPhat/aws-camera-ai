@@ -1,0 +1,34 @@
+$kind: http-request
+name: "FIRE-005: /fire/detect corrupt non-image returns 200 IMAGE_DECODE_FAILED"
+url: "{{aiBaseUrl}}/fire/detect"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: cameraSlug
+      value: pm-cam-fire-corrupt
+    - type: text
+      key: frameTimestamp
+      value: "{{fireNowIso}}"
+    - type: file
+      key: image
+      src: "{{invalidImageFilePath}}"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("fireNowIso", new Date().toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Returns explicit IMAGE_DECODE_FAILED error object', () => {
+        const b = pm.response.json();
+        pm.expect(b.confirmed).to.eql(false);
+        pm.expect(b.error).to.be.an('object');
+        pm.expect(b.error.code).to.eql('IMAGE_DECODE_FAILED');
+        pm.expect(b.error.message).to.be.a('string').and.not.empty;
+      });
+    language: text/javascript
+order: 8000

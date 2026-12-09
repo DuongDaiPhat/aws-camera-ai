@@ -1,0 +1,21 @@
+$kind: http-request
+name: "EVT-004D: GET /events/stats BVA windowHours=168 max boundary (200)"
+url: "{{orchestratorBaseUrl}}/events/stats?windowHours=168"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+queryParams:
+  windowHours: "168"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Event stats windowHours=168 valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.windowHours).to.eql(168);
+        pm.expect(b.totalEvents).to.be.a('number').and.at.least(0);
+        pm.expect(b.byType).to.be.an('array');
+        pm.expect(b.byPriority).to.be.an('array');
+      });
+    language: text/javascript
+order: 17000

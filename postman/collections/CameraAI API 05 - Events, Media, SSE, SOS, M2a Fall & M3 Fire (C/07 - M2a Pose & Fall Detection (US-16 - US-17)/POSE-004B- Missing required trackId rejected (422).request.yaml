@@ -1,0 +1,29 @@
+$kind: http-request
+name: "POSE-004B: Missing required trackId rejected (422)"
+url: "{{aiBaseUrl}}/pose/fall"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: cameraSlug
+      value: pm-cam
+    - type: text
+      key: frameTimestamp
+      value: 2026-10-19T00:00:00.000Z
+    - type: file
+      key: image
+      src: "{{poseImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Validation detail identifies missing trackId', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail).to.be.an('array').with.lengthOf.at.least(1);
+        pm.expect(JSON.stringify(b.detail)).to.include('trackId');
+      });
+    language: text/javascript
+order: 5000

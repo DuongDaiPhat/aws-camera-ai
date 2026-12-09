@@ -1,0 +1,18 @@
+$kind: http-request
+name: "WELL-010 (API-C5-023): Viewer cannot PATCH wellness schedule (403)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules/{{createdScheduleId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtViewerToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Viewer Hack"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Viewer denied (403)', () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 11000

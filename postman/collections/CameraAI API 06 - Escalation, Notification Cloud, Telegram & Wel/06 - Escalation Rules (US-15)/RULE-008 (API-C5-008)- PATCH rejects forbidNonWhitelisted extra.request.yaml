@@ -1,0 +1,24 @@
+$kind: http-request
+name: "RULE-008 (API-C5-008): PATCH rejects forbidNonWhitelisted extra field (400)"
+url: "{{orchestratorBaseUrl}}/escalation-rules/FALL_DETECTED"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtAdminToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tLow": 0.55,
+      "tHigh": 0.75,
+      "tWaitSeconds": 60,
+      "expectedVersion": 1,
+      "unknownExtra": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Rejects unknownExtra', () => pm.expect(pm.response.text()).to.include('unknownExtra'));
+    language: text/javascript
+order: 8000

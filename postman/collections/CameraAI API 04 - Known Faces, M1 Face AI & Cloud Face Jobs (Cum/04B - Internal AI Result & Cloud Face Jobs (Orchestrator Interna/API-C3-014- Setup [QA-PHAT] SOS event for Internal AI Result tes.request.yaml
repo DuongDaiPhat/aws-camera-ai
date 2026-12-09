@@ -1,0 +1,25 @@
+$kind: http-request
+name: "API-C3-014: Setup [QA-PHAT] SOS event for Internal AI Result tests (POST /events/sos -> 201)"
+url: "{{orchestratorBaseUrl}}/events/sos"
+method: POST
+headers:
+  Authorization: Bearer {{effectiveCaregiverAToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "[QA-PHAT] API-C3 AI result test target {{runNonce}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Saved qaSosEventId', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.status).to.eql('ESCALATED');
+        pm.collectionVariables.set('qaSosEventId', b.id);
+      });
+    language: text/javascript
+order: 1000

@@ -1,0 +1,21 @@
+$kind: http-request
+name: "USER-003: POST /users rejects invalid role & missing cognitoSub (400)"
+description: "[EP] role khong hop le + thieu cognitoSub -> 400."
+url: "{{orchestratorBaseUrl}}/users"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "invalid-user@camerai.local",
+      "fullName": "Invalid User",
+      "role": "SUPERADMIN"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 5000

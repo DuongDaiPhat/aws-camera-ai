@@ -1,0 +1,16 @@
+$kind: http-request
+name: "API-C3-036: POST /face/assess with wrong X-Internal-Token returns 401 UNAUTHORIZED"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: wrong-ai-internal-token
+body:
+  type: formdata
+  content: []
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 401', () => pm.response.to.have.status(401));
+      pm.test('Detail is UNAUTHORIZED', () => pm.expect(pm.response.json().detail).to.eql('UNAUTHORIZED'));
+    language: text/javascript
+order: 3000

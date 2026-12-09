@@ -1,0 +1,19 @@
+$kind: http-request
+name: "COGNITO-012: GET /auth/me with CAREGIVER_A access_token returns 200"
+url: "{{orchestratorBaseUrl}}/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('CAREGIVER_A profile valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.be.a('string').and.not.empty;
+        pm.expect(b.role).to.eql('CAREGIVER');
+        pm.expect(b.isActive).to.eql(true);
+        pm.collectionVariables.set('caregiverAUserId', b.id);
+      });
+    language: text/javascript
+order: 18000

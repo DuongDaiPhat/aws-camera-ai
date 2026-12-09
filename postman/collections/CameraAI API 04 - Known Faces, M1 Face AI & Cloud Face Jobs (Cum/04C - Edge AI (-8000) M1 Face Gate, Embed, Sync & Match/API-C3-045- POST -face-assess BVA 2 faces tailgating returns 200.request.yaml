@@ -1,0 +1,27 @@
+$kind: http-request
+name: "API-C3-045: POST /face/assess BVA 2 faces tailgating returns 200 MULTIPLE_FACES"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceTwoFacesImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "false"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('2-face tailgating rejected with MULTIPLE_FACES', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(false);
+        pm.expect(b.faceCount).to.be.at.least(2);
+        pm.expect(b.rejectionReason).to.eql('MULTIPLE_FACES');
+      });
+    language: text/javascript
+order: 12000

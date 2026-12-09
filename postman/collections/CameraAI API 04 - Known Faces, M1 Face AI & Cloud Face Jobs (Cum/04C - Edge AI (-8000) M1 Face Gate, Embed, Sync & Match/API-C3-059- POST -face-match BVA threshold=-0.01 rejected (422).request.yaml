@@ -1,0 +1,33 @@
+$kind: http-request
+name: "API-C3-059: POST /face/match BVA threshold=-0.01 rejected (422)"
+url: "{{aiBaseUrl}}/face/match"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceImagePath}}"
+    - type: text
+      key: requestId
+      value: 00000000-0000-4000-8000-000000000772
+    - type: text
+      key: ownerScopeId
+      value: "{{faceTestScopeId}}"
+    - type: text
+      key: collectionVersion
+      value: "2"
+    - type: text
+      key: threshold
+      value: "-0.01"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Threshold field rejected', () => {
+        pm.expect(pm.response.json().detail.some((e) => e.loc.includes('threshold'))).to.eql(true);
+      });
+    language: text/javascript
+order: 26000

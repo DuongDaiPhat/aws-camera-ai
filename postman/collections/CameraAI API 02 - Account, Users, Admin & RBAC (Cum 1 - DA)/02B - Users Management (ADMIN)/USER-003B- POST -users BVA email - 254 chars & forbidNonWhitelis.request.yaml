@@ -1,0 +1,27 @@
+$kind: http-request
+name: "USER-003B: POST /users BVA email > 254 chars & forbidNonWhitelisted return 400"
+description: "[BVA + ForbidNonWhitelisted] Email > 254 ky tu & extra field -> 400."
+url: "{{orchestratorBaseUrl}}/users"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
+      "fullName": "BVA Long Email",
+      "role": "VIEWER",
+      "cognitoSub": "sub-bva-check-001",
+      "unexpectedField": "forbid"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('forbidNonWhitelisted message mentions unexpectedField', () => {
+        pm.expect(JSON.stringify(pm.response.json().message)).to.include('unexpectedField');
+      });
+    language: text/javascript
+order: 6000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "CAM-010 (PDA-CAM-009): Test RTSP rejects non-rtsp HTTP scheme (400)"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}/source/test"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "rtspUrl": "http://invalid-protocol.local/stream",
+      "transport": "TCP"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error references rtspUrl validation', () => {
+        pm.expect(pm.response.text().toLowerCase()).to.include('rtsp');
+      });
+    language: text/javascript
+order: 11000

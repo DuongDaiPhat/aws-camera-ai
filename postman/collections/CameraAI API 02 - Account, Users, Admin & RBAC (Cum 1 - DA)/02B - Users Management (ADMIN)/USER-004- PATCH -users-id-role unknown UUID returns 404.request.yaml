@@ -1,0 +1,19 @@
+$kind: http-request
+name: "USER-004: PATCH /users/:id/role unknown UUID returns 404"
+description: "[EP] UUID hop le nhung khong ton tai -> 404."
+url: "{{orchestratorBaseUrl}}/users/00000000-0000-4000-8000-000000000999/role"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "role": "VIEWER"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 8000

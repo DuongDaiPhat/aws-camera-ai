@@ -1,0 +1,3 @@
+$kind: collection
+description: Doc quy tac leo thang, kiem tra bien tWaitSeconds/tLow/tHigh, forbidNonWhitelisted, RBAC SystemAdminOnly, 409 optimistic locking va cap nhat-khoi phuc.
+order: 2000

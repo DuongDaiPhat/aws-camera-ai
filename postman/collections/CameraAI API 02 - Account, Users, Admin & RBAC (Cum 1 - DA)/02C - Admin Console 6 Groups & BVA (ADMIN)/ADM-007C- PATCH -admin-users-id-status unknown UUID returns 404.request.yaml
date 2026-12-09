@@ -1,0 +1,19 @@
+$kind: http-request
+name: "ADM-007C: PATCH /admin/users/:id/status unknown UUID returns 404"
+description: "[EP] UUID khong ton tai -> 404."
+url: "{{orchestratorBaseUrl}}/admin/users/00000000-0000-4000-8000-000000000999/status"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "isActive": false
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 12000

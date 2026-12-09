@@ -1,0 +1,17 @@
+$kind: http-request
+name: "CAM-018 (API-C2-015): Camera CRUD - GET /cameras/:createdId reads back created camera (200)"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Readback matches createdCameraId', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.eql(pm.collectionVariables.get('createdCameraId'));
+        pm.expect(b.name).to.eql('[QA-NHAN] Camera Test');
+      });
+    language: text/javascript
+order: 19000

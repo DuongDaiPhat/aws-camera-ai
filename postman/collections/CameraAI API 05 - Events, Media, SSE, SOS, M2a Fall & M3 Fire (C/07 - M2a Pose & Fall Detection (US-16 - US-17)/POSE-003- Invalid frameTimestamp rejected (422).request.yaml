@@ -1,0 +1,31 @@
+$kind: http-request
+name: "POSE-003: Invalid frameTimestamp rejected (422)"
+url: "{{aiBaseUrl}}/pose/fall"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: trackId
+      value: pm-track-bad-ts
+    - type: text
+      key: cameraSlug
+      value: pm-cam
+    - type: text
+      key: frameTimestamp
+      value: invalid-timestamp
+    - type: file
+      key: image
+      src: "{{poseImagePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Detail explains invalid frameTimestamp', () => {
+        const b = pm.response.json();
+        pm.expect(b.detail).to.be.a('string').and.include('frameTimestamp');
+      });
+    language: text/javascript
+order: 3000

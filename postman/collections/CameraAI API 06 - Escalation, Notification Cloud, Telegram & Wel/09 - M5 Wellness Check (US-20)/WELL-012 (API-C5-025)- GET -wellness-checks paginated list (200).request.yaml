@@ -1,0 +1,20 @@
+$kind: http-request
+name: "WELL-012 (API-C5-025): GET /wellness-checks paginated list (200)"
+url: "{{orchestratorBaseUrl}}/wellness-checks?page=1&pageSize=20"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+queryParams:
+  page: "1"
+  pageSize: "20"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Wellness checks paginated shape valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        pm.expect(b.total).to.be.a('number');
+      });
+    language: text/javascript
+order: 14000

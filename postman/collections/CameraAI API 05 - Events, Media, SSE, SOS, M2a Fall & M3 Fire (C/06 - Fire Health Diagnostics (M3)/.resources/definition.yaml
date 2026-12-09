@@ -1,0 +1,3 @@
+$kind: collection
+description: Kiem thu GET /internal/fire/health (Orchestrator) va GET /fire/health (AI Service :8000) gom 401 X-Internal-Token va 200 schema validation.
+order: 4000

@@ -1,0 +1,14 @@
+$kind: http-request
+name: "CAM-026 (API-C2-022): Cross-household Caregiver B reading Caregiver A camera returns 403/404"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}"
+method: GET
+headers:
+  Authorization: Bearer {{rtCaregiverBToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Caregiver B denied cross-household camera (403 or 404)', () => {
+        pm.expect([403, 404]).to.include(pm.response.code);
+      });
+    language: text/javascript
+order: 27000

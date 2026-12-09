@@ -1,0 +1,4 @@
+$kind: collection
+name: 04D - Known Faces Rekognition Multi-Angle Enrollment & Mandatory Cleanup
+description: Kiem thu REK-API-001..004, 009, 011, 012 (chon mat multi-face, oversized 413, WebP, dang ky trung anh) va cleanup toan bo du lieu [QA-PHAT].
+order: 4000

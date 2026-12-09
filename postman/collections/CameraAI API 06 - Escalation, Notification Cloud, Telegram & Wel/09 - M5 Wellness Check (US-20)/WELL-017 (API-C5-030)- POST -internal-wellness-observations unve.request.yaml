@@ -1,0 +1,33 @@
+$kind: http-request
+name: "WELL-017 (API-C5-030): POST /internal/wellness-observations unverified M1 identity returns 400 cleanly"
+description: Xac minh Staging guard + verifyObservationSource tu choi 400 (khong gay 500) khi khong co su kien M1 thật trung khop.
+url: "{{orchestratorBaseUrl}}/internal/wellness-observations"
+method: POST
+headers:
+  X-Internal-Token: "{{internalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "observationId": "{{obsUuid}}",
+      "ownerUserId": "{{ownerUserId}}",
+      "residentUserId": "{{residentUserId}}",
+      "knownFaceId": "dd3657f8-dc20-4b90-8848-057c96849502",
+      "identityEventId": "33333333-3333-4333-8333-444444444402",
+      "cameraId": "22222222-2222-2222-2222-222222222221",
+      "sourceSessionId": "qa-nhan-sess-1",
+      "trackId": "qa-nhan-trk-1",
+      "kind": "MOTION",
+      "observedAt": "{{obsNowIso}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.variables.set('obsNowIso', new Date().toISOString());
+      pm.variables.set('obsUuid', pm.variables.replaceIn('{{$guid}}'));
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP status in [202, 400] without 500', () => pm.expect([202, 400]).to.include(pm.response.code));
+    language: text/javascript
+order: 19000

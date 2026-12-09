@@ -1,0 +1,4 @@
+$kind: collection
+name: 01A - Auth & Cognito OIDC (US-05 / US-25)
+description: Xac thuc Cognito inline, OIDC Discovery, JWKS, kiem tra token am tinh va phien nguoi dung cho ADMIN, CAREGIVER_A, CAREGIVER_B, VIEWER.
+order: 1000

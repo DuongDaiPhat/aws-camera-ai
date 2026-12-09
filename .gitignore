@@ -69,9 +69,13 @@ pnpm-debug.log*
 
 # ---- Postman ----
 # Chỉ ignore file environment/globals/dump chứa thông tin mật cục bộ;
-# giữ lại collection sạch (*.postman_collection.json) và template (*.example.postman_environment.json)
+# giữ lại collection sạch (v3 YAML dưới postman/collections/ hoặc *.postman_collection.json)
+# và template (*[TEMPLATE].environment.yaml / *.example.environment.yaml / *.example.postman_environment.json)
 *.postman_environment.json
 !*.example.postman_environment.json
+*.environment.yaml
+!*\[TEMPLATE\].environment.yaml
+!*.example.environment.yaml
 *.postman_globals.json
 *.postman_dump.json
 .postman/

@@ -1,0 +1,17 @@
+$kind: http-request
+name: "TG-005 (API-C5-035): POST /auth/telegram/link creates personal QR payload (201)"
+url: "{{orchestratorBaseUrl}}/auth/telegram/link"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 201', () => pm.response.to.have.status(201));
+      pm.test('Personal deep link valid', () => {
+        const b = pm.response.json();
+        pm.expect(b.linkToken).to.be.a('string').and.not.empty;
+        pm.expect(b.deepLink).to.include('https://');
+      });
+    language: text/javascript
+order: 5000

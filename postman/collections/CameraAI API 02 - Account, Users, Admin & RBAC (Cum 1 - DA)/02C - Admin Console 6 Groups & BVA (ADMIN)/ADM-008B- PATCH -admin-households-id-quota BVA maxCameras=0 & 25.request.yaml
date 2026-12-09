@@ -1,0 +1,20 @@
+$kind: http-request
+name: "ADM-008B: PATCH /admin/households/:id/quota BVA maxCameras=0 & 257 return 400"
+description: "[BVA] maxCameras=0 (<1) & retentionDays=366 (>365) -> 400."
+url: "{{orchestratorBaseUrl}}/admin/households/00000000-0000-4000-8000-000000000999/quota"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "maxCameras": 0,
+      "retentionDays": 366
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 14000

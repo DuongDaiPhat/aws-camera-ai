@@ -1,0 +1,46 @@
+$kind: http-request
+name: "HOUSEHOLD-002: GET /household as CAREGIVER_A returns 200 HouseholdSnapshot"
+url: "{{orchestratorBaseUrl}}/household"
+method: GET
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('HouseholdSnapshot schema valid & [QA-DA] pre-clean checked', () => {
+        const b = pm.response.json();
+        pm.expect(b.ownerId).to.be.a('string').and.not.empty;
+        pm.expect(b.members).to.be.an('array');
+        pm.expect(b.cameras).to.be.an('array');
+        pm.expect(b.contacts).to.be.an('array');
+        pm.expect(b.settings).to.be.an('object');
+        pm.expect(b.settings.retentionDays).to.be.a('number');
+        pm.expect(b.settings.storageQuotaGb).to.be.a('number');
+        pm.expect(b.storage).to.be.an('object');
+        pm.expect(b.storage.alertMediaBytes).to.be.a('string');
+        pm.expect(b.authProvider).to.eql('cognito');
+        pm.collectionVariables.set('householdAOwnerId', b.ownerId);
+        if (b.cameras.length > 0 && b.cameras[0].id) {
+          pm.collectionVariables.set('householdACameraId', b.cameras[0].id);
+          pm.environment.set('householdACameraId', b.cameras[0].id);
+        }
+        const baseUrl = pm.variables.get('orchestratorBaseUrl');
+        const token = pm.variables.get('caregiverAAccessToken');
+        const used = new Set();
+        b.contacts.forEach((c) => {
+          if (typeof c.name === 'string' && c.name.startsWith('[QA-DA]')) {
+            pm.sendRequest({
+              url: `${baseUrl}/household/contacts/${c.id}`,
+              method: 'DELETE',
+              header: { Authorization: `Bearer ${token}` }
+            });
+          } else {
+            used.add(c.priority);
+          }
+        });
+        const freePrio = [3, 2, 1].find((p) => !used.has(p)) || 3;
+        pm.collectionVariables.set('qaContactPriority', String(freePrio));
+      });
+    language: text/javascript
+order: 2000

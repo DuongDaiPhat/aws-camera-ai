@@ -1,0 +1,68 @@
+name: "CameraAI - Staging (AWS EC2) [TEMPLATE]"
+values:
+  - key: orchestratorBaseUrl
+    value: ""
+  - key: aiBaseUrl
+    value: ""
+  - key: authProvider
+    value: cognito
+  - key: adminEmail
+    value: ""
+  - key: adminPassword
+    value: ""
+  - key: accessToken
+    value: ""
+  - key: refreshToken
+    value: ""
+  - key: internalToken
+    value: ""
+  - key: aiInternalToken
+    value: ""
+  - key: cognitoAuthority
+    value: ""
+  - key: cognitoClientId
+    value: ""
+  - key: cognitoDomain
+    value: ""
+  - key: cognitoRegion
+    value: ap-southeast-1
+  - key: cognitoScope
+    value: openid email profile
+  - key: cognitoRedirectUri
+    value: ""
+  - key: cognitoRefreshToken
+    value: ""
+  - key: faceImagePath
+    value: ""
+  - key: poseImagePath
+    value: ""
+  - key: fireImagePath
+    value: ""
+  - key: caregiverAEmail
+    value: ""
+  - key: caregiverAPassword
+    value: ""
+  - key: caregiverAAccessToken
+    value: ""
+  - key: caregiverBEmail
+    value: ""
+  - key: caregiverBPassword
+    value: ""
+  - key: caregiverBAccessToken
+    value: ""
+  - key: viewerEmail
+    value: ""
+  - key: viewerPassword
+    value: ""
+  - key: viewerAccessToken
+    value: ""
+  - key: unlinkedCognitoEmail
+    value: ""
+  - key: unlinkedCognitoPassword
+    value: ""
+  - key: unlinkedCognitoAccessToken
+    value: ""
+  - key: ownerUserId
+    value: ""
+  - key: householdACameraId
+    value: ""

@@ -1,0 +1,4 @@
+$kind: collection
+name: 05B - Incident Lifecycle, SOS, Detail, Notifications & SSE (US-06 / US-11 / US-13 / US-21)
+description: "Vong doi SOS [QA-LONG] -> Detail -> Notifications -> Internal AI Result -> Confirm/Close (bao gom cleanup ve CLOSED) + RBAC 403/404/409 + SSE 401. Ghi chu OpenAPI Drift: NestJS POST /confirm va POST /close thieu @HttpCode(200) nen tra 201; SSE 200 text/event-stream la stream vo han nen kiem tra bang curl --max-time 3 hoac pda-http.integration.spec.ts thay vi treo Newman."
+order: 2000

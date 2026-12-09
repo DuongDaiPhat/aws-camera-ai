@@ -1,0 +1,25 @@
+$kind: http-request
+name: "CAM-003 (API-C2-003): List cameras & capture existing household cameraId"
+url: "{{orchestratorBaseUrl}}/cameras"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Returns data array with valid camera fields', () => {
+        const b = pm.response.json();
+        pm.expect(b.data).to.be.an('array');
+        if (b.data.length > 0) {
+          const cam = b.data[0];
+          pm.expect(cam.id).to.be.a('string').and.not.empty;
+          pm.expect(cam.name).to.be.a('string');
+          pm.expect(cam.slug).to.be.a('string');
+          pm.expect(cam).to.have.property('isEnabled');
+          pm.collectionVariables.set('cameraId', cam.id);
+          pm.collectionVariables.set('cameraSlug', cam.slug);
+        }
+      });
+    language: text/javascript
+order: 3000

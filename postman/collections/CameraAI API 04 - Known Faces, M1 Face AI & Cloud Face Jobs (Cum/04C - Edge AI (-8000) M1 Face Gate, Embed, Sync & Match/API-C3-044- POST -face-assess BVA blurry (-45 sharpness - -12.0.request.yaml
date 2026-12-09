@@ -1,0 +1,28 @@
+$kind: http-request
+name: "API-C3-044: POST /face/assess BVA blurry (<45 sharpness / <12.0 normalizedSharpness) returns 200 BLURRY"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{faceBlurryImagePath}}"
+    - type: text
+      key: includeEmbedding
+      value: "false"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Rejected for blurriness', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(false);
+        pm.expect(b.faceCount).to.eql(1);
+        pm.expect(['BLURRY', 'BLURRY_NORMALIZED']).to.include(b.rejectionReason);
+        pm.expect(b.metrics.sharpness < 45 || b.metrics.normalizedSharpness < 12).to.eql(true);
+      });
+    language: text/javascript
+order: 11000

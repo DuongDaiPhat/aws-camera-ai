@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ACC-016: PATCH /account/profile restore original fullName (200)"
+description: "[Cleanup] Khoi phuc fullName goc."
+url: "{{orchestratorBaseUrl}}/account/profile"
+method: PATCH
+headers:
+  Authorization: Bearer {{caregiverAAccessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fullName": "{{origFullName}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Original fullName restored', () => {
+        pm.expect(pm.response.json().fullName).to.eql(pm.collectionVariables.get('origFullName'));
+      });
+    language: text/javascript
+order: 25000

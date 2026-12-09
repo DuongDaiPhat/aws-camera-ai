@@ -1,0 +1,25 @@
+$kind: http-request
+name: "API-C3-038: POST /face/assess non-image bytes returns 200 IMAGE_DECODE_FAILED"
+url: "{{aiBaseUrl}}/face/assess"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{invalidImageFilePath}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Non-image fails closed with IMAGE_DECODE_FAILED', () => {
+        const b = pm.response.json();
+        pm.expect(b.passed).to.eql(false);
+        pm.expect(b.faceCount).to.eql(0);
+        pm.expect(b.rejectionReason).to.eql('IMAGE_DECODE_FAILED');
+        pm.expect(b.gateStatus).to.eql('READY');
+      });
+    language: text/javascript
+order: 5000

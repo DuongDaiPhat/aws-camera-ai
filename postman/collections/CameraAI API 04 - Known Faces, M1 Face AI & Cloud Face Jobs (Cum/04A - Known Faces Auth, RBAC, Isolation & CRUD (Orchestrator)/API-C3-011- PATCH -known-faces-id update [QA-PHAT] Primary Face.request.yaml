@@ -1,0 +1,27 @@
+$kind: http-request
+name: "API-C3-011: PATCH /known-faces/:id update [QA-PHAT] Primary Face (200)"
+url: "{{orchestratorBaseUrl}}/known-faces/{{createdKnownFaceId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "personName": "[QA-PHAT] Updated {{runNonce}}",
+      "relationship": "Family"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Updated personName & relationship persisted', () => {
+        const b = pm.response.json();
+        pm.expect(b.id).to.eql(pm.collectionVariables.get('createdKnownFaceId'));
+        pm.expect(b.personName).to.include('[QA-PHAT] Updated');
+        pm.expect(b.relationship).to.eql('Family');
+        pm.collectionVariables.set('createdKnownFaceName', b.personName);
+      });
+    language: text/javascript
+order: 11000

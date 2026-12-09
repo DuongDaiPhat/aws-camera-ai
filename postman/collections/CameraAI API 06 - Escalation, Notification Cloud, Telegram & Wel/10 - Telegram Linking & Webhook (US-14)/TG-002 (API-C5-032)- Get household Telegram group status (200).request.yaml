@@ -1,0 +1,16 @@
+$kind: http-request
+name: "TG-002 (API-C5-032): Get household Telegram group status (200)"
+url: "{{orchestratorBaseUrl}}/household/telegram/group"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Group status has linked boolean', () => {
+        const b = pm.response.json();
+        pm.expect(b.linked).to.be.a('boolean');
+      });
+    language: text/javascript
+order: 2000

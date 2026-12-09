@@ -1,0 +1,23 @@
+$kind: http-request
+name: "WELL-007 (API-C5-020): Reject forbidNonWhitelisted extra property on schedule (400)"
+url: "{{orchestratorBaseUrl}}/wellness-schedules"
+method: POST
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "residentUserId": "{{residentUserId}}",
+      "name": "[QA-NHAN] Extra",
+      "checkAt": "09:11",
+      "extraField": "bad"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Mentions extraField', () => pm.expect(pm.response.text()).to.include('extraField'));
+    language: text/javascript
+order: 7000

@@ -1,0 +1,4 @@
+$kind: collection
+name: 02D - RBAC Decision Table & Cross-Household Isolation (403 / 404)
+description: "Ma tran quyen Role x Household: VIEWER->403, CAREGIVER->ADMIN 403, ADMIN->AI Modules 403, Ho B truy cap Ho A -> 403/404."
+order: 4000

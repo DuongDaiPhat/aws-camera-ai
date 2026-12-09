@@ -1,0 +1,47 @@
+$kind: collection
+name: CameraAI API 06 - Escalation, Notification Cloud, Telegram & Wellness (Cum 5 - Nhan)
+description: "Bo kiem thu API hop den Tang 3 (Gate 3) cho Cum 5 (tiep quan tu Sy): Escalation Rules BVA/409/403 + restore, Cloud Internal Notification contracts, Telegram Linking & Webhook guard, M5 Wellness Schedules BVA/CRUD/RBAC & Observations."
+variables:
+  orchestratorBaseUrl: http://localhost:3001/api/v1
+  aiBaseUrl: http://localhost:8000
+  authProvider: cognito
+  cognitoClientId: ""
+  adminEmail: ""
+  adminPassword: ""
+  caregiverAEmail: ""
+  caregiverAPassword: ""
+  caregiverBEmail: ""
+  caregiverBPassword: ""
+  viewerEmail: ""
+  viewerPassword: ""
+  accessToken: ""
+  caregiverAAccessToken: ""
+  caregiverBAccessToken: ""
+  viewerAccessToken: ""
+  rtAdminToken: ""
+  rtCaregiverAToken: ""
+  rtCaregiverBToken: ""
+  rtViewerToken: ""
+  rtPrimaryToken: ""
+  internalToken: ""
+  telegramWebhookSecret: ""
+  ownerUserId: ""
+  residentUserId: ""
+  cameraId: ""
+  createdCameraId: ""
+  createdCameraSlug: ""
+  createdKnownFaceId: ""
+  cameraSlug: cam_living_room
+  zoneId: ""
+  createdZoneId: ""
+  tempZoneSlug: qa_nhan_rest
+  wellnessScheduleId: ""
+  createdScheduleId: ""
+  wellnessCheckId: ""
+  origFallTLow: ""
+  origFallTHigh: ""
+  origFallTWaitSeconds: ""
+  origFallHighWaitSeconds: ""
+  origFallVersion: ""
+  updatedFallVersion: ""
+  todayDate: 2026-12-07

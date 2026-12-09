@@ -1,0 +1,23 @@
+$kind: http-request
+name: "ADM-009D: PATCH /admin/resources restore defaultMaxCameras (200)"
+description: "[Cleanup] Khoi phuc defaultMaxCameras goc."
+url: "{{orchestratorBaseUrl}}/admin/resources"
+method: PATCH
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "defaultMaxCameras": {{origDefaultMaxCameras}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Restored defaultMaxCameras', () => {
+        pm.expect(pm.response.json().defaultMaxCameras).to.eql(Number(pm.collectionVariables.get('origDefaultMaxCameras')));
+      });
+    language: text/javascript
+order: 19000

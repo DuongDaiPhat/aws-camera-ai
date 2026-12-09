@@ -1,0 +1,11 @@
+$kind: http-request
+name: "CLEANUP-C2-02 (API-C2-045): Verify deleted [QA-NHAN] camera returns 404"
+url: "{{orchestratorBaseUrl}}/cameras/{{createdCameraId}}"
+method: GET
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+scripts:
+  - type: afterResponse
+    code: pm.test('Deleted camera returns 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 5000

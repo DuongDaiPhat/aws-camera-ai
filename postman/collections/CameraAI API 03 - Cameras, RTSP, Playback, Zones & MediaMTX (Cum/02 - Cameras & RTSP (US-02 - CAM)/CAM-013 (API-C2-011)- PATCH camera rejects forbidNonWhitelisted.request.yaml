@@ -1,0 +1,22 @@
+$kind: http-request
+name: "CAM-013 (API-C2-011): PATCH camera rejects forbidNonWhitelisted extra field (400)"
+url: "{{orchestratorBaseUrl}}/cameras/{{cameraId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{rtPrimaryToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "unexpectedExtraField": "should-fail-400"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error indicates non-whitelisted property', () => {
+        pm.expect(pm.response.text()).to.include('unexpectedExtraField');
+      });
+    language: text/javascript
+order: 14000

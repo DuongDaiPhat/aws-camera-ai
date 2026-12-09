@@ -1,0 +1,32 @@
+$kind: http-request
+name: "API-C3-058: POST /face/match non-image bytes returns 200 IMAGE_DECODE_FAILED"
+url: "{{aiBaseUrl}}/face/match"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src: "{{invalidImageFilePath}}"
+    - type: text
+      key: requestId
+      value: 00000000-0000-4000-8000-000000000771
+    - type: text
+      key: ownerScopeId
+      value: "{{faceTestScopeId}}"
+    - type: text
+      key: collectionVersion
+      value: "2"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Non-image returns IMAGE_DECODE_FAILED', () => {
+        const b = pm.response.json();
+        pm.expect(b.personStatus).to.eql(null);
+        pm.expect(b.error.code).to.eql('IMAGE_DECODE_FAILED');
+      });
+    language: text/javascript
+order: 25000

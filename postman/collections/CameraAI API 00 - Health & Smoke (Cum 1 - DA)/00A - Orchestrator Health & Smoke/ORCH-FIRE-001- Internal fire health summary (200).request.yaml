@@ -1,0 +1,22 @@
+$kind: http-request
+name: "ORCH-FIRE-001: Internal fire health summary (200)"
+description: "[HappyPath] Kiem tra trang thai module Fire phia Orchestrator (bao gom ai runtime status qua VPC noi bo)."
+url: "{{orchestratorBaseUrl}}/internal/fire/health"
+method: GET
+headers:
+  X-Internal-Token: "{{internalToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 200', () => pm.response.to.have.status(200));
+      pm.test('Fire health summary payload valid', () => {
+        const b = pm.response.json();
+        pm.expect(['READY', 'STARTING', 'DEGRADED', 'DISABLED']).to.include(b.status);
+        pm.expect(b.mqttConnected).to.be.a('boolean');
+        pm.expect(b.databaseAvailable).to.be.a('boolean');
+        pm.expect(b.counters).to.be.an('object');
+        pm.expect(b.cameras).to.be.an('array');
+        pm.expect(b.ai).to.be.an('object');
+      });
+    language: text/javascript
+order: 6000

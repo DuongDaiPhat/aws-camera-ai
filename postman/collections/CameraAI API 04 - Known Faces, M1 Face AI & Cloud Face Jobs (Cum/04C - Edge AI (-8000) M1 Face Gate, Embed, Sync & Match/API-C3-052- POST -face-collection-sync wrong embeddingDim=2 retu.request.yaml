@@ -1,0 +1,24 @@
+$kind: http-request
+name: "API-C3-052: POST /face/collection/sync wrong embeddingDim=2 returns 422 MODEL_DIMENSION_MISMATCH"
+url: "{{aiBaseUrl}}/face/collection/sync"
+method: POST
+headers:
+  X-Internal-Token: "{{aiInternalToken}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "ownerScopeId": "{{faceTestScopeId}}",
+      "version": 1,
+      "modelVersion": "{{faceModelVersion}}",
+      "embeddingDim": 2,
+      "faces": []
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 422', () => pm.response.to.have.status(422));
+      pm.test('Detail is MODEL_DIMENSION_MISMATCH', () => pm.expect(pm.response.json().detail).to.eql('MODEL_DIMENSION_MISMATCH'));
+    language: text/javascript
+order: 19000

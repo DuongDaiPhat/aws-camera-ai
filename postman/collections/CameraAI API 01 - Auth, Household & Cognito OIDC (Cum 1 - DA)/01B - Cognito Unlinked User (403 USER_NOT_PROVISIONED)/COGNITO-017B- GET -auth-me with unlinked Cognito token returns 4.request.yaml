@@ -1,0 +1,15 @@
+$kind: http-request
+name: "COGNITO-017B: GET /auth/me with unlinked Cognito token returns 403 USER_NOT_PROVISIONED"
+url: "{{orchestratorBaseUrl}}/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{unlinkedCognitoAccessToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP status is 403', () => pm.response.to.have.status(403));
+      pm.test('Error code is USER_NOT_PROVISIONED', () => {
+        pm.expect(pm.response.json().error.code).to.eql('USER_NOT_PROVISIONED');
+      });
+    language: text/javascript
+order: 2000
