@@ -112,7 +112,7 @@ function createMemoryStorage(): IStorageService {
   };
 }
 
-describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
+describe('Tích hợp Cluster 1 với PostgreSQL 16 đã migrate', () => {
   jest.setTimeout(120_000);
 
   let postgres: StartedTestContainer | undefined;
@@ -211,7 +211,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
       .start();
 
     httpStub = createServer(async (req, res) => {
-      // Scripted HTTP inference checks the module boundary, not model accuracy.
+      // Giả lập HTTP inference để kiểm tra ranh giới module, không phải độ chính xác của mô hình.
       if (
         req.method === 'POST' &&
         ['/face/match', '/pose/fall', '/fire/detect'].includes(req.url ?? '')
@@ -414,7 +414,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     }
   });
 
-  it('IT-C1-ADMIN-001 enforces ADMIN RBAC and returns aggregated overview, non-admin resources, and service diagnostics from PostgreSQL', async () => {
+  it('IT-C1-ADMIN-001 thực thi ADMIN RBAC và trả về tổng quan hợp nhất, tài nguyên non-admin và chẩn đoán dịch vụ từ PostgreSQL', async () => {
     expect((await request('/admin/overview')).status).toBe(401);
     expect((await request('/admin/overview', { token: ownerA.token })).status).toBe(403);
     expect((await request('/admin/resources', { token: viewerA.token })).status).toBe(403);
@@ -449,7 +449,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     expect(services.connections.every((c) => c.status === 'ok')).toBe(true);
   });
 
-  it('IT-C1-ADMIN-002 queries PostgreSQL audit_logs with SQL filters and redacts sensitive keys inside nested JSONB arrays', async () => {
+  it('IT-C1-ADMIN-002 truy vấn audit_logs của PostgreSQL với bộ lọc SQL và che các khóa nhạy cảm bên trong mảng JSONB lồng nhau', async () => {
     const marker = `IT-AUDIT-${randomUUID()}`;
     await pool.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
@@ -486,7 +486,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     });
   });
 
-  it('IT-C1-ADMIN-003 enforces PostgreSQL FOR UPDATE row locks so concurrent admin cross-suspensions never leave zero active admins', async () => {
+  it('IT-C1-ADMIN-003 thực thi khóa dòng PostgreSQL FOR UPDATE để việc đình chỉ chéo đồng thời giữa các admin không bao giờ để lại 0 admin hoạt động', async () => {
     expect(
       (
         await request(`/admin/users/${sysAdmin.id}/status`, {
@@ -516,7 +516,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
       200,
     );
 
-    // Real concurrent cross-suspension race between the only 2 active ADMINs:
+    // Điều kiện tranh chấp đình chỉ chéo đồng thời thực tế giữa 2 ADMIN đang hoạt động duy nhất:
     const [resA, resB] = await Promise.all([
       request(`/admin/users/${secondAdmin.id}/status`, {
         method: 'PATCH',
@@ -538,13 +538,13 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     const survivorId = activeAdmins.rows[0].id;
     const disabledId = survivorId === sysAdmin.id ? secondAdmin.id : sysAdmin.id;
 
-    // Repository-level defense in depth refuses suspending the sole remaining active ADMIN.
+    // Phòng vệ theo chiều sâu ở tầng repository từ chối đình chỉ ADMIN đang hoạt động duy nhất còn lại.
     const adminRepo = app!.get(AdminRepository);
     await expect(adminRepo.updateUserActiveStatus(survivorId, survivorId, false)).resolves.toEqual({
       status: 'last_admin',
     });
 
-    // Reactivate both admins cleanly for remaining tests.
+    // Kích hoạt lại cả hai admin một cách sạch sẽ cho các bài test còn lại.
     const survivorToken = survivorId === sysAdmin.id ? sysAdmin.token : secondAdmin.token;
     await readJson(
       await request(`/admin/users/${disabledId}/status`, {
@@ -556,7 +556,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     );
   });
 
-  it('IT-C1-ADMIN-004 persists household quotas, resource limits, and system settings with immediate in-transaction readback', async () => {
+  it('IT-C1-ADMIN-004 lưu trữ hạn mức hộ gia đình, giới hạn tài nguyên và cài đặt hệ thống với khả năng đọc lại ngay trong transaction', async () => {
     const quota = await readJson<{ maxCameras: number; servicePlan: string }>(
       await request(`/admin/households/${ownerA.id}/quota`, {
         method: 'PATCH',
@@ -651,7 +651,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     );
   });
 
-  it('IT-C1-HH-001 creates household camera/settings, isolates two households, and blocks Viewer role', async () => {
+  it('IT-C1-HH-001 tạo camera/cài đặt hộ gia đình, cô lập hai hộ gia đình và chặn vai trò VIEWER', async () => {
     expect((await request('/household', { token: viewerA.token })).status).toBe(403);
 
     const savedSettings = await readJson<{ retentionDays: number; syncFailures: string[] }>(
@@ -691,7 +691,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     expect(snapB.cameras.map((c) => c.id)).not.toContain(camA.id);
   });
 
-  it('IT-C1-HH-002 manages local Viewer members, blocks cross-household camera grants, and revokes DB sessions on removal', async () => {
+  it('IT-C1-HH-002 quản lý thành viên VIEWER cục bộ, chặn cấp quyền camera chéo hộ gia đình và thu hồi phiên DB khi xóa thành viên', async () => {
     const createdCam = await readJson<{ id: string }>(
       await request('/household/cameras', {
         method: 'POST',
@@ -751,7 +751,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     expect(grantsAfter.rows).toHaveLength(0);
   });
 
-  it('IT-C1-HH-003 manages emergency contacts, rejects duplicate priority 23505 (409), and isolates across households', async () => {
+  it('IT-C1-HH-003 quản lý liên hệ khẩn cấp, từ chối trùng độ ưu tiên 23505 (HTTP 409) và cô lập giữa các hộ gia đình', async () => {
     const first = await readJson<{ id: string }>(
       await request('/household/contacts', {
         method: 'POST',
@@ -796,7 +796,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     ).toBe(204);
   });
 
-  it('IT-C1-HH-004 updates household escalation rules with optimistic version locking and household isolation', async () => {
+  it('IT-C1-HH-004 cập nhật quy tắc leo thang hộ gia đình với khóa phiên bản lạc quan (optimistic locking) và cô lập hộ gia đình', async () => {
     const listA = await readJson<{ data: Array<{ eventType: string; version: number }> }>(
       await request('/household/escalation-rules', { token: ownerA.token }),
       200,
@@ -845,7 +845,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     );
   });
 
-  it('IT-C1-ACCT-001 updates account profile/preferences and revokes all refresh tokens in DB on password change', async () => {
+  it('IT-C1-ACCT-001 cập nhật hồ sơ/tùy chọn tài khoản và thu hồi toàn bộ refresh token trong DB khi đổi mật khẩu', async () => {
     await pool.query(
       `INSERT INTO user_phone_alert_settings (user_id, sms_enabled, call_enabled, phone, registration_id, requested_at)
        VALUES ($1, false, false, '+84900000001', $2, now())
@@ -912,7 +912,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     ownerA.cookie = relogin.cookie;
   });
 
-  it('IT-C1-HEALTH-001 exposes /health and validates /internal/smoke across PostgreSQL, Auth, Storage, and CloudQueue', async () => {
+  it('IT-C1-HEALTH-001 cung cấp /health và xác thực /internal/smoke trên PostgreSQL, Auth, Storage và CloudQueue', async () => {
     const health = await readJson<{ status: string; service: string }>(
       await request('/health'),
       200,
@@ -993,7 +993,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     return event;
   }
 
-  it('PDA-JWT-013 verifies rotation responses and the single active successor in PostgreSQL', async () => {
+  it('PDA-JWT-013 xác minh phản hồi xoay vòng token và token kế nhiệm hoạt động duy nhất trong PostgreSQL', async () => {
     const { owner } = await freshHousehold();
     const responses = await Promise.all(
       [0, 1].map(() =>
@@ -1034,8 +1034,8 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     ).toBe(200);
   });
 
-  it('PDA-RBAC-007 revokes existing-session camera list, detail, zones, clip URL and new live URL access', async () => {
-    // Keep the cache window deterministic; database transactions, HTTP and timers remain real.
+  it('PDA-RBAC-007 thu hồi quyền truy cập danh sách camera, chi tiết, zones, clip URL và live URL mới của phiên hiện có', async () => {
+    // Giữ cửa sổ cache mang tính xác định; các transaction database, HTTP và timer vẫn chạy thực.
     const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
     try {
       const fixture = await freshHousehold();
@@ -1116,7 +1116,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     }
   });
 
-  it('PDA-AI-005 isolates household flags and M1 processing between two migrated households', async () => {
+  it('PDA-AI-005 cô lập các cờ (flag) hộ gia đình và xử lý M1 giữa hai hộ gia đình đã migrate', async () => {
     const a = await freshHousehold(),
       b = await freshHousehold();
     await flags(a.owner, { m1Face: false });
@@ -1135,7 +1135,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     expect(settingsB).toMatchObject(allFlags);
   });
 
-  it('PDA-AI-006 PDA-AI-006-02 blocks new M1 inference and DB results while off then processes a fresh job after re-enable', async () => {
+  it('PDA-AI-006 PDA-AI-006-02 chặn suy luận M1 mới và kết quả DB khi tắt, sau đó xử lý job mới sau khi bật lại', async () => {
     const fixture = await freshHousehold();
     const before = inferenceCalls.face;
     const first = await runFace(fixture);
@@ -1158,7 +1158,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     ).not.toEqual([]);
   });
 
-  it('PDA-AI-007 gates the real pose consumer and HTTP evaluator using committed household M2a flags', async () => {
+  it('PDA-AI-007 kiểm soát pose consumer thực và trình đánh giá HTTP bằng cờ M2a đã lưu của hộ gia đình', async () => {
     const fixture = await freshHousehold();
     const config = app!.get(ConfigService);
     const coordinator = new FallIncidentCoordinator(
@@ -1209,7 +1209,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     }
   });
 
-  it('PDA-AI-008 PDA-AI-008-02 gates real fire processing before inference and resumes with a fresh frame', async () => {
+  it('PDA-AI-008 PDA-AI-008-02 chặn xử lý phát hiện cháy thực trước khi suy luận và tiếp tục với khung hình mới khi bật lại', async () => {
     const fixture = await freshHousehold();
     const config = app!.get(ConfigService),
       fire = new FireConfig(config),
@@ -1257,7 +1257,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     }
   });
 
-  it('PDA-AI-009 prevents M4 receipts while off, preserves polygon and resumes restricted-zone processing', async () => {
+  it('PDA-AI-009 ngăn ghi nhận M4 khi tắt, giữ nguyên polygon và khôi phục xử lý vùng cấm (restricted-zone)', async () => {
     const fixture = await freshHousehold();
     const polygon = [
       [0, 0],
@@ -1331,7 +1331,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     );
   });
 
-  it('PDA-AI-010 PDA-AI-010-02 blocks camera wellness evidence while off, keeps schedule CRUD and accepts fresh evidence after re-enable', async () => {
+  it('PDA-AI-010 PDA-AI-010-02 chặn bằng chứng wellness từ camera khi tắt, giữ nguyên CRUD lịch trình và nhận bằng chứng mới sau khi bật lại', async () => {
     const fixture = await freshHousehold();
     const resident = await seedActor(
       `qa-res-${randomUUID()}@example.test`,
@@ -1355,7 +1355,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
       "UPDATE events SET person_status='KNOWN',matched_known_face_id=$2 WHERE id=$1",
       [identity, face.id],
     );
-    // A previously verified M1 identity fixture lets the real source adapter persist observations/presence.
+    // Bản ghi nhận dạng M1 đã xác minh trước đó cho phép source adapter thực lưu các quan sát/hiện diện.
     await pool.query(
       `INSERT INTO resident_wellness_track_links
       (camera_id,source_session_id,track_id,owner_user_id,resident_user_id,known_face_id,identity_event_id,observed_at,valid_until)
@@ -1418,7 +1418,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     expect(await observations()).toBe(2);
   });
 
-  it('PDA-AI-012 drops an in-flight M1 result after the disable commit and preserves previously stored evidence', async () => {
+  it('PDA-AI-012 hủy bỏ kết quả M1 đang xử lý dở (in-flight) sau khi commit tắt cờ và bảo toàn bằng chứng đã lưu trước đó', async () => {
     const fixture = await freshHousehold();
     const beforeEvent = await runFace(fixture);
     const stored = (await pool.query('SELECT ai_results FROM events WHERE id=$1', [beforeEvent]))
@@ -1467,7 +1467,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     }
   });
 
-  it('PDA-AI-014 commits the actor and exact flag changes to audit while preserving historical event data', async () => {
+  it('PDA-AI-014 ghi nhận tác nhân và thay đổi cờ chính xác vào bảng audit trong khi vẫn giữ nguyên dữ liệu sự kiện lịch sử', async () => {
     const fixture = await freshHousehold();
     const event = await seedEvent(fixture.camera);
     const history = (await pool.query('SELECT * FROM events WHERE id=$1', [event])).rows[0];
@@ -1487,7 +1487,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     );
   });
 
-  it('IT-C1-028 rejects invalid AI settings without partial DB writes or audit entries', async () => {
+  it('IT-C1-028 từ chối cài đặt AI không hợp lệ mà không ghi một phần vào DB hay tạo bản ghi audit', async () => {
     const fixture = await freshHousehold();
     await flags(fixture.owner);
     const before = (
@@ -1527,7 +1527,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
     ).toHaveLength(1);
   });
 
-  it('IT-C1-COG-001 validates Cognito /auth/cognito-token proxy, household-scoped /users isolation, and Cognito/SQS /internal/smoke', async () => {
+  it('IT-C1-COG-001 xác thực proxy Cognito /auth/cognito-token, cô lập /users theo hộ gia đình và /internal/smoke với Cognito/SQS', async () => {
     const userPoolId = 'ap-southeast-1_C1IntPool';
     const issuer = `https://cognito-idp.ap-southeast-1.amazonaws.com/${userPoolId}`;
     const sysSub = randomUUID();
@@ -1681,7 +1681,7 @@ describe('Cluster 1 integration with migrated PostgreSQL 16', () => {
         ).status,
       ).toBe(400);
 
-      // Household isolation on /users: Admin B creates memberB, Admin A cannot see or mutate memberB or sysAdmin.
+      // Cô lập hộ gia đình trên /users: Admin B tạo memberB, Admin A không thể xem hay chỉnh sửa memberB hoặc sysAdmin.
       const memberB = await readJson<{ id: string }>(
         await callCog(
           '/users',

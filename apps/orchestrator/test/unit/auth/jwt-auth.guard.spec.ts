@@ -74,7 +74,7 @@ describe('JwtAuthGuard', () => {
   });
 
   it.each(['Basic valid-access', 'Bearer   '])(
-    'rejects the malformed authorization header %j',
+    'từ chối authorization header sai định dạng %j',
     async (authorization) => {
       const tokens = createTokenService();
       const verify = jest.spyOn(tokens, 'verifyAccessToken');
@@ -92,17 +92,17 @@ describe('JwtAuthGuard', () => {
 
   it.each([
     {
-      description: 'expired JWT',
+      description: 'JWT đã hết hạn',
       error: Object.assign(new Error('expires'), { name: 'TokenExpiredError' }),
       code: 'TOKEN_EXPIRED',
     },
     {
-      description: 'invalid JWT',
+      description: 'JWT không hợp lệ',
       error: new Error('signature check failed'),
       code: 'INVALID_TOKEN',
     },
-    { description: 'provider fault', error: 'untyped failure', code: 'INVALID_TOKEN' },
-  ])('maps $description to $code without authenticating the caller', async ({ error, code }) => {
+    { description: 'lỗi từ provider', error: 'untyped failure', code: 'INVALID_TOKEN' },
+  ])('ánh xạ $description sang $code mà không xác thực người gọi', async ({ error, code }) => {
     const tokens = createTokenService();
     jest.spyOn(tokens, 'verifyAccessToken').mockRejectedValueOnce(error);
     const guard = new JwtAuthGuard(createReflector(false), tokens);
@@ -115,7 +115,7 @@ describe('JwtAuthGuard', () => {
     expect(request.auth).toBeUndefined();
   });
 
-  it('preserves the provider decision to forbid an unprovisioned user', async () => {
+  it('giữ nguyên quyết định của provider từ chối người dùng chưa được cấp phát (unprovisioned)', async () => {
     const tokens = createTokenService();
     const error = new ForbiddenException({ error: { code: 'USER_NOT_PROVISIONED' } });
     jest.spyOn(tokens, 'verifyAccessToken').mockRejectedValueOnce(error);

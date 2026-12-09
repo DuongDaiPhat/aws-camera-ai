@@ -23,7 +23,7 @@ describe('MediaMtxAuthController', () => {
     controller = new MediaMtxAuthController(mediaMtxService, cameraSourcesRepository);
   });
 
-  it('allows a camera-bound WebRTC read token for an enabled media path', async () => {
+  it('cho phép token đọc WebRTC gắn với camera đối với media path đang bật', async () => {
     jest.mocked(mediaMtxService.verifyBrowserReadSession).mockReturnValue(true);
     jest.mocked(cameraSourcesRepository.isEnabledMediaPath).mockResolvedValue(true);
 
@@ -46,7 +46,7 @@ describe('MediaMtxAuthController', () => {
     );
   });
 
-  it('rechecks current read grants even while a viewer token remains valid', async () => {
+  it('kiểm tra lại quyền đọc hiện tại ngay cả khi viewer token vẫn còn hiệu lực', async () => {
     jest.mocked(mediaMtxService.verifyBrowserReadSession).mockReturnValue(true);
     jest.mocked(cameraSourcesRepository.isEnabledMediaPath).mockResolvedValue(false);
     await expect(
@@ -63,7 +63,7 @@ describe('MediaMtxAuthController', () => {
       'actor-id',
     );
   });
-  it('rejects unbound legacy read tokens', async () => {
+  it('từ chối các token đọc cũ không gắn với actor (unbound)', async () => {
     jest.mocked(mediaMtxService.verifyBrowserReadSession).mockReturnValue(true);
     jest.mocked(mediaMtxService.getBrowserReadActor).mockReturnValue(null);
     await expect(
@@ -76,7 +76,7 @@ describe('MediaMtxAuthController', () => {
     ).rejects.toThrow(UnauthorizedException);
     expect(cameraSourcesRepository.isEnabledMediaPath).not.toHaveBeenCalled();
   });
-  it('reads a camera-bound WebRTC token from the MediaMTX query payload', async () => {
+  it('đọc token WebRTC gắn với camera từ payload query của MediaMTX', async () => {
     jest.mocked(mediaMtxService.verifyBrowserReadSession).mockReturnValue(true);
     jest.mocked(cameraSourcesRepository.isEnabledMediaPath).mockResolvedValue(true);
 
@@ -94,7 +94,7 @@ describe('MediaMtxAuthController', () => {
     );
   });
 
-  it('rejects a query token that is not bound to the requested camera', async () => {
+  it('từ chối query token không gắn với camera được yêu cầu', async () => {
     jest.mocked(mediaMtxService.verifyBrowserReadSession).mockReturnValue(false);
 
     await expect(
@@ -108,7 +108,7 @@ describe('MediaMtxAuthController', () => {
     expect(cameraSourcesRepository.isEnabledMediaPath).not.toHaveBeenCalled();
   });
 
-  it('allows only a valid WebRTC publish token for its bound camera path', async () => {
+  it('chỉ cho phép token publish WebRTC hợp lệ cho camera path được gắn với nó', async () => {
     jest.mocked(mediaMtxService.verifyBrowserSession).mockReturnValue(true);
     jest.mocked(cameraSourcesRepository.isEnabledMediaPath).mockResolvedValue(true);
 
@@ -130,7 +130,7 @@ describe('MediaMtxAuthController', () => {
     );
   });
 
-  it('rejects a valid browser token after the camera source is disabled or changed', async () => {
+  it('từ chối browser token hợp lệ sau khi nguồn camera bị tắt hoặc thay đổi', async () => {
     jest.mocked(mediaMtxService.verifyBrowserSession).mockReturnValue(true);
     jest.mocked(cameraSourcesRepository.isEnabledMediaPath).mockResolvedValue(false);
 
@@ -144,7 +144,7 @@ describe('MediaMtxAuthController', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('allows Frigate and FFmpeg RTSP access only with internal credentials on enabled paths', async () => {
+  it('chỉ cho phép Frigate và FFmpeg truy cập RTSP khi có thông tin xác thực nội bộ trên các path đang bật', async () => {
     jest.mocked(mediaMtxService.verifyInternalStreamCredentials).mockReturnValue(true);
     jest.mocked(cameraSourcesRepository.isEnabledMediaPath).mockResolvedValue(true);
 
@@ -164,7 +164,7 @@ describe('MediaMtxAuthController', () => {
     { action: 'publish', protocol: 'webrtc', path: 'cam_other', token: 'invalid' },
     { action: 'read', protocol: 'webrtc', path: 'cam_front', token: 'short-lived-token' },
     { action: 'publish', protocol: 'rtsp', path: 'cam_front', token: 'short-lived-token' },
-  ])('rejects unauthorized media actions: %o', async (body) => {
+  ])('từ chối các hành động media chưa được cấp phép: %o', async (body) => {
     jest.mocked(mediaMtxService.verifyBrowserSession).mockReturnValue(false);
     await expect(controller.authorize(body)).rejects.toThrow(UnauthorizedException);
   });

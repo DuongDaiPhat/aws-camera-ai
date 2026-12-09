@@ -43,7 +43,7 @@ function fixture(): {
 }
 
 describe('PostgresAuthRepository', () => {
-  it('maps the stored account and returns null when an email lookup has no rows', async () => {
+  it('ánh xạ tài khoản lưu trữ và trả về null khi tìm theo email không có kết quả', async () => {
     const { query, repository } = fixture();
     query.mockResolvedValueOnce({ rows: [USER] }).mockResolvedValueOnce({ rows: [] });
 
@@ -65,7 +65,7 @@ describe('PostgresAuthRepository', () => {
     ]);
   });
 
-  it('clears only expired locks and increments the failure counter for the intended account', async () => {
+  it('chỉ xóa khóa đã hết hạn và tăng bộ đếm thất bại đúng cho tài khoản mục tiêu', async () => {
     const { query, repository } = fixture();
     query
       .mockResolvedValueOnce({ rows: [] })
@@ -83,7 +83,7 @@ describe('PostgresAuthRepository', () => {
     ]);
   });
 
-  it('writes a lock and its audit event in one transaction', async () => {
+  it('ghi trạng thái khóa tài khoản và sự kiện audit trong cùng một transaction', async () => {
     const { transactionQuery, release, repository } = fixture();
 
     await repository.lockUser(ID, LOCK_END, CONTEXT);
@@ -108,7 +108,7 @@ describe('PostgresAuthRepository', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('resets login failures and returns the saved login timestamp after the audit commits', async () => {
+  it('đặt lại số lần đăng nhập thất bại và trả về thời điểm đăng nhập sau khi audit commit', async () => {
     const { transactionQuery, repository } = fixture();
     transactionQuery
       .mockResolvedValueOnce({ rows: [] })
@@ -128,7 +128,7 @@ describe('PostgresAuthRepository', () => {
     expect(transactionQuery).toHaveBeenLastCalledWith('COMMIT');
   });
 
-  it('rolls back the login audit if the account timestamp could not be saved', async () => {
+  it('rollback audit đăng nhập nếu không thể lưu thời điểm đăng nhập của tài khoản', async () => {
     const { transactionQuery, release, repository } = fixture();
     transactionQuery.mockResolvedValue({ rows: [] });
 
@@ -138,7 +138,7 @@ describe('PostgresAuthRepository', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('loads and maps only an unrevoked, unexpired token belonging to an active user', async () => {
+  it('chỉ tải và ánh xạ refresh token chưa thu hồi, còn hạn của người dùng đang hoạt động', async () => {
     const { query, repository } = fixture();
     query
       .mockResolvedValueOnce({
@@ -169,7 +169,7 @@ describe('PostgresAuthRepository', () => {
     expect(sql).toContain('AND u.is_active');
   });
 
-  it('does not insert a replacement when rotation loses the revoke race', async () => {
+  it('không chèn token thay thế khi xoay vòng thua trong cuộc đua thu hồi (revoke race)', async () => {
     const { transactionQuery, repository } = fixture();
     transactionQuery.mockResolvedValueOnce({}).mockResolvedValueOnce({ rowCount: 0 });
 
@@ -183,7 +183,7 @@ describe('PostgresAuthRepository', () => {
     expect(transactionQuery).toHaveBeenCalledTimes(3);
   });
 
-  it('inserts the replacement digest and links it atomically to the revoked token', async () => {
+  it('chèn mã băm thay thế và liên kết nguyên tử với token vừa bị thu hồi', async () => {
     const { transactionQuery, repository } = fixture();
     transactionQuery.mockResolvedValue({ rowCount: 1 });
 
@@ -201,7 +201,7 @@ describe('PostgresAuthRepository', () => {
     expect(transactionQuery).toHaveBeenLastCalledWith('COMMIT');
   });
 
-  it('rolls back the revocation if the replacement insert fails', async () => {
+  it('rollback thao tác thu hồi nếu chèn token thay thế thất bại', async () => {
     const { transactionQuery, release, repository } = fixture();
     const error = new Error('failed to insert replacement');
     transactionQuery
@@ -215,7 +215,7 @@ describe('PostgresAuthRepository', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('persists a refresh digest and optionally scopes revocation to the account id', async () => {
+  it('lưu mã băm refresh token và giới hạn phạm vi thu hồi theo ID tài khoản khi có tham số', async () => {
     const { query, repository } = fixture();
 
     await repository.saveRefreshToken(NEXT);

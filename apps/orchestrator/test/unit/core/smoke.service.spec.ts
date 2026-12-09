@@ -307,7 +307,7 @@ describe('SmokeService', () => {
     }
   });
 
-  it('degrades on malformed Cognito keys and avoids returning provider payload content', async () => {
+  it('suy giảm trạng thái (degraded) khi Cognito keys sai định dạng và tránh trả về nội dung payload từ provider', async () => {
     jest
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(Response.json({ keys: { kid: 'fixture-private' } }));
@@ -324,7 +324,7 @@ describe('SmokeService', () => {
     });
   });
 
-  it('applies a 5-second abort signal to JWKS and leaves unrelated checks successful', async () => {
+  it('áp dụng tín hiệu abort 5 giây cho JWKS và giữ các kiểm tra không liên quan vẫn thành công', async () => {
     jest.useFakeTimers();
     const timeoutSignal = jest.spyOn(AbortSignal, 'timeout').mockImplementation((timeout) => {
       const controller = new AbortController();
@@ -364,7 +364,7 @@ describe('SmokeService', () => {
     });
   });
 
-  it('still returns degraded when the storage probe and its cleanup both reject', async () => {
+  it('vẫn trả về degraded khi cả bước kiểm tra storage và dọn dẹp đều reject', async () => {
     const storage = createStorageMock({
       download: jest.fn().mockRejectedValue(new Error('download failed')),
       delete: jest.fn().mockRejectedValue(new Error('cleanup failed')),
@@ -386,7 +386,7 @@ describe('SmokeService', () => {
     expect(storage.getPresignedUrl).not.toHaveBeenCalled();
   });
 
-  it('destroys the SQS client after a failed results-queue probe and hides sensitive error content', async () => {
+  it('hủy SQS client sau khi kiểm tra results-queue thất bại và ẩn nội dung lỗi nhạy cảm', async () => {
     const results = 'https://sqs.ap-southeast-1.amazonaws.com/123456789012/results';
     const send = jest
       .spyOn(SQSClient.prototype, 'send')
@@ -424,7 +424,7 @@ describe('SmokeService', () => {
     expect(result.checks.cloudQueue).toEqual({ status: 'error', reason: 'Error' });
   });
 
-  it('reuses cached ok status within TTL and refreshes after expiration when useCache is true', async () => {
+  it('tái sử dụng trạng thái ok đã cache trong TTL và làm mới sau khi hết hạn khi useCache là true', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-08T07:00:00.000Z'));
 
@@ -453,7 +453,7 @@ describe('SmokeService', () => {
     expect(storage.upload).toHaveBeenCalledTimes(2);
   });
 
-  it('coalesces concurrent cached probes into one execution without bypassing uncached check()', async () => {
+  it('gộp các lần kiểm tra có cache đồng thời thành một lần thực thi mà không bỏ qua check() không cache', async () => {
     let releaseUpload!: () => void;
     const gate = new Promise<void>((resolve) => {
       releaseUpload = resolve;
@@ -488,7 +488,7 @@ describe('SmokeService', () => {
     expect(storage.upload).toHaveBeenCalledTimes(2);
   });
 
-  it('does not retain degraded status in TTL cache so recovery is observed immediately', async () => {
+  it('không giữ lại trạng thái degraded trong cache TTL để quá trình phục hồi được ghi nhận ngay lập tức', async () => {
     const download = jest
       .fn()
       .mockRejectedValueOnce(new Error('temporary outage'))
@@ -515,7 +515,7 @@ describe('SmokeService', () => {
 });
 
 describe('SmokeController', () => {
-  it('applies the internal token guard to the readiness route', () => {
+  it('áp dụng InternalTokenGuard cho route kiểm tra readiness', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, SmokeController)).toEqual([InternalTokenGuard]);
   });
 

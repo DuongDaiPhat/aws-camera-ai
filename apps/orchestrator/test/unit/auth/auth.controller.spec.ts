@@ -59,7 +59,7 @@ describe('AuthController', () => {
     cognitoAuthService = module.get(CognitoPasswordAuthService);
   });
 
-  it('login tra ve ket qua va dat refresh cookie', async () => {
+  it('login trả về kết quả và đặt refresh cookie', async () => {
     const authResult = {
       accessToken: 'access.jwt',
       refreshToken: 'refresh.jwt',
@@ -99,7 +99,7 @@ describe('AuthController', () => {
     });
   });
 
-  it('refresh goi authService.refresh va dat cookie moi', async () => {
+  it('refresh gọi authService.refresh và đặt cookie mới', async () => {
     const authResult = {
       accessToken: 'access.jwt.2',
       refreshToken: 'refresh.jwt.2',
@@ -130,20 +130,20 @@ describe('AuthController', () => {
 
   it.each([
     {
-      description: 'body over the cookie',
+      description: 'token trong body ưu tiên hơn cookie',
       body: { refreshToken: 'body' },
       req: { cookies: { camerai_refresh: 'cookie' } },
       token: 'body',
     },
-    { description: 'missing cookie', body: {}, req: {}, token: '' },
+    { description: 'trường hợp thiếu cookie', body: {}, req: {}, token: '' },
     {
-      description: 'non-string cookie',
+      description: 'cookie không phải kiểu chuỗi',
       body: {},
       req: { cookies: { camerai_refresh: 123 } },
       token: '',
     },
   ])(
-    'passes $description to refresh and never sets a cookie on rejection',
+    'truyền $description vào refresh và không bao giờ đặt cookie khi bị từ chối',
     async ({ body, req, token }) => {
       const res = mockResponse();
       authService.refresh.mockRejectedValueOnce(new UnauthorizedException());
@@ -156,7 +156,7 @@ describe('AuthController', () => {
     },
   );
 
-  it('logout xoa cookie refresh', async () => {
+  it('logout xóa refresh cookie', async () => {
     const res = mockResponse();
     const req = {
       cookies: { camerai_refresh: 'token-to-revoke' },
@@ -167,7 +167,7 @@ describe('AuthController', () => {
     expect(res.clearCookie).toHaveBeenCalled();
   });
 
-  it('clears the refresh cookie without revocation when there is no cookie', async () => {
+  it('xóa refresh cookie mà không thu hồi token khi không có cookie', async () => {
     const res = mockResponse();
 
     await controller.logout({} as Request, res);
@@ -175,7 +175,7 @@ describe('AuthController', () => {
     expect(res.clearCookie).toHaveBeenCalledWith('camerai_refresh', { path: '/api/v1/auth' });
   });
 
-  it('clears a legacy cookie in Cognito mode without trying to revoke a local token', async () => {
+  it('xóa cookie cũ trong chế độ Cognito mà không cố thu hồi token cục bộ', async () => {
     const cognitoController = new AuthController(
       authService,
       cognitoAuthService as unknown as CognitoPasswordAuthService,
@@ -202,7 +202,7 @@ describe('AuthController', () => {
     expect(res.clearCookie).toHaveBeenCalledWith('camerai_refresh', { path: '/api/v1/auth' });
   });
 
-  it('preserves null login audit context and does not set a cookie on authentication error', async () => {
+  it('giữ nguyên ngữ cảnh audit đăng nhập null và không đặt cookie khi gặp lỗi xác thực', async () => {
     const res = mockResponse();
     const credentials = { email: 'member@example.test', password: 'test-password' };
     authService.login.mockRejectedValueOnce(new UnauthorizedException());
@@ -218,7 +218,7 @@ describe('AuthController', () => {
     expect(res.cookie).not.toHaveBeenCalled();
   });
 
-  it('getCurrentUser tra ve thong tin user hien tai', async () => {
+  it('getCurrentUser trả về thông tin người dùng hiện tại', async () => {
     const mockUser = {
       id: 'u-1',
       email: 'test@example.com',
@@ -239,7 +239,7 @@ describe('AuthController', () => {
     expect(authService.getCurrentUser).toHaveBeenCalledWith('test@example.com');
   });
 
-  it('does not infer an authenticated email when the request has no claims', async () => {
+  it('không suy diễn email đã xác thực khi request không có claims', async () => {
     authService.getCurrentUser.mockRejectedValueOnce(new UnauthorizedException());
     await expect(controller.getCurrentUser({} as AuthenticatedRequest)).rejects.toBeInstanceOf(
       UnauthorizedException,
@@ -247,7 +247,7 @@ describe('AuthController', () => {
     expect(authService.getCurrentUser).toHaveBeenCalledWith('');
   });
 
-  it('cognitoToken goi cognitoPasswordAuthService.initiateAuth', async () => {
+  it('cognitoToken gọi cognitoPasswordAuthService.initiateAuth', async () => {
     const mockTokens = {
       access_token: 'acc-token',
       id_token: 'id-token',

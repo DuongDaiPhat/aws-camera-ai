@@ -20,9 +20,9 @@ import { HealthModule } from '../../../src/health/health.module';
 import { StorageModule } from '../../../src/storage/storage.module';
 import type { SmokeStatus } from '../../../src/health/smoke.service';
 
-// Real HTTP -> SmokeService -> PostgreSQL and S3StorageService.
-// Only external AWS boundaries (JWKS, S3Client.send, SQSClient.send) are scripted.
-describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
+// Luồng HTTP thực -> SmokeService -> PostgreSQL và S3StorageService.
+// Chỉ các ranh giới AWS bên ngoài (JWKS, S3Client.send, SQSClient.send) được giả lập kịch bản.
+describe('Lỗi các phụ thuộc smoke C1 với PostgreSQL 16 đã migrate', () => {
   jest.setTimeout(120_000);
   let postgres: StartedTestContainer | undefined;
   let app: INestApplication | undefined;
@@ -63,7 +63,7 @@ describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
   }
 
   beforeAll(async () => {
-    // Fixed synthetic credentials allow the real presigner to run without local AWS credentials.
+    // Thông tin xác thực tổng hợp cố định giúp presigner thực chạy được mà không cần AWS credentials cục bộ.
     process.env.AWS_ACCESS_KEY_ID = 'qa-da-local-access';
     process.env.AWS_SECRET_ACCESS_KEY = 'qa-da-local-secret';
     delete process.env.AWS_SESSION_TOKEN;
@@ -198,7 +198,7 @@ describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
     }
   });
 
-  it('IT-C1-029 reports all four dependencies healthy using real PostgreSQL and the real S3 adapter', async () => {
+  it('IT-C1-029 báo cáo cả bốn thành phần phụ thuộc đều khỏe mạnh bằng PostgreSQL thực và S3 adapter thực', async () => {
     await healthy();
     expect(s3Send.mock.calls.some(([command]) => command instanceof PutObjectCommand)).toBe(true);
     expect(s3Send.mock.calls.some(([command]) => command instanceof GetObjectCommand)).toBe(true);
@@ -208,7 +208,7 @@ describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
     expect(sqsSend).toHaveBeenCalled();
   });
 
-  it('IT-C1-030 reports database failure from a real missing relation, preserves other checks, then recovers', async () => {
+  it('IT-C1-030 báo lỗi database từ quan hệ thực bị thiếu, giữ nguyên các kiểm tra khác, sau đó tự phục hồi', async () => {
     await pool.query('ALTER TABLE users RENAME TO qa_da_users_unavailable');
     try {
       const body = await smoke(503);
@@ -227,7 +227,7 @@ describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
     ['IT-C1-032', 'storage'],
     ['IT-C1-033', 'cloudQueue'],
   ] as const)(
-    '%s reports %s failure separately and recovers without restarting the app',
+    '%s báo lỗi phụ thuộc %s riêng biệt và tự phục hồi mà không cần khởi động lại ứng dụng',
     async (_id, dependency) => {
       broken = dependency;
       try {
@@ -244,7 +244,7 @@ describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
     },
   );
 
-  it('IT-C1-034 detects corrupt S3 roundtrip bytes and still cleans the smoke object', async () => {
+  it('IT-C1-034 phát hiện dữ liệu S3 roundtrip bị hỏng và vẫn dọn sạch object smoke', async () => {
     broken = 'mismatch';
     try {
       const body = await smoke(503);
@@ -259,7 +259,7 @@ describe('C1 smoke dependency failures with migrated PostgreSQL 16', () => {
     await healthy();
   });
 
-  it('IT-C1-035 detects an env versus database queue transport mismatch then recovers', async () => {
+  it('IT-C1-035 phát hiện sự không khớp queue transport giữa env và database rồi tự phục hồi', async () => {
     await pool.query("UPDATE cloud_transport_mode SET mode='bullmq' WHERE singleton");
     try {
       const body = await smoke(503);

@@ -50,7 +50,7 @@ describe('CognitoPasswordAuthService', () => {
     jest.mocked(CognitoIdentityProviderClient).mockClear();
   });
 
-  it('throws ConflictException when AUTH_PROVIDER is not cognito', async () => {
+  it('ném ConflictException khi AUTH_PROVIDER không phải là cognito', async () => {
     const service = new CognitoPasswordAuthService(createConfig({ AUTH_PROVIDER: 'jwt' }));
 
     await expect(
@@ -58,7 +58,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('throws BadRequestException when clientId is not in allowlist', async () => {
+  it('ném BadRequestException khi clientId không nằm trong danh sách cho phép (allowlist)', async () => {
     const service = new CognitoPasswordAuthService(createConfig());
 
     await expect(
@@ -67,7 +67,7 @@ describe('CognitoPasswordAuthService', () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it('authenticates against Cognito with trimmed lowercased username and returns tokens', async () => {
+  it('xác thực với Cognito bằng username đã chuẩn hóa chữ thường, cắt khoảng trắng và trả về các token', async () => {
     mockSend.mockResolvedValueOnce({
       AuthenticationResult: {
         AccessToken: 'acc-1',
@@ -106,7 +106,7 @@ describe('CognitoPasswordAuthService', () => {
     });
   });
 
-  it('throws ConflictException when Cognito returns a challenge without AccessToken', async () => {
+  it('ném ConflictException khi Cognito trả về challenge mà không có AccessToken', async () => {
     mockSend.mockResolvedValueOnce({ ChallengeName: 'NEW_PASSWORD_REQUIRED' });
     const service = new CognitoPasswordAuthService(createConfig());
 
@@ -115,7 +115,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('normalizes optional Cognito response fields and reuses the same AWS client', async () => {
+  it('chuẩn hóa các trường phản hồi tùy chọn của Cognito và tái sử dụng cùng một AWS client', async () => {
     mockSend.mockResolvedValue({ AuthenticationResult: { AccessToken: 'access-only' } });
     const service = new CognitoPasswordAuthService(createConfig());
 
@@ -142,7 +142,7 @@ describe('CognitoPasswordAuthService', () => {
     expect(CognitoIdentityProviderClient).toHaveBeenCalledTimes(1);
   });
 
-  it('handles a non-Error provider failure without exposing its payload', async () => {
+  it('xử lý lỗi không phải kiểu Error từ provider mà không làm lộ payload', async () => {
     mockSend.mockRejectedValueOnce('upstream debugging details');
     const service = new CognitoPasswordAuthService(createConfig());
 
@@ -151,7 +151,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toMatchObject({ status: 401, response: { error: { code: 'INVALID_CREDENTIALS' } } });
   });
 
-  it('maps NotAuthorizedException and UserNotFoundException to UnauthorizedException', async () => {
+  it('ánh xạ NotAuthorizedException và UserNotFoundException sang UnauthorizedException', async () => {
     const service = new CognitoPasswordAuthService(createConfig());
 
     mockSend.mockRejectedValueOnce(
@@ -169,7 +169,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('maps UserNotConfirmedException to UnauthorizedException', async () => {
+  it('ánh xạ UserNotConfirmedException sang UnauthorizedException', async () => {
     const service = new CognitoPasswordAuthService(createConfig());
     mockSend.mockRejectedValueOnce(
       new UserNotConfirmedException({ message: 'User is not confirmed', $metadata: {} }),
@@ -180,7 +180,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('maps TooManyRequestsException to 423 Locked', async () => {
+  it('ánh xạ TooManyRequestsException sang HTTP 423 Locked', async () => {
     const service = new CognitoPasswordAuthService(createConfig());
     mockSend.mockRejectedValueOnce(
       new TooManyRequestsException({ message: 'Too many requests', $metadata: {} }),
@@ -196,7 +196,7 @@ describe('CognitoPasswordAuthService', () => {
     expect((caught as HttpException).getStatus()).toBe(423);
   });
 
-  it('maps unexpected errors to UnauthorizedException without leaking internals', async () => {
+  it('ánh xạ các lỗi không mong muốn sang UnauthorizedException mà không làm lộ chi tiết nội bộ', async () => {
     const service = new CognitoPasswordAuthService(createConfig());
     mockSend.mockRejectedValueOnce(new Error('network timeout'));
 
@@ -205,7 +205,7 @@ describe('CognitoPasswordAuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('throws UnauthorizedException when COGNITO_USER_POOL_ID is invalid', async () => {
+  it('ném UnauthorizedException khi COGNITO_USER_POOL_ID không hợp lệ', async () => {
     const service = new CognitoPasswordAuthService(
       createConfig({
         COGNITO_USER_POOL_ID: 'invalid-pool-id',

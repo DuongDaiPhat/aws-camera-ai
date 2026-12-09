@@ -24,8 +24,8 @@ const owner = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
 const member = '55555555-5555-4555-8555-555555555555';
 
-describe('camera ownership', () => {
-  it('uses the application owner ID to scope camera listings', async () => {
+describe('Quyền sở hữu camera', () => {
+  it('dùng ID chủ sở hữu ứng dụng để giới hạn phạm vi danh sách camera', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [] });
     const cameras = new CamerasRepository({ query } as unknown as Pool);
     const filter = { isEnabled: true, ownerUserId: owner };
@@ -38,7 +38,7 @@ describe('camera ownership', () => {
     ]);
   });
 
-  it('checks per-camera access outcomes for ALLOWED, FORBIDDEN and NOT_FOUND', async () => {
+  it('kiểm tra các kết quả quyền truy cập từng camera cho ALLOWED, FORBIDDEN và NOT_FOUND', async () => {
     const query = jest
       .fn()
       .mockResolvedValueOnce({ rows: [{ allowed: true }] })
@@ -51,7 +51,7 @@ describe('camera ownership', () => {
     await expect(cameras.checkCameraAccess(owner, 'missing')).resolves.toBe('NOT_FOUND');
   });
 
-  it('scopes event results and their count before pagination', async () => {
+  it('giới hạn phạm vi kết quả sự kiện và tổng số lượng trước khi phân trang', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [] });
     const events = new EventsRepository({ query } as unknown as Pool);
 
@@ -69,7 +69,7 @@ describe('camera ownership', () => {
     );
   });
 
-  it('sends camera events to members of the owning household and the system admin', async () => {
+  it('gửi sự kiện camera tới các thành viên của hộ gia đình sở hữu và system admin', async () => {
     let isAdmin = true;
     const verifyAccessToken = (sub: string) =>
       ({
@@ -125,7 +125,7 @@ describe('camera ownership', () => {
   });
 });
 
-describe('resource access over HTTP', () => {
+describe('Truy cập tài nguyên qua HTTP', () => {
   const cameraId = '33333333-3333-4333-8333-333333333333';
   const eventId = '44444444-4444-4444-8444-444444444444';
   const privateUrl = 'https://storage.example.test/private.jpg';
@@ -179,7 +179,7 @@ describe('resource access over HTTP', () => {
     return fetch(baseUrl + path, { headers: sub ? { Authorization: `Bearer ${sub}` } : {} });
   }
 
-  it('authenticates before serving a camera list and scopes it to the current user', async () => {
+  it('xác thực trước khi trả về danh sách camera và giới hạn phạm vi theo người dùng hiện tại', async () => {
     expect((await get('/cameras')).status).toBe(401);
     expect((await get('/cameras', owner)).status).toBe(200);
     expect(listCameras).toHaveBeenLastCalledWith({}, 'ADMIN', owner);
@@ -187,7 +187,7 @@ describe('resource access over HTTP', () => {
     expect(listCameras).toHaveBeenLastCalledWith({}, 'ADMIN', undefined);
   });
 
-  it('denies direct snapshot and event media requests before generating their URLs', async () => {
+  it('từ chối các yêu cầu snapshot và event media trực tiếp trước khi tạo URL của chúng', async () => {
     const snapshot = `/cameras/${cameraId}/snapshot`;
     const media = `/events/${eventId}/media`;
 
@@ -209,7 +209,7 @@ describe('resource access over HTTP', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('routes debug-stream SSE through handler token/ownership checks instead of Bearer-only guards', async () => {
+  it('định tuyến SSE debug-stream qua kiểm tra token/quyền sở hữu ở handler thay vì chỉ guard Bearer', async () => {
     const sseBase = `/cameras/${cameraId}/debug-stream/sse`;
     expect((await get(sseBase)).status).toBe(401);
     expect((await get(`${sseBase}?token=${other}`)).status).toBe(403);

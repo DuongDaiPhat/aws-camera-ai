@@ -28,7 +28,7 @@ function token(overrides: Record<string, unknown> = {}): string {
   return `${data}.${sign('RSA-SHA256', Buffer.from(data), privateKey).toString('base64url')}`;
 }
 
-describe('Cognito access-token verification with real signatures', () => {
+describe('Xác minh access token của Cognito với chữ ký thực', () => {
   let service: CognitoVerifierService;
 
   beforeEach(() => {
@@ -55,7 +55,7 @@ describe('Cognito access-token verification with real signatures', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('UT-ORCH-AUTH-002 returns verified Cognito claims from a correctly signed access token', async () => {
+  it('UT-ORCH-AUTH-002 trả về các claim Cognito đã xác minh từ access token được ký hợp lệ', async () => {
     await expect(service.verifyAccessToken(token())).resolves.toMatchObject({
       iss: issuer,
       sub: 'cognito-user',
@@ -70,13 +70,13 @@ describe('Cognito access-token verification with real signatures', () => {
     { exp: 1 },
     { token_use: 'id', aud: client },
     { scope: 'email profile' },
-  ])('rejects mismatched claims %j', async (claims) => {
+  ])('từ chối các claim không khớp %j', async (claims) => {
     await expect(service.verifyAccessToken(token(claims))).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
   });
 
-  it('rejects a modified signature and local token format', async () => {
+  it('từ chối chữ ký bị sửa đổi và định dạng token cục bộ', async () => {
     const jwt = token();
     const parts = jwt.split('.');
     parts[2] = `${parts[2][0] === 'a' ? 'b' : 'a'}${parts[2].slice(1)}`;
