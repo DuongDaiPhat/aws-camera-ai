@@ -35,8 +35,8 @@ const actor = {
 const request = { auth: actor } as AuthenticatedRequest;
 const flags = { m1Face: false, m2aFall: true, m3Fire: false, m4Zone: true, m5Wellness: false };
 
-describe('Household AI module controller boundary', () => {
-  it('requires Caregiver and binds both non-cacheable AI settings routes to the request actor', async () => {
+describe('Ranh giới controller của module AI household', () => {
+  it('yêu cầu Caregiver và gắn cả hai route cài đặt AI không lưu cache vào actor của request', async () => {
     const service = {
       get: jest.fn().mockResolvedValue(flags),
       update: jest.fn().mockResolvedValue(flags),
@@ -72,7 +72,7 @@ describe('Household AI module controller boundary', () => {
     expect(service.update).toHaveBeenCalledWith(actor, flags);
   });
 
-  it('requires all five AI settings to be booleans and rejects fields outside the contract', async () => {
+  it('yêu cầu cả năm cài đặt AI phải là boolean và từ chối các trường ngoài hợp đồng API', async () => {
     const pipe = new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
@@ -91,8 +91,8 @@ describe('Household AI module controller boundary', () => {
   });
 });
 
-describe('Household and account controller boundaries', () => {
-  it('allows only Admin and Caregiver to reach household operations', () => {
+describe('Ranh giới controller của Household và Account', () => {
+  it('chỉ cho phép Admin và Caregiver truy cập các thao tác household', () => {
     const guard = new RolesGuard(new Reflector());
     const context = (role: 'ADMIN' | 'CAREGIVER' | 'VIEWER') =>
       ({
@@ -105,7 +105,7 @@ describe('Household and account controller boundaries', () => {
     expect(() => guard.canActivate(context('VIEWER'))).toThrow(ForbiddenException);
   });
 
-  it('binds household reads, updates and deletes to the authenticated actor and requested ids', () => {
+  it('gắn các thao tác đọc, cập nhật và xóa household vào actor đã xác thực và ID được yêu cầu', () => {
     const household = {
       summary: jest.fn(),
       contact: jest.fn(),
@@ -153,7 +153,7 @@ describe('Household and account controller boundaries', () => {
     expect(household.createCamera).toHaveBeenCalledWith(actor, 'Hallway');
   });
 
-  it('binds profile, preferences and password changes to the caller account', () => {
+  it('gắn các thao tác cập nhật hồ sơ, tùy chọn và đổi mật khẩu vào tài khoản người gọi', () => {
     const account = {
       get: jest.fn(),
       profile: jest.fn(),
@@ -176,10 +176,10 @@ describe('Household and account controller boundaries', () => {
   });
 });
 
-describe('Household request validation', () => {
+describe('Kiểm tra hợp lệ request cho Household', () => {
   const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
 
-  it('rejects duplicate cameras or malformed grant flags and allows clearing grants', async () => {
+  it('từ chối camera trùng lặp hoặc cờ quyền sai định dạng và cho phép xóa hết quyền', async () => {
     const body = { type: 'body' as const, metatype: UpdateCameraGrantsDto };
     const grant = { cameraId: actor.sub, canLive: true, canPlayback: false };
     await expect(pipe.transform({ grants: [grant] }, body)).resolves.toEqual({ grants: [grant] });
@@ -192,7 +192,7 @@ describe('Household request validation', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('normalizes contact and profile phones and rejects an invalid contact priority', async () => {
+  it('chuẩn hóa số điện thoại trong liên hệ và hồ sơ, đồng thời từ chối mức ưu tiên liên hệ không hợp lệ', async () => {
     const contactBody = { type: 'body' as const, metatype: EmergencyContactDto };
     const profileBody = { type: 'body' as const, metatype: ProfileDto };
     const contact = { name: 'Contact', phone: '0901 234 567', priority: 3, isEnabled: true };

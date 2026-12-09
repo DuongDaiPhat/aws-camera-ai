@@ -35,8 +35,8 @@ function setup(settings: Record<string, string> = {}) {
   return { access, service, query, write, transaction };
 }
 
-describe('HouseholdAccessService and HouseholdMembersService', () => {
-  it('rejects absent authentication and Viewer claims before querying the household', async () => {
+describe('HouseholdAccessService và HouseholdMembersService', () => {
+  it('từ chối yêu cầu thiếu xác thực và quyền Viewer trước khi truy vấn household', async () => {
     const { access, query } = setup();
     await expect(access.manager()).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(access.manager({ ...actor, role: 'VIEWER' })).rejects.toBeInstanceOf(
@@ -45,7 +45,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('requires an active database manager even when the token claims Caregiver', async () => {
+  it('yêu cầu người quản lý đang hoạt động trong cơ sở dữ liệu ngay cả khi token khai báo vai trò Caregiver', async () => {
     const { service, query, transaction } = setup();
     query.mockResolvedValueOnce({ rows: [] });
 
@@ -56,7 +56,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects a blank member name or missing local password before beginning a transaction', async () => {
+  it('từ chối tên thành viên trống hoặc thiếu mật khẩu cục bộ trước khi mở transaction', async () => {
     const { service, transaction } = setup({ AUTH_PROVIDER: 'jwt' });
     await expect(service.create(actor, { ...memberInput, fullName: '  ' })).rejects.toThrow(
       'Tên thành viên không được để trống.',
@@ -67,7 +67,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('inserts a local Viewer under the resolved household with an Argon2 hash and audit entry', async () => {
+  it('thêm Viewer cục bộ vào đúng household với mã băm Argon2 và bản ghi audit', async () => {
     const { service, write } = setup({ AUTH_PROVIDER: 'jwt' });
     const password = 'viewer-test-password';
     write.mockResolvedValueOnce({ rows: [member] });
@@ -92,7 +92,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     ]);
   });
 
-  it('requires a Cognito subject and writes the normalized Cognito identity without a local hash', async () => {
+  it('yêu cầu Cognito subject và ghi danh tính Cognito đã chuẩn hóa mà không cần mã băm cục bộ', async () => {
     const { service, write, transaction } = setup({
       AUTH_PROVIDER: 'cognito',
       COGNITO_USER_POOL_ID: 'ap-southeast-1_TestPool',
@@ -115,7 +115,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     ]);
   });
 
-  it('converts duplicate identity to a conflict and propagates other write failures', async () => {
+  it('chuyển lỗi trùng lặp danh tính thành xung đột (Conflict) và truyền tiếp các lỗi ghi khác', async () => {
     const { service, write } = setup({ AUTH_PROVIDER: 'cognito', COGNITO_USER_POOL_ID: 'x_pool' });
     const input = { ...memberInput, cognitoSub: 'viewer-subject' };
     const dbError = new Error('write failed');
@@ -126,7 +126,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     expect(write).toHaveBeenCalledTimes(2);
   });
 
-  it('does not change grants for a missing, inactive or foreign Viewer', async () => {
+  it('không thay đổi quyền cho Viewer không tồn tại, bị vô hiệu hóa hoặc thuộc household khác', async () => {
     const { service, write } = setup();
     await expect(service.grants(actor, 'foreign-viewer', { grants: [] })).rejects.toBeInstanceOf(
       NotFoundException,
@@ -138,7 +138,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     );
   });
 
-  it('rejects a camera outside the household before replacing existing grants', async () => {
+  it('từ chối camera nằm ngoài household trước khi thay thế các quyền hiện có', async () => {
     const { service, write } = setup();
     write.mockResolvedValueOnce({ rows: [{ id: member.id }] });
     const grants = [{ cameraId: 'foreign-camera', canLive: true, canPlayback: false }];
@@ -156,12 +156,12 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
 
   it.each([
     {
-      caseName: 'replace',
+      caseName: 'thay thế',
       grants: [{ cameraId: 'own-camera', canLive: true, canPlayback: false }],
     },
-    { caseName: 'clear', grants: [] },
+    { caseName: 'xóa toàn bộ', grants: [] },
   ])(
-    'locks a Viewer and can $caseName camera grants in one audited transaction',
+    'khóa Viewer và có thể $caseName quyền camera trong một transaction có audit log',
     async ({ grants }) => {
       const { service, write, transaction } = setup();
       write.mockResolvedValueOnce({ rows: [{ id: member.id }] }).mockResolvedValueOnce({
@@ -187,7 +187,7 @@ describe('HouseholdAccessService and HouseholdMembersService', () => {
     },
   );
 
-  it('deactivates only the locked household Viewer and clears grants, sessions and schedules', async () => {
+  it('chỉ vô hiệu hóa Viewer đã khóa thuộc household và xóa các quyền, phiên đăng nhập và lịch trình', async () => {
     const { service, write, transaction } = setup();
     write.mockResolvedValueOnce({ rows: [{ id: member.id }] });
     await expect(service.remove(actor, member.id)).resolves.toBeUndefined();
