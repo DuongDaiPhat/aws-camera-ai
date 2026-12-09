@@ -214,4 +214,18 @@ describe('EscalationRepository', () => {
     client.query.mockResolvedValueOnce({ rows: due });
     expect(await repo.findDueEventsForEscalation(client, 10)).toEqual(due);
   });
+
+  it('updateEventStatus passes bumpDeadlineVersion boolean flag', async () => {
+    const updated = makeEvent({ version: 3, deadline_version: 2 });
+    client.query.mockResolvedValueOnce({ rows: [updated] });
+    const res = await repo.updateEventStatus(client, 'evt-1', 2, {
+      status: 'NOTIFIED',
+      bumpDeadlineVersion: true,
+    });
+    expect(res.deadline_version).toBe(2);
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining('deadline_version = CASE WHEN $12::boolean'),
+      expect.arrayContaining([true]),
+    );
+  });
 });

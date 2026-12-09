@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-WORKERS = ("face", "sender")
+WORKERS = ("face", "sender", "deadline")
 
 
 def build_worker(source, build_dir):

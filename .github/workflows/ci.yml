@@ -97,6 +97,9 @@ jobs:
           pnpm --filter @cam/web test:cov
 
       # Script ha tang o thu muc goc khong thuoc package nao nen `pnpm -r test` khong chay
+      - name: Deadline PostgreSQL integration
+        run: pnpm --filter @cam/orchestrator exec jest --runInBand --testRegex "deadline-db\\.integration\\.spec\\.ts$"
+
       - name: Unit test cong cu (Frigate config + su kien MQTT)
         run: pnpm test:tools
 
@@ -408,6 +411,23 @@ jobs:
           python -m pip install -r services/aws-workers/face/requirements.txt
           python -m unittest discover -s services/aws-workers/face -p "test_*.py"
   # -------------------------------------------------------------------
+  # 7.5. Deadline worker (unit test + G0 contract fixtures)
+  # -------------------------------------------------------------------
+  deadline-worker:
+    name: Deadline worker (unit test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies and run unit tests
+        run: |
+          python -m pip install -r services/aws-workers/deadline/requirements.txt
+          python -m unittest discover -s services/aws-workers/deadline -p "test_*.py"
+          python aws/sprint4/contracts/validate_fixtures.py
+  # -------------------------------------------------------------------
   # 8. Diff coverage (> 90% cho code thay doi tren PR)
   # -------------------------------------------------------------------
   diff-coverage:
@@ -467,6 +487,7 @@ jobs:
         docker,
         commitlint,
         face-worker,
+        deadline-worker,
         diff-coverage,
       ]
     if: always()

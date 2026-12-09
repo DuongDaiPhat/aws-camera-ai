@@ -138,4 +138,23 @@ describe('EscalationDeadlineWorkerService (US-13)', () => {
     resolveFirstQuery();
     await run1;
   });
+
+  it('tắt local polling khi DEADLINE_DRIVER=stepfunctions', async () => {
+    const sfConfig = {
+      get: jest.fn((key: string) => {
+        if (key === 'DEADLINE_DRIVER') return 'stepfunctions';
+        if (key === 'AWS_REGION') return 'ap-southeast-1';
+        if (key === 'DEADLINE_STATE_MACHINE_ARN') {
+          return 'arn:aws:states:ap-southeast-1:399363133443:stateMachine:argusai-staging-deadline';
+        }
+        return undefined;
+      }),
+    } as unknown as ConfigService;
+
+    const sfWorker = new EscalationDeadlineWorkerService(repository, sfConfig);
+    sfWorker.onModuleInit();
+    expect(await sfWorker.scanAndProcessDueDeadlines()).toBe(0);
+    expect(repository.findDueEventsForEscalation).not.toHaveBeenCalled();
+    sfWorker.onModuleDestroy();
+  });
 });
