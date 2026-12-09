@@ -425,4 +425,114 @@ describe('EscalationEngineService (US-13)', () => {
       ).rejects.toThrow(ConflictException);
     });
   });
+
+  describe('Step Functions deadline wiring', () => {
+    it('enqueues dispatch and wakes Step Functions on NOTIFIED transition, and cancels on confirmInitial', async () => {
+      const deadlineRepo = {
+        enqueueDispatch: jest.fn().mockResolvedValue(undefined),
+        cancelPendingDispatchesForEvent: jest.fn().mockResolvedValue(undefined),
+      };
+      const stepFunctions = {
+        isStepFunctionsEnabled: jest.fn().mockReturnValue(true),
+        getStateMachineArn: jest
+          .fn()
+          .mockReturnValue(
+            'arn:aws:states:ap-southeast-1:399363133443:stateMachine:argusai-staging-deadline',
+          ),
+        wake: jest.fn(),
+      };
+      const rulesRepo = {
+        findAll: jest.fn().mockResolvedValue(defaultRules),
+      };
+      const sfEngine = new EscalationEngineService(
+        repository,
+        rulesRepo as unknown as EscalationRulesRepository,
+        deadlineRepo as never,
+        stepFunctions as never,
+      );
+
+      const detectedAt = new Date('2026-12-09T09:00:00Z');
+      const mockDetected = {
+        id: 'evt-sf-1',
+        event_type: 'FALL_DETECTED' as const,
+        status: 'DETECTED' as const,
+        priority: 'P1' as const,
+        confidence: '0.65',
+        ai_label: 'fall',
+        ai_results: [],
+        version: 1,
+        deadline_version: 1,
+        detected_at: detectedAt,
+        escalation_deadline_at: null,
+        notified_at: null,
+        escalated_at: null,
+        resolved_at: null,
+        closed_at: null,
+        rule_snapshot: null,
+        triggering_results: [],
+      };
+      repository.findEventForUpdate.mockResolvedValueOnce(mockDetected);
+      repository.updateEventStatus.mockResolvedValueOnce({
+        ...mockDetected,
+        status: 'NOTIFIED',
+        version: 2,
+        deadline_version: 2,
+      });
+
+      await sfEngine.evaluateAndTransition('evt-sf-1', {
+        eventType: 'FALL_DETECTED',
+        confidence: 0.65,
+        detectedAt,
+      });
+
+      expect(deadlineRepo.enqueueDispatch).toHaveBeenCalledWith(
+        mockClient,
+        expect.objectContaining({
+          eventId: 'evt-sf-1',
+          deadlineVersion: 2,
+          stateMachineArn:
+            'arn:aws:states:ap-southeast-1:399363133443:stateMachine:argusai-staging-deadline',
+        }),
+      );
+      expect(stepFunctions.wake).toHaveBeenCalledTimes(1);
+
+      const mockNotified = {
+        ...mockDetected,
+        status: 'NOTIFIED' as const,
+        version: 2,
+        deadline_version: 2,
+        escalation_deadline_at: new Date('2026-12-09T09:01:00Z'),
+      };
+      repository.findEventForUpdate.mockResolvedValueOnce(mockNotified);
+      repository.findAuthoritativeConfirmation.mockResolvedValueOnce(null);
+      repository.createConfirmation.mockResolvedValueOnce({
+        id: 'conf-sf-1',
+        event_id: 'evt-sf-1',
+        user_id: 'user-1',
+        emergency_contact_id: null,
+        channel: 'DASHBOARD',
+        response: 'IM_OK',
+        phase: 'INITIAL',
+        is_authoritative: true,
+        note: null,
+        responded_at: new Date(),
+      });
+
+      await sfEngine.confirmInitial('evt-sf-1', 'user-1', { response: 'IM_OK' });
+
+      expect(repository.updateEventStatus).toHaveBeenCalledWith(
+        mockClient,
+        'evt-sf-1',
+        2,
+        expect.objectContaining({
+          status: 'RESOLVED',
+          bumpDeadlineVersion: true,
+        }),
+      );
+      expect(deadlineRepo.cancelPendingDispatchesForEvent).toHaveBeenCalledWith(
+        mockClient,
+        'evt-sf-1',
+      );
+    });
+  });
 });
