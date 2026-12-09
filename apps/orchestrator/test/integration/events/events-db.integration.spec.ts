@@ -784,7 +784,7 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
           token: viewerA.token,
           body: { response: 'IM_OK', note: 'False fall', commandId: randomUUID() },
         }),
-        201,
+        200,
       );
       expect(confirmOk).toMatchObject({
         resultingStatus: 'RESOLVED',
@@ -810,7 +810,7 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
           token: caregiverA.token,
           body: { response: 'NEED_HELP', commandId: randomUUID() },
         }),
-        201,
+        200,
       );
       expect(confirmHelp).toMatchObject({ resultingStatus: 'ESCALATED', phase: 'INITIAL' });
 
@@ -834,7 +834,7 @@ describe('IT-DB-001 Events DB, Filters, Stats, SOS & Confirm/Close integration (
           token: caregiverA.token,
           body: { note: 'Handled on site', commandId: randomUUID() },
         }),
-        201,
+        200,
       );
       expect(closeRes).toMatchObject({
         resultingStatus: 'CLOSED',
