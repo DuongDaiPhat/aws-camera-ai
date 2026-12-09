@@ -40,7 +40,7 @@ describe('AddCameraButton', () => {
     host.remove();
   });
 
-  it('opens dialog, closes via Hủy and cancel event, and submits successfully', async () => {
+  it('mở hộp thoại, đóng qua nút Hủy hoặc sự kiện cancel và gửi thành công', async () => {
     const onCreated = vi.fn();
     vi.mocked(createHouseholdCamera).mockResolvedValueOnce({ id: 'new-cam-1' } as never);
 
@@ -56,7 +56,7 @@ describe('AddCameraButton', () => {
     });
     expect(showModalSpy).toHaveBeenCalled();
 
-    // Cancel button closes dialog
+    // Nút Hủy đóng hộp thoại
     const cancelBtn = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Hủy'),
     ) as HTMLButtonElement;
@@ -65,7 +65,7 @@ describe('AddCameraButton', () => {
     });
     expect(closeSpy).toHaveBeenCalled();
 
-    // Reopen, dispatch cancel event when idle -> closes without preventDefault
+    // Mở lại, gửi sự kiện cancel khi đang rảnh -> đóng mà không gọi preventDefault
     await act(async () => {
       trigger.click();
     });
@@ -76,7 +76,7 @@ describe('AddCameraButton', () => {
     });
     expect(idleCancel.defaultPrevented).toBe(false);
 
-    // Reopen, submit name
+    // Mở lại và gửi tên camera
     await act(async () => {
       trigger.click();
     });
@@ -93,7 +93,7 @@ describe('AddCameraButton', () => {
     expect(onCreated).toHaveBeenCalledWith('new-cam-1');
   });
 
-  it('prevents cancel while submitting and displays Error and fallback error messages', async () => {
+  it('chặn đóng khi đang gửi và hiển thị thông báo Error cùng thông báo lỗi dự phòng', async () => {
     let rejectCreate!: (err: unknown) => void;
     vi.mocked(createHouseholdCamera).mockImplementationOnce(
       () =>
@@ -124,7 +124,7 @@ describe('AddCameraButton', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
-    // Dialog cancel event is prevented while request is in-flight
+    // Chặn sự kiện cancel của dialog khi yêu cầu đang được gửi
     const busyCancel = new Event('cancel', { cancelable: true });
     await act(async () => {
       dialog.dispatchEvent(busyCancel);

@@ -66,7 +66,7 @@ afterEach(async () => {
 });
 
 describe('AiModulesSettings', () => {
-  it('shows loading state then renders all 5 modules with status and server availability badges', async () => {
+  it('hiển thị trạng thái đang tải rồi render đủ 5 module kèm trạng thái và huy hiệu khả dụng từ máy chủ', async () => {
     const req = deferred<HouseholdAiModulesSettings>();
     mocks.getHouseholdAiModules.mockReturnValueOnce(req.promise);
 
@@ -94,7 +94,7 @@ describe('AiModulesSettings', () => {
     expect(submit.disabled).toBe(true);
   });
 
-  it('shows load error when fetching AI module settings fails', async () => {
+  it('hiển thị lỗi tải khi lấy cấu hình module AI thất bại', async () => {
     mocks.getHouseholdAiModules.mockRejectedValueOnce(
       new Error('Không có quyền truy cập module AI.'),
     );
@@ -105,7 +105,7 @@ describe('AiModulesSettings', () => {
     );
   });
 
-  it('toggles modules and saves updated configuration', async () => {
+  it('bật/tắt các module và lưu cấu hình đã cập nhật', async () => {
     const initial = makeSettings();
     const updated = makeSettings({ m3Fire: true, m5Wellness: true });
     mocks.getHouseholdAiModules.mockResolvedValueOnce(initial);
@@ -140,7 +140,7 @@ describe('AiModulesSettings', () => {
     expect(submit.disabled).toBe(true);
   });
 
-  it('surfaces save errors without losing draft edits', async () => {
+  it('hiển thị lỗi khi lưu mà không làm mất các thay đổi nháp', async () => {
     mocks.getHouseholdAiModules.mockResolvedValueOnce(makeSettings());
     mocks.saveHouseholdAiModules.mockRejectedValueOnce(new Error('Caregiver only'));
 
@@ -161,7 +161,7 @@ describe('AiModulesSettings', () => {
   });
 });
 
-it('disables editing during save and restores the server-persisted off/on switches after remount', async () => {
+it('khóa chỉnh sửa khi đang lưu và khôi phục trạng thái bật/tắt đã lưu trên máy chủ sau khi mount lại', async () => {
   const updated = makeSettings({ m1Face: false, m3Fire: true });
   const save = deferred<HouseholdAiModulesSettings>();
   mocks.getHouseholdAiModules.mockResolvedValueOnce(makeSettings()).mockResolvedValueOnce(updated);
@@ -199,7 +199,7 @@ it('disables editing during save and restores the server-persisted off/on switch
   expect(host.querySelector('[role="status"]')).toBeNull();
 });
 
-it('aborts pending settings reads when the view is removed', async () => {
+it('hủy yêu cầu đọc cấu hình đang chờ khi view bị gỡ bỏ', async () => {
   const request = deferred<HouseholdAiModulesSettings>();
   mocks.getHouseholdAiModules.mockReturnValueOnce(request.promise);
   await act(async () => root.render(<AiModulesSettings />));
@@ -211,7 +211,7 @@ it('aborts pending settings reads when the view is removed', async () => {
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
-it('shows a safe fallback for non-Error API rejections on read and save', async () => {
+it('hiển thị thông báo dự phòng an toàn cho các lỗi API không phải Error khi đọc và lưu', async () => {
   mocks.getHouseholdAiModules.mockRejectedValueOnce(null).mockResolvedValueOnce(makeSettings());
   mocks.saveHouseholdAiModules.mockRejectedValueOnce(null);
   await act(async () => root.render(<AiModulesSettings />));

@@ -31,8 +31,8 @@ const CAREGIVER_NAV_IDS: readonly CaregiverNavId[] = [
 
 const VIEWER_NAV_IDS: readonly ViewerNavId[] = ['dashboard', 'playback', 'events', 'settings'];
 
-test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', () => {
-  test('E2E-C1-001: /login supports password visibility toggle, shows #login-error on invalid credentials, and redirects to / on valid login', async ({
+test.describe('Cluster 1 (ĐA) — Xác thực, cô lập hộ gia đình & Admin Console', () => {
+  test('E2E-C1-001: /login hỗ trợ bật/tắt hiển thị mật khẩu, hiện #login-error khi sai thông tin và chuyển hướng về / khi đăng nhập hợp lệ', async ({
     loginPage,
     page,
   }) => {
@@ -48,7 +48,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     await loginPage.togglePasswordButton.click();
     await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
 
-    // Single safe negative attempt with non-existent email (never lock shared accounts).
+    // Chỉ thử 1 lần thất bại an toàn với email không tồn tại (không bao giờ làm khóa tài khoản dùng chung).
     await loginPage.login('qa-da-invalid-login@example.test', 'WrongPass123!');
     await loginPage.expectError(/Email hoặc mật khẩu không đúng|Không kết nối được hệ thống/);
 
@@ -58,7 +58,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     await sidebar.expectRole('CAREGIVER');
   });
 
-  test('E2E-C1-002: Session persists across F5 reload and Đăng xuất clears sessionStorage and redirects to /login', async ({
+  test('E2E-C1-002: Phiên đăng nhập được giữ lại sau khi tải lại F5 và nút Đăng xuất xóa sessionStorage rồi chuyển hướng về /login', async ({
     browser,
   }) => {
     const context = await createRoleContext(browser, 'caregiver-a');
@@ -96,7 +96,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     }
   });
 
-  test('E2E-C1-003: /auth/callback with missing or error query params displays fallback error state', async ({
+  test('E2E-C1-003: /auth/callback khi thiếu tham số hoặc có query param lỗi sẽ hiển thị trạng thái lỗi dự phòng', async ({
     page,
   }) => {
     await page.goto('/auth/callback');
@@ -112,7 +112,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     expect(new URL(page.url()).pathname).toBe('/auth/callback');
   });
 
-  test('E2E-C1-004: Sidebar RBAC renders exactly 6 Admin navigation items for ADMIN role', async ({
+  test('E2E-C1-004: SidebarNav RBAC hiển thị đúng 6 mục điều hướng Admin cho vai trò ADMIN', async ({
     adminPage,
   }) => {
     const sidebar = new SidebarNav(adminPage);
@@ -123,7 +123,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     await sidebar.expectHiddenNavIds(['cameras', 'zones', 'known-faces', 'family', 'wellness']);
   });
 
-  test('E2E-C1-005: Sidebar RBAC renders exactly 9 Caregiver navigation items for CAREGIVER role', async ({
+  test('E2E-C1-005: SidebarNav RBAC hiển thị đúng 9 mục điều hướng Caregiver cho vai trò CAREGIVER', async ({
     caregiverAPage,
   }) => {
     const sidebar = new SidebarNav(caregiverAPage);
@@ -141,7 +141,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     ]);
   });
 
-  test('E2E-C1-006: Sidebar RBAC renders exactly 4 Viewer navigation items for VIEWER role', async ({
+  test('E2E-C1-006: SidebarNav RBAC hiển thị đúng 4 mục điều hướng Viewer cho vai trò VIEWER', async ({
     viewerPage,
   }) => {
     const sidebar = new SidebarNav(viewerPage);
@@ -160,7 +160,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     ]);
   });
 
-  test('E2E-C1-007: Multi-household isolation separates Caregiver A and Caregiver B data', async ({
+  test('E2E-C1-007: Cô lập đa hộ gia đình tách biệt hoàn toàn dữ liệu giữa Caregiver A và Caregiver B', async ({
     caregiverAPage,
     caregiverBPage,
   }) => {
@@ -202,7 +202,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     }
   });
 
-  test('E2E-C1-008: AiModulesSettings toggles module, persists across reload, and restores original state in finally', async ({
+  test('E2E-C1-008: AiModulesSettings bật/tắt module, lưu bền vững qua lần tải lại trang và khôi phục trạng thái ban đầu trong finally', async ({
     caregiverAPage,
   }) => {
     const sidebar = new SidebarNav(caregiverAPage);
@@ -239,7 +239,7 @@ test.describe('Cluster 1 (ĐA) — Auth, Household Isolation & Admin Console', (
     }
   });
 
-  test('E2E-C1-009: Admin Console renders all 6 screens cleanly without error states', async ({
+  test('E2E-C1-009: Admin Console hiển thị mượt cả 6 màn hình mà không có trạng thái lỗi', async ({
     adminPage,
   }) => {
     const adminConsole = new AdminConsolePage(adminPage);

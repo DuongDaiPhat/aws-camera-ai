@@ -22,7 +22,7 @@ import {
   unlinkHouseholdTelegramGroup,
 } from './household-client';
 
-describe('household-client household and account endpoints', () => {
+describe('household-client — các endpoint hộ gia đình và tài khoản', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -48,7 +48,7 @@ describe('household-client household and account endpoints', () => {
       { linked: false },
     ],
   ] as const)(
-    '%s forwards the GET path and optional abort signal',
+    '%s chuyển tiếp đường dẫn GET và AbortSignal tùy chọn',
     async (_, get, path, response) => {
       const request = vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(response);
       const { signal } = new AbortController();
@@ -64,7 +64,7 @@ describe('household-client household and account endpoints', () => {
 
   it.each([
     {
-      name: 'createMember with JWT password',
+      name: 'createMember với mật khẩu JWT',
       invoke: () =>
         createMember({
           email: 'member@example.test',
@@ -76,7 +76,7 @@ describe('household-client household and account endpoints', () => {
       body: { email: 'member@example.test', fullName: 'New member', password: 'unit-only' },
     },
     {
-      name: 'createMember with Cognito identity',
+      name: 'createMember với danh tính Cognito',
       invoke: () =>
         createMember({
           email: 'oidc@example.test',
@@ -88,7 +88,7 @@ describe('household-client household and account endpoints', () => {
       body: { email: 'oidc@example.test', fullName: 'Cognito member', cognitoSub: 'sub-1' },
     },
     {
-      name: 'setCameraGrants with grants',
+      name: 'setCameraGrants khi có danh sách quyền',
       invoke: () =>
         setCameraGrants('member-42', [{ cameraId: 'cam-1', canLive: true, canPlayback: false }]),
       path: '/household/members/member-42/cameras',
@@ -96,21 +96,21 @@ describe('household-client household and account endpoints', () => {
       body: { grants: [{ cameraId: 'cam-1', canLive: true, canPlayback: false }] },
     },
     {
-      name: 'setCameraGrants with empty grants',
+      name: 'setCameraGrants khi danh sách quyền rỗng',
       invoke: () => setCameraGrants('member-42', []),
       path: '/household/members/member-42/cameras',
       method: 'PUT',
       body: { grants: [] },
     },
     {
-      name: 'saveContact without ID',
+      name: 'saveContact khi không có ID',
       invoke: () => saveContact(contact),
       path: '/household/contacts',
       method: 'POST',
       body: contact,
     },
     {
-      name: 'saveContact with ID',
+      name: 'saveContact khi có ID',
       invoke: () => saveContact(contact, 'contact-42'),
       path: '/household/contacts/contact-42',
       method: 'PUT',
@@ -159,21 +159,24 @@ describe('household-client household and account endpoints', () => {
       method: 'PUT',
       body: aiModules,
     },
-  ])('$name uses the expected URL, verb and JSON body', async ({ invoke, path, method, body }) => {
-    const response = { id: 'server-id' };
-    const request = vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(response);
+  ])(
+    '$name sử dụng đúng URL, phương thức HTTP và JSON body',
+    async ({ invoke, path, method, body }) => {
+      const response = { id: 'server-id' };
+      const request = vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(response);
 
-    await expect(invoke()).resolves.toBe(response);
+      await expect(invoke()).resolves.toBe(response);
 
-    expect(request).toHaveBeenCalledOnce();
-    expect(request).toHaveBeenCalledWith(path, { method, body: JSON.stringify(body) });
-  });
+      expect(request).toHaveBeenCalledOnce();
+      expect(request).toHaveBeenCalledWith(path, { method, body: JSON.stringify(body) });
+    },
+  );
 
   it.each([
     ['removeMember', removeMember, 'member-42', '/household/members/member-42'],
     ['removeContact', removeContact, 'contact-42', '/household/contacts/contact-42'],
   ] as const)(
-    '%s issues a bodyless DELETE request for the supplied ID',
+    '%s gửi yêu cầu DELETE không có body cho ID được cung cấp',
     async (_, remove, id, path) => {
       const request = vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(undefined);
 
@@ -184,7 +187,7 @@ describe('household-client household and account endpoints', () => {
     },
   );
 
-  it('propagates a rejected account update to the caller', async () => {
+  it('truyền tiếp lỗi cập nhật tài khoản bị từ chối về cho bên gọi', async () => {
     const failure = new Error('Permission denied');
     const request = vi.spyOn(apiClient, 'apiFetch').mockRejectedValue(failure);
 
@@ -194,12 +197,12 @@ describe('household-client household and account endpoints', () => {
   });
 });
 
-describe('household-client Telegram endpoints', () => {
+describe('household-client — các endpoint Telegram', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('calls personal and group Telegram link endpoints with expected methods', async () => {
+  it('gọi các endpoint liên kết Telegram cá nhân và nhóm với đúng phương thức HTTP', async () => {
     const payload = {
       linkToken: 'tok-1',
       deepLink: 'https://t.me/bot?start=join_tok-1',

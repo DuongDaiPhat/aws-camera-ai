@@ -31,7 +31,7 @@ function button(label: string) {
   if (!match) throw Error('Missing button ' + label);
   return match;
 }
-describe('Caregiver family access', () => {
+describe('FamilyView — phân quyền thành viên và liên hệ khẩn cấp', () => {
   beforeEach(() => {
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
       value: true,
@@ -82,7 +82,7 @@ describe('Caregiver family access', () => {
     await act(async () => root.unmount());
     host.remove();
   });
-  it('saves independent live and history grants and cannot remove the owner', async () => {
+  it('lưu độc lập quyền xem trực tiếp và xem lại lịch sử, không cho phép xóa chủ hộ', async () => {
     await act(async () => root.render(<FamilyView />));
     expect(
       Array.from(host.querySelectorAll('button')).filter((b) =>
@@ -100,21 +100,21 @@ describe('Caregiver family access', () => {
       { cameraId: 'camera', canLive: true, canPlayback: false },
     ]);
   });
-  it('requires a separate confirmation before removing a Viewer', async () => {
+  it('yêu cầu xác nhận riêng trước khi xóa thành viên Viewer', async () => {
     await act(async () => root.render(<FamilyView />));
     await act(async () => button('Xóa khỏi hộ').click());
     expect(mocks.remove).not.toHaveBeenCalled();
     await act(async () => button('Hủy').click());
     expect(mocks.remove).not.toHaveBeenCalled();
   });
-  it('creates a Viewer without automatically granting household cameras', async () => {
+  it('tạo tài khoản Viewer mà không tự động cấp quyền xem các camera trong hộ', async () => {
     await act(async () => root.render(<FamilyView />));
     await act(async () => button('Thêm thành viên').click());
     expect(host.textContent).toContain('Tài khoản mới chỉ xem được những camera bạn cấp quyền.');
     expect(host.querySelector('input[name=password]')?.getAttribute('minlength')).toBe('10');
   });
 
-  it('generates, refreshes, polls, and auto-closes member Telegram QR code', async () => {
+  it('tạo, làm mới, poll và tự động đóng mã QR Telegram của thành viên', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
@@ -185,7 +185,7 @@ describe('Caregiver family access', () => {
     }
   });
 
-  it('submits member creation, confirms member removal, and adds/edits/removes emergency contacts', async () => {
+  it('gửi biểu mẫu tạo thành viên, xác nhận xóa thành viên và thêm/sửa/xóa liên hệ khẩn cấp', async () => {
     mocks.use.mockReturnValue({
       loading: false,
       error: null,
@@ -228,7 +228,7 @@ describe('Caregiver family access', () => {
 
     await act(async () => root.render(<FamilyView />));
 
-    // Create member form submission
+    // Gửi biểu mẫu tạo thành viên
     await act(async () => button('Thêm thành viên').click());
     const memberForm = host.querySelector<HTMLFormElement>(
       'form[aria-label="Thêm thành viên gia đình"]',
@@ -245,12 +245,12 @@ describe('Caregiver family access', () => {
       password: 'StrongPass123!',
     });
 
-    // Confirm removing viewer
+    // Xác nhận xóa thành viên Viewer
     await act(async () => button('Xóa khỏi hộ').click());
     await act(async () => button('Xác nhận xóa').click());
     expect(mocks.remove).toHaveBeenCalledWith('viewer');
 
-    // Add emergency contact
+    // Thêm liên hệ khẩn cấp
     await act(async () => button('Thêm liên hệ').click());
     const contactForm = host.querySelector<HTMLFormElement>('form[aria-label="Liên hệ khẩn cấp"]')!;
     contactForm.querySelector<HTMLInputElement>('input[name=name]')!.value = 'Con trai';
@@ -263,7 +263,7 @@ describe('Caregiver family access', () => {
       undefined,
     );
 
-    // Edit existing emergency contact
+    // Sửa liên hệ khẩn cấp hiện có
     await act(async () => button('Sửa').click());
     const editForm = host.querySelector<HTMLFormElement>('form[aria-label="Liên hệ khẩn cấp"]')!;
     await act(async () =>
@@ -274,7 +274,7 @@ describe('Caregiver family access', () => {
       'ec-1',
     );
 
-    // Remove existing emergency contact
+    // Xóa liên hệ khẩn cấp hiện có
     await act(async () => button('Xóa').click());
     await act(async () => button('Xác nhận xóa').click());
     expect(mocks.removeContact).toHaveBeenCalledWith('ec-1');
