@@ -16,6 +16,9 @@ flock -n 9 || { echo 'Another deploy is running'; exit 3; }
 root=/opt/camerai
 candidate="$root/releases/$release"
 previous=$(readlink -f "$root/current" || true)
+retain_releases=${RETAIN_RELEASES:-5}
+retain_backups=${RETAIN_BACKUPS:-5}
+min_free_disk_kb=${MIN_FREE_DISK_KB:-5242880}
 
 dc() {
   local directory=$1
@@ -24,6 +27,69 @@ dc() {
     docker compose --project-name "camerai-$APP_ENV" \
     --env-file "$directory/runtime.env" --env-file "$directory/release.env" \
     -f "$directory/deploy/compose.yml" "$@"
+}
+
+prune_incomplete_releases() {
+  local current_dir
+  current_dir=$(readlink -f "$root/current" || true)
+  local dir
+  while IFS= read -r dir; do
+    dir=${dir%/}
+    [[ -n $dir ]] || continue
+    if [[ $dir == "$candidate" || $dir == "$current_dir" || $dir == "$previous" ]]; then
+      continue
+    fi
+    if [[ ! -f $dir/succeeded ]]; then
+      rm -rf -- "$dir"
+    fi
+  done < <(ls -1dt "$root/releases"/*/ 2>/dev/null || true)
+}
+
+prune_releases() {
+  local current_dir
+  current_dir=$(readlink -f "$root/current" || true)
+  local kept=0
+  local dir
+  while IFS= read -r dir; do
+    dir=${dir%/}
+    [[ -n $dir ]] || continue
+    if [[ $dir == "$candidate" || $dir == "$current_dir" ]]; then
+      continue
+    fi
+    if [[ ! -f $dir/succeeded ]]; then
+      rm -rf -- "$dir"
+      continue
+    fi
+    kept=$((kept + 1))
+    if (( kept >= retain_releases )); then
+      rm -rf -- "$dir"
+    fi
+  done < <(ls -1dt "$root/releases"/*/ 2>/dev/null || true)
+}
+
+prune_backups() {
+  local kept=0
+  local dump
+  while IFS= read -r dump; do
+    [[ -n $dump ]] || continue
+    kept=$((kept + 1))
+    if (( kept > retain_backups )); then
+      rm -f -- "$dump"
+    fi
+  done < <(ls -1t "$root/backups/"*.dump 2>/dev/null || true)
+}
+
+prune_docker_images() {
+  local docker_dir=/var/lib/docker
+  [[ -d $docker_dir ]] || docker_dir=$root
+  docker image prune -f >/dev/null 2>&1 || true
+  docker image prune -a -f --filter "until=24h" >/dev/null 2>&1 || true
+  local avail_kb
+  avail_kb=$(df -Pk "$docker_dir" | awk 'NR==2 {print $4}')
+  if [[ $avail_kb =~ ^[0-9]+$ ]] && (( avail_kb < min_free_disk_kb )); then
+    echo "Low disk space (${avail_kb} KiB free); pruning all unused Docker images"
+    docker image prune -a -f >/dev/null 2>&1 || true
+  fi
 }
 
 smoke() {
@@ -55,7 +121,13 @@ smoke() {
 }
 
 if [[ $mode == apply ]]; then
-  [[ ! -e $candidate ]] || { echo 'Release directory exists; inspect prior attempt'; exit 4; }
+  if [[ -e $candidate ]]; then
+    if [[ -f $candidate/succeeded || $candidate == "$previous" ]]; then
+      echo 'Release already succeeded; refusing to re-apply'; exit 4
+    fi
+    echo "Cleaning incomplete prior attempt: $candidate"
+    rm -rf -- "$candidate"
+  fi
   install -d -m 700 "$candidate"
   aws s3 cp "s3://$RELEASE_BUCKET/releases/$release/bundle.tgz" "$candidate/bundle.tgz"
   aws s3 cp "s3://$RELEASE_BUCKET/releases/$release/bundle.sha256" "$candidate/bundle.sha256"
@@ -68,6 +140,9 @@ else
     echo 'Rollback target must be a previously successful retained release'; exit 4;
   }
 fi
+
+prune_incomplete_releases
+prune_docker_images
 
 aws ecr get-login-password --region "$AWS_REGION" | \
   docker login --username AWS --password-stdin "$ECR_REGISTRY"
@@ -91,6 +166,9 @@ if dc "$candidate" up -d --no-deps --wait --wait-timeout 240 orchestrator web ca
   && smoke "$candidate"; then
   ln -sfn "$candidate" "$root/current"
   touch "$candidate/succeeded"
+  prune_releases
+  prune_backups
+  prune_docker_images
   echo "SUCCESS $APP_ENV $release ($mode)"
 else
   echo "FAILED $APP_ENV $release ($mode)"
