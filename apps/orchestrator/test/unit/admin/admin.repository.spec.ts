@@ -72,7 +72,7 @@ describe('AdminRepository', () => {
       aiErrors24h: 3,
       notificationErrors24h: 2,
     };
-    await expect(repo.getOverviewCounts()).resolves.toEqual(counts + 100);
+    await expect(repo.getOverviewCounts()).resolves.toEqual(counts);
     await expect(repo.getOverviewCounts()).resolves.toEqual(
       Object.fromEntries(Object.keys(counts).map((key) => [key, 0])),
     );
