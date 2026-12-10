@@ -31,6 +31,10 @@ describe('CD staging smoke scripts', () => {
     assert.match(smokeText, /\/api\/v1\/internal\/smoke/);
     assert.match(smokeText, /aws lambda invoke/);
     assert.match(deployHostText, /\/api\/v1\/internal\/smoke/);
+    assert.match(deployHostText, /docker image prune/);
+    assert.match(deployHostText, /prune_releases/);
+    assert.match(deployHostText, /prune_backups/);
+    assert.match(deployHostText, /Cleaning incomplete prior attempt/);
   });
 
   it('passes API, DB, Auth, and S3 checks against a mock staging endpoint when bash+jq+curl exist', async (t) => {
