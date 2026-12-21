@@ -151,7 +151,7 @@ it('saves the call toggle without turning on SMS, verifies the phone, and uses a
       method: 'POST',
       body: JSON.stringify({ code: '123456' }),
     });
-    expect(container.textContent).toContain('Đã xác minh +84901234567');
+    expect(container.textContent).toContain('Đã lưu số điện thoại +84901234567');
     expect(container.textContent).toContain('Đã xác minh số điện thoại.');
     input('emailEnabled').checked = true;
     input('email').value = 'alt@example.com';
@@ -217,6 +217,8 @@ it('renders message when neither call, SMS, nor email are available', async () =
     await act(async () => root.render(<AlertDeliverySettings />));
     expect(container.textContent).toContain('Cuộc gọi và SMS chưa được cấu hình ở môi trường này.');
     expect(container.textContent).toContain('Email chưa được cấu hình ở môi trường này.');
+    expect(container.querySelector<HTMLInputElement>('input[name="call"]')?.disabled).toBe(false);
+    expect(container.querySelector<HTMLInputElement>('input[name="sms"]')?.disabled).toBe(true);
   } finally {
     await act(async () => root.unmount());
     mocked.mockReset();
@@ -258,7 +260,7 @@ it('renders message when only SMS is available and email is verified', async () 
     await act(async () => root.render(<AlertDeliverySettings />));
     expect(container.textContent).toContain('Cuộc gọi chưa được cấu hình ở môi trường này.');
     expect(container.textContent).toContain('Đã bật email cho user@example.com');
-    expect(container.textContent).toContain('Đã xác minh +84902222222');
+    expect(container.textContent).toContain('Đã lưu số điện thoại +84902222222');
   } finally {
     await act(async () => root.unmount());
     mocked.mockReset();

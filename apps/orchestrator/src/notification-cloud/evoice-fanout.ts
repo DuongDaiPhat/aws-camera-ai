@@ -7,40 +7,49 @@ export async function expandEvoiceIntent(
   payload: NotificationJob,
   allowedPhones: string[],
 ): Promise<NotificationJob[]> {
-  // Only verified, enabled routes from the event owner qualify. Deduplicate
-  // contacts sharing a phone before applying the US-27 maximum.
-  const { rows: contacts } = await client.query<{ id: string }>(
-    `SELECT id FROM (
-       SELECT DISTINCT ON (c.phone_e164) c.id, c.priority_order
-       FROM emergency_contacts c JOIN cloud_notification_routes r
-         ON r.owner_user_id=c.owner_user_id AND r.recipient_ref='contact:' || c.id::text
-         AND r.channel='CONNECT_CALL' AND r.destination=c.phone_e164
-       WHERE c.owner_user_id=$1 AND c.is_enabled AND c.is_verified
-         AND r.enabled AND r.verified_at <= clock_timestamp()
-         AND c.phone_e164=ANY($2::text[])
+  // Personal opt-in and camera permissions determine recipients. Deduplicate
+  // shared phone numbers and retain the staging allowlist as the cost boundary.
+  const { rows: recipients } = await client.query<{ id: string; registration_id: string }>(
+    `SELECT id,registration_id FROM (
+       SELECT DISTINCT ON (p.phone) u.id,p.registration_id,u.created_at
+       FROM user_phone_alert_settings p JOIN users u ON u.id=p.user_id
+       JOIN events e ON e.id=$3
+       WHERE u.is_active AND u.role IN ('CAREGIVER','VIEWER','ADMIN')
+         AND shares_camera_household(u.id,$1) AND can_access_camera(u.id,e.camera_id)
+         AND p.call_enabled AND p.verified_at <= clock_timestamp()
+         AND p.phone=ANY($2::text[])
          AND NOT EXISTS (
            SELECT 1 FROM notifications n WHERE n.event_id=$3
-             AND n.channel='CONNECT_CALL' AND n.emergency_contact_id=c.id
+             AND n.channel='CONNECT_CALL' AND n.recipient_user_id=u.id
              AND n.payload->>'voiceProvider'='evoice'
+             AND n.payload->>'recipientRegistrationId' IS NOT NULL
          )
-       ORDER BY c.phone_e164,c.priority_order,c.id
-     ) eligible ORDER BY priority_order,id LIMIT $4`,
+       ORDER BY p.phone,u.created_at,u.id
+     ) eligible ORDER BY created_at,id LIMIT $4`,
     [payload.ownerScopeId, allowedPhones, payload.eventId, MAX_EVOICE_CONTACTS],
   );
+  const first = recipients[0];
   await client.query(
-    `UPDATE notifications SET emergency_contact_id=$2,
-       payload=payload || '{"cloudContactRequired":true,"voiceProvider":"evoice"}'::jsonb
+    `UPDATE notifications SET emergency_contact_id=NULL,
+       recipient_user_id=COALESCE($2::uuid,recipient_user_id),
+       payload=payload || jsonb_build_object('cloudContactRequired',$3::uuid IS NULL,
+         'voiceProvider','evoice','recipientRegistrationId',$3::uuid)
      WHERE id=$1`,
-    [payload.notificationId, contacts[0]?.id ?? null],
+    [payload.notificationId, first?.id ?? null, first?.registration_id ?? null],
   );
-  if (contacts.length <= 1) return [payload];
+  if (recipients.length <= 1) return [payload];
   const { rows: additional } = await client.query<{ id: string }>(
-    `INSERT INTO notifications(event_id,recipient_user_id,emergency_contact_id,channel,status,
+    `INSERT INTO notifications(event_id,recipient_user_id,channel,status,
        escalation_level,payload)
-     SELECT n.event_id,n.recipient_user_id,c.id,n.channel,n.status,n.escalation_level,n.payload
-     FROM notifications n CROSS JOIN unnest($2::uuid[]) c(id)
+     SELECT n.event_id,r.id,n.channel,n.status,n.escalation_level,
+       n.payload || jsonb_build_object('recipientRegistrationId',r.registration_id)
+     FROM notifications n CROSS JOIN unnest($2::uuid[],$3::uuid[]) r(id,registration_id)
      WHERE n.id=$1 RETURNING id`,
-    [payload.notificationId, contacts.slice(1).map((contact) => contact.id)],
+    [
+      payload.notificationId,
+      recipients.slice(1).map((recipient) => recipient.id),
+      recipients.slice(1).map((recipient) => recipient.registration_id),
+    ],
   );
   return [payload, ...additional.map(({ id }) => ({ ...payload, notificationId: id }))];
 }

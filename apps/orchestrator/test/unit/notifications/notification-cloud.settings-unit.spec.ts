@@ -523,6 +523,19 @@ describe('EmailNotificationSettingsService unit edge cases', () => {
 });
 
 describe('PhoneNotificationSettingsService unit edge cases', () => {
+  it('reports eVoice availability when staging transport, template and permitted numbers are configured', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [{ account_phone: null }] });
+    const config = new ConfigService({
+      APP_ENV: 'staging',
+      NOTIFICATION_DRIVER: 'sqs',
+      NOTIFICATION_VOICE_PROVIDER: 'evoice',
+      EVOICE_TEMPLATE_ID: 'template',
+      EVOICE_TEST_PHONES: '+84901234567',
+    });
+    const service = new PhoneNotificationSettingsService({ query } as any, config);
+    expect(await service.get('member')).toMatchObject({ callAvailable: true, smsAvailable: false });
+  });
+
   it('validates account existence, phone regex, and persists contact phone', async () => {
     const query = jest.fn();
     const transaction = jest.fn();

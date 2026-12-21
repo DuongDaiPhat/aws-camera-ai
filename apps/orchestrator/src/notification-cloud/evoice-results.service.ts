@@ -17,6 +17,7 @@ interface AcknowledgementTarget {
   event_id: string;
   event_status: string;
   emergency_contact_id: string | null;
+  recipient_user_id: string | null;
   contact_name: string | null;
   eligible: boolean;
 }
@@ -148,31 +149,49 @@ export class EvoiceResultsService implements OnModuleInit, OnModuleDestroy {
     const {
       rows: [target],
     } = await client.query<AcknowledgementTarget>(
-      `SELECT e.id AS event_id,e.status AS event_status,n.emergency_contact_id,c.name AS contact_name,
-         COALESCE(c.owner_user_id=d.owner_user_id AND a.owner_user_id=d.owner_user_id
-           AND c.is_enabled AND c.is_verified AND a.mode='REAL'
-           AND a.recipient_ref='contact:' || c.id::text
-           AND a.recipient_key=encode(digest(c.phone_e164,'sha256'),'hex')
-           AND r.enabled AND r.verified_at <= clock_timestamp()
-           AND r.destination=c.phone_e164 AND n.provider_message_id=$2
-           AND n.status='SENT',false) AS eligible
+      `SELECT e.id AS event_id,e.status AS event_status,n.emergency_contact_id,
+         CASE WHEN n.emergency_contact_id IS NULL THEN n.recipient_user_id END AS recipient_user_id,
+         c.name AS contact_name,
+         COALESCE(a.owner_user_id=d.owner_user_id AND a.mode='REAL'
+           AND n.provider_message_id=$2 AND n.status='SENT' AND (
+             (c.owner_user_id=d.owner_user_id AND c.is_enabled AND c.is_verified
+               AND a.recipient_ref='contact:' || c.id::text
+               AND a.recipient_key=encode(digest(c.phone_e164,'sha256'),'hex')
+               AND r.enabled AND r.verified_at <= clock_timestamp() AND r.destination=c.phone_e164)
+             OR (n.emergency_contact_id IS NULL AND p.call_enabled
+               AND p.verified_at <= clock_timestamp() AND can_access_camera(p.user_id,e.camera_id)
+               AND p.registration_id::text=n.payload->>'recipientRegistrationId'
+               AND a.recipient_ref='user:' || p.user_id::text
+               AND a.recipient_key=encode(digest(p.phone,'sha256'),'hex'))
+           ),false) AS eligible
        FROM notifications n JOIN events e ON e.id=n.event_id
        JOIN cameras cam ON cam.id=e.camera_id JOIN devices d ON d.id=cam.device_id
        JOIN cloud_notification_attempts a ON a.notification_id=n.id
        LEFT JOIN emergency_contacts c ON c.id=n.emergency_contact_id
        LEFT JOIN cloud_notification_routes r ON r.owner_user_id=c.owner_user_id
          AND r.recipient_ref='contact:' || c.id::text AND r.channel='CONNECT_CALL'
+       LEFT JOIN user_phone_alert_settings p ON p.user_id=n.recipient_user_id
        WHERE n.id=$1 AND n.channel='CONNECT_CALL' FOR UPDATE OF n`,
       [call.notification_id, call.provider_id],
     );
-    if (!target?.eligible || target.event_status !== 'ESCALATED' || !target.emergency_contact_id)
+    if (
+      !target?.eligible ||
+      target.event_status !== 'ESCALATED' ||
+      !(target.emergency_contact_id || target.recipient_user_id)
+    )
       return;
     const confirmation = await client.query(
-      `INSERT INTO confirmations(event_id,notification_id,emergency_contact_id,channel,response,
+      `INSERT INTO confirmations(event_id,notification_id,emergency_contact_id,user_id,channel,response,
          phase,is_authoritative,source_message_id)
-       VALUES ($1,$2,$3,'CONNECT_CALL','ACKNOWLEDGED','EMERGENCY',true,$4)
+       VALUES ($1,$2,$3,$5,'CONNECT_CALL','ACKNOWLEDGED','EMERGENCY',true,$4)
        ON CONFLICT (event_id,phase) WHERE is_authoritative DO NOTHING RETURNING id`,
-      [target.event_id, call.notification_id, target.emergency_contact_id, call.provider_id],
+      [
+        target.event_id,
+        call.notification_id,
+        target.emergency_contact_id,
+        call.provider_id,
+        target.recipient_user_id ?? null,
+      ],
     );
     if (!confirmation.rowCount) return;
     await client.query(
@@ -181,10 +200,18 @@ export class EvoiceResultsService implements OnModuleInit, OnModuleDestroy {
       [target.event_id],
     );
     await client.query(
-      `INSERT INTO event_status_history(event_id,from_status,to_status,reason,actor_type,channel,metadata)
-       VALUES ($1,'ESCALATED','CLOSED','EMERGENCY_ACKNOWLEDGED','EMERGENCY_CONTACT','CONNECT_CALL',
+      `INSERT INTO event_status_history(event_id,from_status,to_status,reason,actor_type,actor_user_id,channel,metadata)
+       VALUES ($1,'ESCALATED','CLOSED','EMERGENCY_ACKNOWLEDGED',
+         CASE WHEN $5::uuid IS NULL THEN 'EMERGENCY_CONTACT'::actor_type ELSE 'USER'::actor_type END,
+         $5,'CONNECT_CALL',
          jsonb_build_object('emergencyContactId',$2::text,'emergencyContactName',$3::text,'notificationId',$4::text))`,
-      [target.event_id, target.emergency_contact_id, target.contact_name, call.notification_id],
+      [
+        target.event_id,
+        target.emergency_contact_id,
+        target.contact_name,
+        call.notification_id,
+        target.recipient_user_id ?? null,
+      ],
     );
     await client.query(
       `UPDATE notifications SET status='CONFIRMED',confirmed_at=clock_timestamp(),error_code=NULL

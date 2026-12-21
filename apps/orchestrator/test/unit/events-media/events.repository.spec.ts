@@ -25,7 +25,10 @@ describe('EventsRepository (US-03, US-06)', () => {
     expect(query).toContain('can_access_camera($2, camera.id)');
     expect(query).toContain('shares_camera_household($2, e.wellness_owner_user_id)');
     expect(query).not.toContain('error_message');
-    expect(query).not.toContain('recipient_user_id');
+    expect(query).toContain('LEFT JOIN users recipient ON recipient.id=n.recipient_user_id');
+    expect(query).toContain('recipient.full_name');
+    expect(query).not.toContain("'recipient_user_id'");
+    expect(query).not.toContain("'recipientUserId'");
     expect(args).toEqual(['event-1', 'actor-1']);
   });
 

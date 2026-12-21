@@ -44,10 +44,12 @@ export class AccountService {
       if (!nextPhone) {
         await client.query('DELETE FROM user_phone_alert_settings WHERE user_id=$1', [userId]);
       } else {
-        await client.query('UPDATE user_phone_alert_settings SET phone=$2 WHERE user_id=$1', [
-          userId,
-          nextPhone,
-        ]);
+        await client.query(
+          `UPDATE user_phone_alert_settings SET phone=$2,
+          registration_id=CASE WHEN phone<>$2 THEN gen_random_uuid() ELSE registration_id END
+          WHERE user_id=$1`,
+          [userId, nextPhone],
+        );
       }
     });
     return this.get(userId);

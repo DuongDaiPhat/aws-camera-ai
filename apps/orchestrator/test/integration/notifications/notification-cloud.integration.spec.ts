@@ -1206,7 +1206,7 @@ describe('cloud notifications in PostgreSQL', () => {
     });
   });
 
-  it('authorizes an eVoice call for the first verified Staging contact and stores the provider ID', async () => {
+  it('authorizes an eVoice call from the personal settings and stores the provider ID', async () => {
     const testPhone = '+84901234567';
     const cloud = service({
       APP_ENV: 'staging',
@@ -1214,42 +1214,105 @@ describe('cloud notifications in PostgreSQL', () => {
       EVOICE_TEMPLATE_ID: 'test-template',
       EVOICE_TEST_PHONE: testPhone,
     });
-    await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [
-      contact,
-      testPhone,
-    ]);
-    try {
-      await allow('CONNECT_CALL', `contact:${contact}`, testPhone);
-      const job = await createJob(cloud, 'CONNECT_CALL');
-      await pool.query(
-        "UPDATE events SET status='ESCALATED',event_type='FALL_DETECTED',detected_at=$2 WHERE id=$1",
-        [job.request.eventId, '2026-12-06T13:15:00Z'],
-      );
-      const grant = await claimAttempt(cloud, job);
-      expect(grant).toMatchObject({
-        mode: 'REAL',
-        delivery: {
-          destination: testPhone,
-          recipientRef: `contact:${contact}`,
-          evoice: {
-            templateId: 'test-template',
-            variables: ['dấu hiệu té ngã', 'Fixture', expect.stringContaining('20:15')],
-          },
+    const settings = new PhoneNotificationSettingsService(db);
+    await settings.set(owner, { phone: testPhone, callEnabled: true, smsEnabled: false });
+    const job = await createJob(cloud, 'CONNECT_CALL');
+    await pool.query(
+      "UPDATE events SET status='ESCALATED',event_type='FALL_DETECTED',detected_at=$2 WHERE id=$1",
+      [job.request.eventId, '2026-12-06T13:15:00Z'],
+    );
+    const grant = await claimAttempt(cloud, job);
+    expect(grant).toMatchObject({
+      mode: 'REAL',
+      delivery: {
+        destination: testPhone,
+        recipientRef: `user:${owner}`,
+        evoice: {
+          templateId: 'test-template',
+          variables: ['dấu hiệu té ngã', 'Fixture', expect.stringContaining('20:15')],
         },
+      },
+    });
+    const accepted = outcome(job.id, job.request.eventId, grant.attemptId, {
+      status: 'PROVIDER_ACCEPTED',
+      providerCalled: true,
+      providerId: 'evoice-call-id',
+    });
+    await cloud.cacheResult(job.id, accepted);
+    await cloud.applyResult(accepted);
+    expect(await state(job.id)).toMatchObject({
+      status: 'SENT',
+      provider_message_id: 'evoice-call-id',
+    });
+    expect(await cloud.claim(job.id, job.request)).toMatchObject({ reason: 'ALREADY_SENT' });
+  });
+
+  it('uses only opted-in members with camera access and invalidates queued calls after settings change', async () => {
+    const viewer = randomUUID();
+    const testPhone = '+84901234567';
+    const otherPhone = '+84901234568';
+    const settings = new PhoneNotificationSettingsService(db);
+    const cloud = service({
+      APP_ENV: 'staging',
+      NOTIFICATION_VOICE_PROVIDER: 'evoice',
+      EVOICE_TEMPLATE_ID: 'test-template',
+      EVOICE_TEST_PHONES: `${testPhone},${otherPhone}`,
+    });
+    await pool.query(
+      `INSERT INTO users(id,email,password_hash,full_name,role,household_owner_id)
+      VALUES($1,'voice-no-access@example.test','hash','Viewer','VIEWER',$2)`,
+      [viewer, owner],
+    );
+    try {
+      await settings.set(owner, { phone: testPhone, callEnabled: true, smsEnabled: false });
+      await settings.set(viewer, { phone: otherPhone, callEnabled: true, smsEnabled: false });
+      await settings.set(foreignUser, { phone: otherPhone, callEnabled: true, smsEnabled: false });
+      const job = await createJob(cloud, 'CONNECT_CALL');
+      await pool.query("UPDATE events SET status='ESCALATED' WHERE id=$1", [job.request.eventId]);
+      const recipients = await pool.query(
+        'SELECT recipient_user_id FROM notifications WHERE event_id=$1',
+        [job.request.eventId],
+      );
+      expect(recipients.rows).toEqual([{ recipient_user_id: owner }]);
+      // Switching off and back on rotates the registration; the old job cannot call.
+      await settings.set(owner, { callEnabled: false, smsEnabled: false });
+      await settings.set(owner, { callEnabled: true, smsEnabled: false });
+      expect(await claimAttempt(cloud, job)).toMatchObject({
+        mode: 'DRY_RUN',
+        reason: 'BLOCKED_PROVIDER',
       });
-      const accepted = outcome(job.id, job.request.eventId, grant.attemptId, {
-        status: 'PROVIDER_ACCEPTED',
-        providerCalled: true,
-        providerId: 'evoice-call-id',
+
+      await pool.query(
+        'INSERT INTO camera_access_grants(user_id,camera_id,can_live,can_playback) VALUES($1,$2,true,false)',
+        [viewer, camera],
+      );
+      // Two members using the same number receive a single call.
+      await settings.set(viewer, { phone: testPhone, callEnabled: true, smsEnabled: false });
+      const duplicate = await createJob(cloud, 'CONNECT_CALL');
+      expect(
+        (
+          await pool.query('SELECT id FROM notifications WHERE event_id=$1', [
+            duplicate.request.eventId,
+          ])
+        ).rowCount,
+      ).toBe(1);
+      await settings.set(owner, { phone: null, callEnabled: false, smsEnabled: false });
+      await settings.set(viewer, { phone: otherPhone, callEnabled: false, smsEnabled: false });
+      // Existing emergency-contact records are not used as an automatic fallback.
+      await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [
+        contact,
+        testPhone,
+      ]);
+      await allow('CONNECT_CALL', `contact:${contact}`, testPhone);
+      const off = await createJob(cloud, 'CONNECT_CALL');
+      await pool.query("UPDATE events SET status='ESCALATED' WHERE id=$1", [off.request.eventId]);
+      expect(await claimAttempt(cloud, off)).toMatchObject({
+        mode: 'DRY_RUN',
+        reason: 'BLOCKED_PROVIDER',
       });
-      await cloud.cacheResult(job.id, accepted);
-      await cloud.applyResult(accepted);
-      expect(await state(job.id)).toMatchObject({
-        status: 'SENT',
-        provider_message_id: 'evoice-call-id',
-      });
-      expect(await cloud.claim(job.id, job.request)).toMatchObject({ reason: 'ALREADY_SENT' });
     } finally {
+      await pool.query('DELETE FROM events WHERE camera_id=$1', [camera]);
+      await pool.query('DELETE FROM users WHERE id=$1', [viewer]);
       await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [contact, phone]);
     }
   });
@@ -1259,11 +1322,10 @@ describe('cloud notifications in PostgreSQL', () => {
     ['ANSWERED_NO_INPUT', 'ESCALATED', 0],
     ['NO_ANSWER_OR_FAILED', 'ESCALATED', 0],
   ])(
-    'fans out to three verified contacts and reconciles %s',
+    'fans out to three opted-in household members and reconciles %s',
     async (callOutcome, eventStatus, confirmationCount) => {
-      const third = randomUUID();
+      const members = [owner, randomUUID(), randomUUID()];
       const numbers = ['+84901234567', '+84901234568', '+84901234569'];
-      const contacts = [contact, alternateContact, third];
       const settings = {
         APP_ENV: 'staging',
         NOTIFICATION_VOICE_PROVIDER: 'evoice',
@@ -1273,27 +1335,34 @@ describe('cloud notifications in PostgreSQL', () => {
       const cloud = service(settings);
       let testedEvent: string | undefined;
       await pool.query(
-        `INSERT INTO emergency_contacts(id,owner_user_id,name,phone_e164,is_verified,priority_order)
-       VALUES ($1,$2,'Third contact',$3,true,3)`,
-        [third, owner, numbers[2]],
+        `INSERT INTO users(id,email,password_hash,full_name,role,household_owner_id)
+        VALUES ($1,'voice-member1@example.test','hash','Member one','CAREGIVER',$3),
+               ($2,'voice-member2@example.test','hash','Member two','VIEWER',$3)`,
+        [members[1], members[2], owner],
+      );
+      await pool.query(
+        'INSERT INTO camera_access_grants(user_id,camera_id,can_live,can_playback) VALUES($1,$2,true,true)',
+        [members[2], camera],
       );
       try {
-        for (const [index, id] of contacts.entries()) {
-          await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [
-            id,
-            numbers[index],
-          ]);
-          await allow('CONNECT_CALL', `contact:${id}`, numbers[index]);
+        const personal = new PhoneNotificationSettingsService(
+          db,
+          new ConfigService({ NOTIFICATION_DRIVER: 'sqs', ...settings }),
+        );
+        for (const [index, id] of members.entries()) {
+          expect(
+            await personal.set(id, { phone: numbers[index], callEnabled: true, smsEnabled: false }),
+          ).toMatchObject({ callAvailable: true, callEnabled: true });
         }
         const job = await createJob(cloud, 'CONNECT_CALL');
         testedEvent = job.request.eventId;
         await pool.query("UPDATE events SET status='ESCALATED' WHERE id=$1", [job.request.eventId]);
-        const { rows } = await pool.query<{ id: string; emergency_contact_id: string }>(
-          "SELECT id,emergency_contact_id FROM notifications WHERE event_id=$1 AND channel='CONNECT_CALL'",
+        const { rows } = await pool.query<{ id: string; recipient_user_id: string }>(
+          "SELECT id,recipient_user_id FROM notifications WHERE event_id=$1 AND channel='CONNECT_CALL'",
           [job.request.eventId],
         );
         expect(rows).toHaveLength(3);
-        expect(rows.map((row) => row.emergency_contact_id).sort()).toEqual([...contacts].sort());
+        expect(rows.map((row) => row.recipient_user_id).sort()).toEqual([...members].sort());
         const granted = await Promise.all(
           rows.map((row) => cloud.claim(row.id, { ...job.request, claimId: row.id })),
         );
@@ -1324,13 +1393,20 @@ describe('cloud notifications in PostgreSQL', () => {
           job.request.eventId,
         ]);
         expect(result.rows).toEqual([{ status: eventStatus }]);
+        const history = await new EventsRepository(pool).listEventNotifications(
+          job.request.eventId,
+          owner,
+        );
+        expect(history?.data.map((item) => item.recipientName).sort()).toEqual(
+          ['Member one', 'Member two', 'Owner'].sort(),
+        );
+        expect(history?.data.every((item) => item.callOutcome === callOutcome)).toBe(true);
         const confirmations = await pool.query(
-          "SELECT emergency_contact_id FROM confirmations WHERE event_id=$1 AND phase='EMERGENCY' AND is_authoritative",
+          "SELECT user_id FROM confirmations WHERE event_id=$1 AND phase='EMERGENCY' AND is_authoritative",
           [job.request.eventId],
         );
         expect(confirmations.rows).toHaveLength(confirmationCount);
-        if (confirmationCount)
-          expect(contacts).toContain(confirmations.rows[0].emergency_contact_id);
+        if (confirmationCount) expect(members).toContain(confirmations.rows[0].user_id);
         expect(
           (
             await pool.query(
@@ -1358,11 +1434,7 @@ describe('cloud notifications in PostgreSQL', () => {
         expect(lookup).toHaveBeenCalledTimes(3);
       } finally {
         if (testedEvent) await pool.query('DELETE FROM events WHERE id=$1', [testedEvent]);
-        await pool.query('DELETE FROM emergency_contacts WHERE id=$1', [third]);
-        await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=ANY($1::uuid[])', [
-          contacts.slice(0, 2),
-          phone,
-        ]);
+        await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [members.slice(1)]);
       }
     },
   );

@@ -292,6 +292,39 @@ describe('notification-delivery (readDelivery & dryRunDelivery)', () => {
       expect(result.delivery).not.toHaveProperty('instanceId');
     });
 
+    it('reads the personal phone registration for an opted-in household user', async () => {
+      const client = route();
+      const result = await readDelivery(
+        client,
+        {
+          ...job,
+          emergency_contact_id: null,
+          recipient_registration_id: 'registration-one',
+          cloud_contact_required: false,
+        },
+        config,
+      );
+      expect(result.delivery).toMatchObject({
+        destination: phone,
+        recipientRef: `user:${job.recipient_user_id}`,
+      });
+      expect(client.query).toHaveBeenCalledWith(
+        expect.stringContaining('user_phone_alert_settings'),
+        [job.recipient_user_id, job.camera_id, 'registration-one'],
+      );
+      const unavailable = await readDelivery(
+        makeClient([{ rows: [] }]),
+        {
+          ...job,
+          emergency_contact_id: null,
+          recipient_registration_id: 'registration-one',
+          cloud_contact_required: false,
+        },
+        config,
+      );
+      expect(unavailable.recipientKey).toBeNull();
+    });
+
     it('uses the camera and a generic incident label when needed', async () => {
       const result = await readDelivery(
         route(),

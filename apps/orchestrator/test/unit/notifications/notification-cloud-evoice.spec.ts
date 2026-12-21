@@ -196,7 +196,7 @@ describe('eVoice callbacks and result polling', () => {
       expect(sql).toHaveBeenCalledTimes(rowCount === 1 ? 7 : 4);
       if (rowCount) {
         expect(sql.mock.calls[4][0]).toContain("status='CLOSED'");
-        expect(sql.mock.calls[5][1]).toEqual(['event', 'contact', 'A', 'notification-one']);
+        expect(sql.mock.calls[5][1]).toEqual(['event', 'contact', 'A', 'notification-one', null]);
         expect(sql.mock.calls[6][0]).toContain("status='CONFIRMED'");
       }
     },
@@ -229,8 +229,11 @@ describe('eVoice fan-out', () => {
     expectedEventVersion: 2,
     channel: 'CONNECT_CALL' as const,
   };
-  it.each([0, 1, 3])('creates independent jobs for %s selected contacts', async (count) => {
-    const contacts = Array.from({ length: count }, (_, i) => ({ id: `contact-${i}` }));
+  it.each([0, 1, 3])('creates independent jobs for %s opted-in members', async (count) => {
+    const contacts = Array.from({ length: count }, (_, i) => ({
+      id: `member-${i}`,
+      registration_id: `registration-${i}`,
+    }));
     const query = jest
       .fn()
       .mockResolvedValueOnce({ rows: contacts })
@@ -240,7 +243,11 @@ describe('eVoice fan-out', () => {
       '+84901234567',
     ]);
     expect(query.mock.calls[0][1]).toEqual(['owner', ['+84901234567'], 'event', 3]);
-    expect(query.mock.calls[1][1]).toEqual(['one', contacts[0]?.id ?? null]);
+    expect(query.mock.calls[1][1]).toEqual([
+      'one',
+      contacts[0]?.id ?? null,
+      contacts[0]?.registration_id ?? null,
+    ]);
     expect(result.map((call) => call.notificationId)).toEqual(
       count === 3 ? ['one', 'two', 'three'] : ['one'],
     );

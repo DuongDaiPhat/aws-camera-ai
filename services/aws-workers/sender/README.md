@@ -63,7 +63,8 @@ nhau, luồng không chuyển sang một nhà cung cấp khác để gọi lại
 Sender sử dụng Region của release Staging, hiện là `ap-southeast-1`. Lambda cần
 kết nối HTTPS ra `voiceapi.esms.vn` và dùng cùng cơ chế claim nội bộ, SQS job
 và Results Queue hiện có. eVoice xác thực bằng khóa riêng, luồng này không cần
-thêm IAM action. Cần chạy migration `0031_evoice_call_results.sql` trước khi
+thêm IAM action. Cần chạy migration `0031_evoice_call_results.sql` và
+`0032_evoice_personal_recipients.sql` trước khi
 triển khai orchestrator mới. Khi đổi nhà cung cấp hoặc
 quay lại phiên bản trước, tạm dừng gửi cuộc gọi, đối chiếu các job chưa rõ kết quả
 rồi đồng bộ cấu hình hai bên trước khi bật lại.
@@ -76,12 +77,13 @@ thời điểm xảy ra theo giờ Việt Nam. Ví dụ mẫu cho kịch bản t
 trước khi bật gửi thật. Tài liệu provider mô tả
 [`MakeCallTemplate_V2` và `GetSendStatus`](https://esms.vn/SMSApi/ApiDetail).
 
-1. Dùng hỗ trợ viên và dữ liệu sự kiện thử trên Staging. Đặt số thử làm liên hệ
-   khẩn cấp ưu tiên đầu tiên, xác minh và bật liên hệ, rồi khai báo route
-   `CONNECT_CALL` cho đúng chủ thiết bị, liên hệ và số đó. Đặt `topic_arn` của
-   route bằng `NULL`. Sender dùng mẫu cấu hình sẵn, chỉ gọi số được cấp quyền
-   trong claim và trùng khớp với cấu hình Staging. Khi nghiệm thu ba người,
-   cấp ba route riêng cho ba liên hệ đã xác minh và cấu hình ba số trong
+1. Dùng các tài khoản thành viên cùng hộ và dữ liệu sự kiện thử trên Staging.
+   Mỗi thành viên đăng nhập, mở Cài đặt > Kênh nhận cảnh báo cá nhân > Cuộc gọi và SMS,
+   bật nhận cuộc gọi và lưu số thử của mình. Các thành viên phải có quyền xem camera.
+   Backend lấy số từ `user_phone_alert_settings`, lọc trùng số và kiểm tra lại
+   đăng ký khi claim. Không cần tạo route `CONNECT_CALL` riêng cho số cá nhân.
+   Sender chỉ gọi số được cấp quyền trong claim và trùng khớp với cấu hình Staging.
+   Khi nghiệm thu ba người, cấu hình ba số thử đã đồng ý trong
    `EVOICE_TEST_PHONES`. Cấp ít nhất ba lượt thực thi Sender đồng thời và
    batch size 1 cho SQS mapping, xác nhận eVoice có ba kênh thoại.
 2. Triển khai orchestrator và ZIP Sender, chạy thử luồng với dry-run trước.

@@ -1323,6 +1323,7 @@ truy vấn cụ thể biện minh.
 | `cloud_notification_attempts_limit_idx`    | Tra cap/cooldown theo recipient_key/channel/claimed_at, chỉ REAL                | US-26            |
 | `cloud_notification_cached_outcome_id_idx` | Tra outcome ID trong cached_result của job notification; index này không UNIQUE | US-26            |
 | `cloud_notification_routes_topic_arn_key`  | UNIQUE topic, không chia sẻ topic giữa nhiều route có topic ARN                 | US-26            |
+| `evoice_event_user_once_idx`               | UNIQUE mỗi sự kiện và tài khoản đăng ký nhận cuộc gọi eVoice cá nhân            | US-27            |
 | `idx_playback_frames_expiry`               | Dọn metadata khung hình theo observed_at                                        | Camera playback  |
 
 ---

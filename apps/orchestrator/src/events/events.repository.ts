@@ -592,7 +592,9 @@ export class EventsRepository {
          SELECT jsonb_agg(jsonb_build_object(
            'id', n.id, 'channel', n.channel, 'status', n.status,
            'escalationLevel', n.escalation_level, 'attemptCount', n.attempt_count,
-           'recipientName', ec.name, 'callOutcome', voice.outcome,
+           'recipientName', COALESCE(ec.name, CASE WHEN n.channel='CONNECT_CALL'
+             AND n.payload->>'recipientRegistrationId' IS NOT NULL THEN recipient.full_name END),
+           'callOutcome', voice.outcome,
            'errorCode', COALESCE(n.error_code, CASE
              WHEN n.status = 'PENDING' AND n.delivery_driver = 'sqs' AND j.status = 'FAILED'
              THEN 'UNCERTAIN' END), 'sentAt', n.sent_at, 'confirmedAt', n.confirmed_at,
@@ -602,6 +604,7 @@ export class EventsRepository {
          LEFT JOIN cloud_jobs j ON j.id = n.id AND j.kind = 'notification.job'
          LEFT JOIN evoice_call_results voice ON voice.notification_id=n.id
          LEFT JOIN emergency_contacts ec ON ec.id=n.emergency_contact_id
+         LEFT JOIN users recipient ON recipient.id=n.recipient_user_id
          WHERE n.event_id = e.id
        ), '[]'::jsonb) AS data
        FROM events e

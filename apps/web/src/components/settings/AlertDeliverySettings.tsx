@@ -100,12 +100,7 @@ function PhoneSettingsForm() {
         >
           <label className={styles.viewerToggleRow}>
             <span>Nhận cuộc gọi cảnh báo</span>
-            <input
-              name="call"
-              type="checkbox"
-              defaultChecked={state.callEnabled}
-              disabled={busy || (!state.callAvailable && !state.callEnabled)}
-            />
+            <input name="call" type="checkbox" defaultChecked={state.callEnabled} disabled={busy} />
           </label>
           <label className={styles.viewerToggleRow}>
             <span>Nhận SMS cảnh báo</span>
@@ -129,6 +124,11 @@ function PhoneSettingsForm() {
           </label>
           <p className={styles.viewerHint}>
             Nhập số điện thoại (hỗ trợ 0... hoặc +84...). Để trống và bấm lưu để xóa số điện thoại.
+          </p>
+          <p className={styles.viewerHint}>
+            Khi sự kiện của camera bạn được quyền xem chuyển sang leo thang, hệ thống có thể gọi đến
+            số đã đăng ký nếu bạn bật nhận cuộc gọi. Môi trường Staging chỉ gọi các số thử đã được
+            cấp quyền.
           </p>
           <button type="submit" disabled={busy}>
             Lưu cài đặt điện thoại
@@ -174,7 +174,7 @@ function PhoneSettingsForm() {
         )}
         <p role="status">
           {state.status === 'VERIFIED'
-            ? `Đã xác minh ${state.phone}`
+            ? `Đã lưu số điện thoại ${state.phone}`
             : state.status === 'PENDING'
               ? 'Chờ xác minh số điện thoại'
               : 'Đã tắt cảnh báo qua điện thoại'}

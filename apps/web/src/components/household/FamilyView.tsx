@@ -411,8 +411,8 @@ export function FamilyView() {
                   <Phone size={19} /> Liên hệ khẩn cấp
                 </h3>
                 <p>
-                  Tối đa 3 liên hệ, theo thứ tự ưu tiên. Gọi điện tự động cần kênh điện thoại được
-                  triển khai và xác minh.
+                  Tối đa 3 liên hệ cho kênh liên hệ khẩn cấp cũ. Với eVoice, mỗi thành viên tự đăng
+                  ký số nhận cuộc gọi tại Cài đặt, mục Kênh nhận cảnh báo cá nhân.
                 </p>
               </div>
               <button disabled={busy || data.contacts.length >= 3} onClick={() => setContact(null)}>

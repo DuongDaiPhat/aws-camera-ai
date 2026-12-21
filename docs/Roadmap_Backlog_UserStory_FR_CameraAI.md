@@ -625,13 +625,13 @@ Dry-run làm trước khi cấp quyền provider; SNS MessageId không chứng m
 
 ---
 ### US-27 · Gọi điện tự động qua eVoice · SHOULD · 3 SP
-**Là** liên hệ khẩn cấp (P4), **tôi muốn** nhận cuộc gọi tự động khi có chuyện nghiêm trọng, **để** biết mà chạy sang.
+**Là** thành viên gia đình, **tôi muốn** tự cấu hình số điện thoại và nhận cuộc gọi tự động khi có chuyện nghiêm trọng, **để** biết mà chạy sang.
 
 ```
-Given  một sự kiện chuyển sang ESCALATED
-When   kênh eVoice được bật
-Then   hệ thống gửi đồng thời yêu cầu gọi cho tối đa ba liên hệ
-       khẩn cấp hợp lệ, theo thứ tự ưu tiên khi chọn người nhận
+Given  các thành viên cùng hộ đã bật nhận cuộc gọi tại Kênh nhận cảnh báo cá nhân
+When   sự kiện của camera họ được quyền xem chuyển sang ESCALATED và eVoice được bật
+Then   hệ thống gửi đồng thời yêu cầu gọi cho tối đa ba số hợp lệ, không gọi trùng số;
+       kiểm tra lại quyền truy cập, lựa chọn bật/tắt và đăng ký trước khi gửi
 
 Given  cuộc gọi được nhận
 When   người nghe máy
