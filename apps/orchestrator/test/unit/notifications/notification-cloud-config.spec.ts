@@ -6,6 +6,7 @@ describe('notification cloud configuration', () => {
     expect(readNotificationConfig(new ConfigService({}))).toMatchObject({
       driver: 'local',
       dryRun: true,
+      voiceProvider: 'connect',
       cap: 5,
       cooldown: 60,
       lease: 120,
@@ -21,6 +22,7 @@ describe('notification cloud configuration', () => {
     [{ NOTIFICATION_DRIVER: 'cloud' }, 'NOTIFICATION_DRIVER'],
     [{ SENDER_DRY_RUN: 'sometimes' }, 'SENDER_DRY_RUN'],
     [{ SNS_SMS_ENABLED: '1' }, 'SNS_SMS_ENABLED'],
+    [{ NOTIFICATION_VOICE_PROVIDER: 'unknown' }, 'NOTIFICATION_VOICE_PROVIDER'],
     [{ SENDER_NOTIFICATION_CAP: '1.2' }, 'SENDER_NOTIFICATION_CAP'],
     [{ SENDER_NOTIFICATION_CAP: '9007199254740992' }, 'SENDER_NOTIFICATION_CAP'],
     [{ SENDER_NOTIFICATION_CAP: '0' }, 'SENDER_NOTIFICATION_CAP'],

@@ -2826,6 +2826,12 @@ export interface components {
       instanceId?: string;
       contactFlowId?: string;
       sourcePhoneNumber?: string;
+      /** @description eVoice template and Vietnamese variables for an authorized Staging voice call. */
+      evoice?: {
+        templateId: string;
+        /** @description Event type, location, and local event time, in that order. */
+        variables: string[];
+      };
     };
     NotificationClaimed: {
       /** Format: uuid */

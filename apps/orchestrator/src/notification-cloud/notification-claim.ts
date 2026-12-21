@@ -49,7 +49,8 @@ export async function claimNotification(
     rows: [job],
   } = await client.query<ClaimJobRow>(
     `${notificationJobSelect},
-       e.status AS event_status, e.version AS event_version, e.camera_id,
+       e.status AS event_status, e.event_type, e.detected_at, e.version AS event_version,
+       e.camera_id, c.name AS camera_name, z.name AS zone_name,
        d.owner_user_id AS current_owner, n.recipient_user_id, n.emergency_contact_id,
        n.payload->>'recipientRegistrationId' AS recipient_registration_id,
        n.payload @> '{"cloudContactRequired":true}'::jsonb AS cloud_contact_required,
@@ -58,6 +59,7 @@ export async function claimNotification(
      FROM cloud_jobs j JOIN notifications n ON n.id = j.id
      JOIN events e ON e.id = n.event_id
      LEFT JOIN cameras c ON c.id = e.camera_id LEFT JOIN devices d ON d.id = c.device_id
+     LEFT JOIN zones z ON z.id = e.zone_id AND z.camera_id = e.camera_id
      LEFT JOIN cloud_notification_claim_decisions decision ON decision.notification_id = j.id
      JOIN cloud_transport_mode mode ON mode.singleton
      WHERE j.id = $1 AND j.kind = 'notification.job' AND j.envelope IS NOT NULL

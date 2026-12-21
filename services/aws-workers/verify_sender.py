@@ -15,10 +15,12 @@ def main():
     coverage = Coverage(
         data_file=None,
         branch=True,
-        include=[str(root / "sender" / "handler.py")],
+        include=[str(root / "sender" / name) for name in ("handler.py", "evoice.py")],
     )
     with coverage.collect():
-        suite = unittest.defaultTestLoader.discover(str(root / "sender"), pattern="test_*.py")
+        suite = unittest.defaultTestLoader.discover(
+            str(root / "sender"), pattern="test_*.py"
+        )
         result = unittest.TextTestRunner().run(suite)
     if not result.wasSuccessful():
         return 1

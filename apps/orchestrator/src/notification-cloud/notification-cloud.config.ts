@@ -22,6 +22,10 @@ export function readNotificationConfig(config: ConfigService) {
     return Number(value);
   };
   const emailTopicPrefix = text('SNS_EMAIL_TOPIC_PREFIX_ARN');
+  const voiceProvider = text('NOTIFICATION_VOICE_PROVIDER') ?? 'connect';
+  if (voiceProvider !== 'connect' && voiceProvider !== 'evoice') {
+    throw new Error('NOTIFICATION_VOICE_PROVIDER must be connect or evoice');
+  }
   if (emailTopicPrefix) {
     const match =
       /^arn:aws:sns:([a-z0-9-]+):[0-9]{12}:argusai-(dev|staging|production)-incident-email-user-$/.exec(
@@ -42,6 +46,9 @@ export function readNotificationConfig(config: ConfigService) {
     topicArn: text('SNS_TOPIC_ARN'),
     emailTopicPrefix,
     smsEnabled: boolean('SNS_SMS_ENABLED', 'false'),
+    voiceProvider,
+    evoiceTemplateId: text('EVOICE_TEMPLATE_ID'),
+    evoiceTestPhone: text('EVOICE_TEST_PHONE'),
     connectInstanceId: text('CONNECT_INSTANCE_ID'),
     connectContactFlowId: text('CONNECT_CONTACT_FLOW_ID'),
     connectSourcePhoneNumber: text('CONNECT_SOURCE_PHONE_NUMBER'),

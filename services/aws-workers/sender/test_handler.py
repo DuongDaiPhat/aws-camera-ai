@@ -1,4 +1,5 @@
 import copy
+import io
 import json
 import os
 import unittest
@@ -6,6 +7,8 @@ from datetime import UTC
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request
 
 import handler
 from botocore.exceptions import ClientError, NoCredentialsError
@@ -295,6 +298,215 @@ class SenderTests(unittest.TestCase):
         self.delivery["contactFlowId"] = "other-flow"
         self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
         self.client.assert_called_once_with("sqs")
+
+    def configure_evoice(self):
+        self.phone_channel("CONNECT_CALL", "+84901234567")
+        self.delivery.update(
+            recipientRef="contact:staging-test",
+            message="[ArgusAI][STAGING] Test incident",
+            evoice={
+                "templateId": "test-template",
+                "variables": ["dấu hiệu té ngã", "Phòng khách", "20:15"],
+            },
+        )
+        os.environ.update(
+            APP_ENV="staging",
+            NOTIFICATION_VOICE_PROVIDER="evoice",
+            EVOICE_API_KEY="dummy-key",
+            EVOICE_SECRET_KEY="dummy-secret",
+            EVOICE_TEMPLATE_ID="test-template",
+            EVOICE_TEST_PHONE="+84901234567",
+        )
+        return self.start_patch(patch.object(handler.evoice.OPENER, "open"))
+
+    def test_evoice_persists_provider_id_and_replays_the_result_without_a_second_call(
+        self,
+    ):
+        opener = self.configure_evoice()
+        opener.return_value.__enter__.return_value.read.return_value = (
+            b'{"CodeResult": "100", "SMSID": " call-42 "}'
+        )
+        self.assert_outcome("PROVIDER_ACCEPTED", True, "call-42")
+        accepted = self.cached
+        self.trace.clear()
+        self.assertEqual(self.run_batch(self.job), {"batchItemFailures": []})
+        self.assertEqual(self.trace, ["GET", "SQS"])
+        self.assertEqual(self.cached, accepted)
+        opener.assert_called_once()
+        request = urlsplit(opener.call_args.args[0].full_url)
+        self.assertEqual(request.scheme, "https")
+        self.assertEqual(request.netloc, "voiceapi.esms.vn")
+        self.assertTrue(request.path.endswith("/MakeCallTemplate_V2"))
+        self.assertEqual(
+            parse_qs(request.query),
+            {
+                "ApiKey": ["dummy-key"],
+                "SecretKey": ["dummy-secret"],
+                "TemplateId": ["test-template"],
+                "Phone": ["0901234567"],
+                "VariableListStr": ["dấu hiệu té ngã||Phòng khách||20:15"],
+            },
+        )
+        self.connect.start_outbound_voice_contact.assert_not_called()
+
+    def test_evoice_never_retries_an_ambiguous_send(self):
+        opener = self.configure_evoice()
+        opener.side_effect = TimeoutError("Provider response timed out")
+        self.assert_outcome("UNCERTAIN", True, reason="PROVIDER_CALL_UNCERTAIN")
+        self.trace.clear()
+        self.assertEqual(self.run_batch(self.job), {"batchItemFailures": []})
+        self.assertEqual(self.trace, ["GET", "SQS"])
+        opener.assert_called_once()
+        self.connect.start_outbound_voice_contact.assert_not_called()
+
+    def test_evoice_known_rejection_is_failed(self):
+        opener = self.configure_evoice()
+        opener.return_value.__enter__.return_value.read.return_value = (
+            b'{"CodeResult":"103"}'
+        )
+        self.assert_outcome("FAILED", True, reason="BLOCKED_PROVIDER")
+        opener.assert_called_once()
+
+    def test_evoice_rejects_unapproved_destination(self):
+        opener = self.configure_evoice()
+        self.delivery["destination"] = "+84905559999"
+        self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
+        opener.assert_not_called()
+
+    def test_evoice_timeout_is_configured_within_sender_budget(self):
+        opener = self.configure_evoice()
+        os.environ["EVOICE_HTTP_TIMEOUT_SECONDS"] = "2"
+        opener.return_value.__enter__.return_value.read.return_value = (
+            b'{"CodeResult":"100","SMSID":"call-42"}'
+        )
+        self.assert_outcome("PROVIDER_ACCEPTED", True, "call-42")
+        self.assertEqual(opener.call_args.kwargs["timeout"], 2)
+
+    def test_evoice_rejects_invalid_timeouts_before_calling_provider(self):
+        opener = self.configure_evoice()
+        for value in ("bad", "0", "5"):
+            with self.subTest(value=value):
+                os.environ["EVOICE_HTTP_TIMEOUT_SECONDS"] = value
+                with self.assertRaises(handler.evoice.EVoiceConfigError):
+                    handler.evoice.request_fields(
+                        self.delivery,
+                        destination=self.delivery["destination"],
+                        environment="staging",
+                    )
+        opener.assert_not_called()
+
+    def test_evoice_requires_a_matching_template_and_credentials(self):
+        opener = self.configure_evoice()
+        cases = (
+            {"EVOICE_TEMPLATE_ID": "different-template"},
+            {"EVOICE_API_KEY": ""},
+            {"EVOICE_SECRET_KEY": ""},
+        )
+        for overrides in cases:
+            with (
+                self.subTest(setting=next(iter(overrides))),
+                patch.dict(os.environ, overrides),
+            ):
+                self.assertEqual(
+                    handler.deliver(self.claim, self.job["payload"], None),
+                    ("FAILED", False, None, "BLOCKED_PROVIDER"),
+                )
+        opener.assert_not_called()
+
+    def test_evoice_unrecognizable_acceptance_requires_reconciliation(self):
+        opener = self.configure_evoice()
+        for body in (
+            b'{"CodeResult":"100"}',
+            b'{"CodeResult":"100","SMSID":"..."}',
+            b"[]",
+        ):
+            with self.subTest(body=body):
+                opener.return_value.__enter__.return_value.read.return_value = body
+                self.assertEqual(
+                    handler.deliver(self.claim, self.job["payload"], None),
+                    ("UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN"),
+                )
+
+    def test_evoice_does_not_follow_redirects_with_voice_credentials(self):
+        request = Request(handler.evoice.VOICE_API + "GetSendStatus?SecretKey=dummy")
+        with self.assertRaisesRegex(ValueError, "redirects are not allowed"):
+            handler.evoice.NoRedirect().redirect_request(
+                request, MagicMock(), 302, "Found", {}, "https://example.invalid"
+            )
+
+    def test_evoice_lookup_rejects_invalid_id_and_unusable_provider_status(self):
+        opener = self.configure_evoice()
+        with self.assertRaisesRegex(ValueError, "Invalid eVoice call ID"):
+            handler.evoice.read_status("a+b")
+        opener.assert_not_called()
+
+        for body, reason in (
+            (b"x" * (handler.evoice.MAX_RESPONSE_BYTES + 1), "exceeded size limit"),
+            (b'{"CodeResponse":"101"}', "status is unavailable"),
+        ):
+            with self.subTest(reason=reason):
+                opener.return_value.__enter__.return_value.read.return_value = body
+                with self.assertRaisesRegex(ValueError, reason):
+                    handler.evoice.read_status("call-42")
+
+    def test_evoice_never_dials_114_even_if_configured(self):
+        opener = self.configure_evoice()
+        os.environ["EVOICE_TEST_PHONE"] = "114"
+        self.delivery["destination"] = "114"
+        self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
+        opener.assert_not_called()
+
+    def test_evoice_claim_never_falls_back_to_connect_when_configurations_disagree(
+        self,
+    ):
+        opener = self.configure_evoice()
+        del os.environ["NOTIFICATION_VOICE_PROVIDER"]
+        self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
+        opener.assert_not_called()
+        self.connect.start_outbound_voice_contact.assert_not_called()
+
+    def test_evoice_status_lookup_does_not_start_a_call(self):
+        opener = self.configure_evoice()
+        opener.return_value.__enter__.return_value.read.return_value = (
+            b'{"CodeResponse":"100","callstatus":"NOANSWERED","callduration":0}'
+        )
+        self.assertEqual(
+            handler.evoice.read_status("call-42"),
+            {
+                "providerId": "call-42",
+                "status": "NOT_ANSWERED_OR_FAILED",
+                "durationSeconds": 0,
+            },
+        )
+        request = urlsplit(opener.call_args.args[0].full_url)
+        self.assertTrue(request.path.endswith("/GetSendStatus"))
+        self.assertEqual(parse_qs(request.query)["ReferenceId"], ["call-42"])
+
+    def test_evoice_status_cli_prints_only_verified_result_and_hides_provider_errors(
+        self,
+    ):
+        opener = self.configure_evoice()
+        opener.return_value.__enter__.return_value.read.return_value = (
+            b'{"CodeResponse":"100","callstatus":"ANSWERED","callduration":18}'
+        )
+        with (
+            patch("sys.argv", ["evoice.py", "call-42"]),
+            patch("sys.stdout", new=io.StringIO()) as output,
+        ):
+            handler.evoice.main()
+            self.assertEqual(
+                json.loads(output.getvalue()),
+                {"providerId": "call-42", "status": "ANSWERED", "durationSeconds": 18},
+            )
+        opener.side_effect = OSError("URL contained a dummy secret")
+        with (
+            patch("sys.argv", ["evoice.py", "call-42"]),
+            patch("sys.stderr", new=io.StringIO()) as error,
+        ):
+            with self.assertRaises(SystemExit) as result:
+                handler.evoice.main()
+            self.assertEqual(result.exception.code, 1)
+            self.assertNotIn("dummy secret", error.getvalue())
 
     def test_expired_grant_cannot_call_provider(self):
         self.claim["leaseUntil"] = "2000-01-01T00:00:00Z"

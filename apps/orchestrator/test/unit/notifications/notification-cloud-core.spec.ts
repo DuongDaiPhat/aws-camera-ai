@@ -38,6 +38,9 @@ function makeConfig(overrides: Partial<NotificationConfig> = {}): NotificationCo
     topicArn: TOPIC,
     emailTopicPrefix: TOPIC_PREFIX,
     smsEnabled: true,
+    voiceProvider: 'connect',
+    evoiceTemplateId: undefined,
+    evoiceTestPhone: undefined,
     connectInstanceId: 'inst-1',
     connectContactFlowId: 'flow-1',
     connectSourcePhoneNumber: '+12025550102',
@@ -71,6 +74,10 @@ function makeJobRow(overrides: Partial<ClaimJobRow> = {}): ClaimJobRow {
     delivery_driver: 'sqs',
     status: 'PENDING',
     event_status: 'ESCALATED',
+    event_type: 'FALL_DETECTED',
+    detected_at: new Date('2026-12-06T13:15:00Z'),
+    camera_name: 'Camera phòng khách',
+    zone_name: null,
     event_version: 3,
     camera_id: CAMERA_ID,
     current_owner: OWNER_ID,
@@ -245,12 +252,82 @@ describe('notification-delivery (readDelivery & dryRunDelivery)', () => {
         instanceId: 'inst-1',
         contactFlowId: 'flow-1',
         sourcePhoneNumber: '+12025550102',
+        evoice: { templateId: 'test-template', variables: ['type', 'location', 'time'] },
       }),
     ).toEqual({
       channel: 'CONNECT_CALL',
       recipientRef: `contact:${CONTACT_ID}`,
       message: 'msg',
     });
+  });
+
+  describe('eVoice Staging contact', () => {
+    const phone = '+84909998888';
+    const job = makeJobRow({
+      channel: 'CONNECT_CALL',
+      emergency_contact_id: CONTACT_ID,
+      zone_name: 'Phòng khách | tầng một',
+    });
+    const config = makeConfig({
+      voiceProvider: 'evoice',
+      evoiceTemplateId: 'test-template',
+      evoiceTestPhone: phone,
+    });
+    const route = (destination = phone) =>
+      makeClient([{ rows: [{ destination, topic_arn: null }] }]);
+
+    it('authorizes template variables for the verified destination without Connect fields', async () => {
+      const result = await readDelivery(route(), job, config);
+      expect(result.recipientKey).toMatch(/^[a-f0-9]{64}$/);
+      expect(result.delivery).toMatchObject({
+        destination: phone,
+        recipientRef: `contact:${CONTACT_ID}`,
+        evoice: {
+          templateId: 'test-template',
+          variables: ['dấu hiệu té ngã', 'Phòng khách tầng một', expect.stringContaining('20:15')],
+        },
+      });
+      expect(result.delivery).not.toHaveProperty('instanceId');
+    });
+
+    it('uses the camera and a generic incident label when needed', async () => {
+      const result = await readDelivery(
+        route(),
+        { ...job, event_type: 'ANOTHER_INCIDENT', zone_name: null },
+        config,
+      );
+      expect(result.delivery.evoice?.variables.slice(0, 2)).toEqual([
+        'cảnh báo cần kiểm tra',
+        'Camera phòng khách',
+      ]);
+      const noLocation = await readDelivery(
+        route(),
+        { ...job, camera_name: null, zone_name: null },
+        config,
+      );
+      expect(noLocation.delivery.evoice?.variables[1]).toBe('khu vực theo dõi');
+    });
+
+    it.each([
+      ['production', phone, { environment: 'production' }, {}],
+      ['unconfigured template', phone, { evoiceTemplateId: undefined }, {}],
+      ['another mobile number', '+84905559999', {}, {}],
+      ['emergency service number', '114', { evoiceTestPhone: '114' }, {}],
+      ['non-contact recipient', phone, {}, { emergency_contact_id: null }],
+      ['un-escalated event', phone, {}, { event_status: 'NOTIFIED' }],
+    ] satisfies Array<[string, string, Partial<NotificationConfig>, Partial<ClaimJobRow>]>)(
+      'does not authorize eVoice or fall back to Connect for %s',
+      async (_scenario, destination, configOverride, jobOverride) => {
+        const result = await readDelivery(
+          route(destination),
+          { ...job, ...jobOverride },
+          { ...config, ...configOverride },
+        );
+        expect(result.recipientKey).toBeNull();
+        expect(result.delivery).not.toHaveProperty('destination');
+        expect(result.delivery).not.toHaveProperty('instanceId');
+      },
+    );
   });
 });
 

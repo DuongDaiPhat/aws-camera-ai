@@ -4645,6 +4645,18 @@ components:
         instanceId: { type: string }
         contactFlowId: { type: string }
         sourcePhoneNumber: { type: string }
+        evoice:
+          type: object
+          description: eVoice template and Vietnamese variables for an authorized Staging voice call.
+          required: [templateId, variables]
+          properties:
+            templateId: { type: string }
+            variables:
+              type: array
+              description: Event type, location, and local event time, in that order.
+              minItems: 3
+              maxItems: 3
+              items: { type: string }
 
     NotificationClaimed:
       type: object

@@ -11,6 +11,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import boto3
+import evoice
 from botocore.config import Config
 from botocore.exceptions import (
     BotoCoreError,
@@ -181,6 +182,17 @@ def provider_request(delivery, notice_id):
             "MessageId",
         )
 
+    if channel != "CONNECT_CALL":
+        raise BlockedProviderError
+    voice_provider = os.getenv("NOTIFICATION_VOICE_PROVIDER", "connect")
+    if voice_provider == "evoice":
+        fields = evoice.request_fields(
+            delivery, destination=destination, environment=env
+        )
+        return "evoice", "send_call", fields, "SMSID"
+    if voice_provider != "connect" or "evoice" in delivery:
+        raise BlockedProviderError
+
     instance = os.environ.get("CONNECT_INSTANCE_ID")
     flow = os.environ.get("CONNECT_CONTACT_FLOW_ID")
     source = os.environ.get("CONNECT_SOURCE_PHONE_NUMBER")
@@ -244,7 +256,7 @@ def deliver(claim, job, context):
         service, operation, fields, id_key = provider_request(
             delivery, job["notificationId"]
         )
-        provider = client(service)
+        provider = evoice if service == "evoice" else client(service)
         topic = fields.get("TopicArn")
         if personal_email_topic(topic):
             if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
@@ -252,7 +264,13 @@ def deliver(claim, job, context):
             if not sole_confirmed_email(provider, topic, delivery.get("destination")):
                 raise BlockedProviderError
         send = getattr(provider, operation)
-    except (BlockedProviderError, BotoCoreError, ClientError, KeyError):
+    except (
+        BlockedProviderError,
+        evoice.EVoiceConfigError,
+        BotoCoreError,
+        ClientError,
+        KeyError,
+    ):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
     # Client creation can take time, so check the lease again immediately before sending.
     if lease <= datetime.now(UTC):
@@ -271,6 +289,8 @@ def invoke_provider(send, fields, id_key):
             return "PROVIDER_ACCEPTED", True, provider_id, None
     except (NoCredentialsError, PartialCredentialsError, ParamValidationError):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
+    except evoice.EVoiceRejected:
+        return "FAILED", True, None, "BLOCKED_PROVIDER"
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") in DEFINITE_REJECTIONS:
             return "FAILED", True, None, "BLOCKED_PROVIDER"

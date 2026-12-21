@@ -1204,6 +1204,54 @@ describe('cloud notifications in PostgreSQL', () => {
     });
   });
 
+  it('authorizes an eVoice call for the first verified Staging contact and stores the provider ID', async () => {
+    const testPhone = '+84901234567';
+    const cloud = service({
+      APP_ENV: 'staging',
+      NOTIFICATION_VOICE_PROVIDER: 'evoice',
+      EVOICE_TEMPLATE_ID: 'test-template',
+      EVOICE_TEST_PHONE: testPhone,
+    });
+    await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [
+      contact,
+      testPhone,
+    ]);
+    try {
+      await allow('CONNECT_CALL', `contact:${contact}`, testPhone);
+      const job = await createJob(cloud, 'CONNECT_CALL');
+      await pool.query(
+        "UPDATE events SET status='ESCALATED',event_type='FALL_DETECTED',detected_at=$2 WHERE id=$1",
+        [job.request.eventId, '2026-12-06T13:15:00Z'],
+      );
+      const grant = await claimAttempt(cloud, job);
+      expect(grant).toMatchObject({
+        mode: 'REAL',
+        delivery: {
+          destination: testPhone,
+          recipientRef: `contact:${contact}`,
+          evoice: {
+            templateId: 'test-template',
+            variables: ['dấu hiệu té ngã', 'Fixture', expect.stringContaining('20:15')],
+          },
+        },
+      });
+      const accepted = outcome(job.id, job.request.eventId, grant.attemptId, {
+        status: 'PROVIDER_ACCEPTED',
+        providerCalled: true,
+        providerId: 'evoice-call-id',
+      });
+      await cloud.cacheResult(job.id, accepted);
+      await cloud.applyResult(accepted);
+      expect(await state(job.id)).toMatchObject({
+        status: 'SENT',
+        provider_message_id: 'evoice-call-id',
+      });
+      expect(await cloud.claim(job.id, job.request)).toMatchObject({ reason: 'ALREADY_SENT' });
+    } finally {
+      await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [contact, phone]);
+    }
+  });
+
   it('blocks automatic Connect without an eligible contact even with an owner and a foreign route', async () => {
     const cloud = service({
       CONNECT_INSTANCE_ID: 'instance',

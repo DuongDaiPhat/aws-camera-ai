@@ -5,6 +5,52 @@ import type { ClaimJobRow, Delivery } from './notification-cloud.types';
 
 type Route = { destination: string; topic_arn: string | null };
 
+const voiceLabels: Readonly<Record<string, string>> = {
+  FALL_DETECTED: 'dấu hiệu té ngã',
+  FIRE_SMOKE_DETECTED: 'dấu hiệu cháy hoặc khói',
+  RESTRICTED_ZONE: 'người đi vào vùng hạn chế',
+  UNKNOWN_PERSON: 'người chưa nhận diện',
+  PERSON_DETECTED: 'phát hiện có người',
+  WELLNESS_TIMEOUT: 'quá hạn xác nhận an toàn',
+};
+const vietnamMobile = /^\+84[35789]\d{8}$/;
+const maxVoiceLocationLength = 80;
+const voiceTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
+function evoiceDetails(
+  job: ClaimJobRow,
+  route: Route,
+  config: NotificationConfig,
+): Delivery['evoice'] | null {
+  if (
+    config.environment !== 'staging' ||
+    job.event_status !== 'ESCALATED' ||
+    !job.emergency_contact_id ||
+    !config.evoiceTemplateId ||
+    !vietnamMobile.test(route.destination) ||
+    route.destination !== config.evoiceTestPhone
+  ) {
+    return null;
+  }
+  const location =
+    (job.zone_name || job.camera_name || '')
+      .replace(/[|\s\p{Cc}]+/gu, ' ')
+      .trim()
+      .slice(0, maxVoiceLocationLength) || 'khu vực theo dõi';
+  return {
+    templateId: config.evoiceTemplateId,
+    variables: [
+      voiceLabels[job.event_type] ?? 'cảnh báo cần kiểm tra',
+      location,
+      voiceTime.format(job.detected_at).replace(/\s+/g, ' '),
+    ],
+  };
+}
+
 async function readPersonalRoute(client: PoolClient, job: ClaimJobRow): Promise<Route | undefined> {
   const scope = `WHERE user_id=$1 AND can_access_camera(user_id,$2)
     AND registration_id::text=$3 AND verified_at <= clock_timestamp()`;
@@ -76,6 +122,11 @@ export async function readDelivery(
     delivery.subject = `${prefix} New incident`;
   } else if (job.channel === 'SNS_SMS' && config.smsEnabled) {
     delivery.destination = route.destination;
+  } else if (job.channel === 'CONNECT_CALL' && config.voiceProvider === 'evoice') {
+    const evoice = evoiceDetails(job, route, config);
+    if (!evoice) return { delivery, recipientKey: null };
+    delivery.destination = route.destination;
+    delivery.evoice = evoice;
   } else if (
     job.channel === 'CONNECT_CALL' &&
     config.connectInstanceId &&

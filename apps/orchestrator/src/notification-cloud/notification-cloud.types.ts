@@ -24,6 +24,10 @@ export interface JobRow {
 
 export interface ClaimJobRow extends JobRow {
   event_status: string;
+  event_type: string;
+  detected_at: Date;
+  camera_name: string | null;
+  zone_name: string | null;
   event_version: number;
   camera_id: string;
   current_owner: string;

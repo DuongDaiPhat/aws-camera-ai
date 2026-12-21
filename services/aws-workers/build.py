@@ -37,7 +37,10 @@ def build_worker(source, build_dir):
             ],
             check=True,
         )
-        for name in ("handler.py", "queue-v1.schema.json"):
+        sources = ("handler.py", "queue-v1.schema.json")
+        if source.name == "sender":
+            sources += ("evoice.py",)
+        for name in sources:
             (package / name).write_bytes((source / name).read_bytes())
         temporary_archive = scratch / archive.name
         with ZipFile(temporary_archive, "w", ZIP_DEFLATED) as bundle:
