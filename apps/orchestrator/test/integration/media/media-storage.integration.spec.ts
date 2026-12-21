@@ -91,7 +91,7 @@ describe('Media & MinIO S3 Storage integration (PostgreSQL 16 + MinIO + Frigate 
       .start();
     containers.push(postgres);
 
-    const minio = await new GenericContainer('quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z')
+    const minio = await new GenericContainer('pgsty/silo:RELEASE.2026-12-16T00-00-00Z')
       .withEnvironment({ MINIO_ROOT_USER: MINIO_USER, MINIO_ROOT_PASSWORD: MINIO_PASS })
       .withCommand(['server', '/data'])
       .withExposedPorts(9000)

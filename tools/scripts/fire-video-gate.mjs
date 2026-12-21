@@ -143,7 +143,7 @@ const stack = {
       volumes: [bind(join(output, 'mosquitto.conf'), '/mosquitto/config/mosquitto.conf')],
     },
     minio: {
-      image: 'quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z',
+      image: 'pgsty/silo:RELEASE.2026-12-16T00-00-00Z',
       command: ['server', '/data'],
       ports: ['127.0.0.1::9000'],
       environment: {
