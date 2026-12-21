@@ -17,14 +17,18 @@ RUN pnpm install --frozen-lockfile
 
 # ---------- development ----------
 FROM deps AS development
-COPY . .
+COPY apps/orchestrator ./apps/orchestrator
+COPY packages ./packages
 WORKDIR /workspace/apps/orchestrator
 EXPOSE 3001
 CMD ["pnpm", "dev"]
 
 # ---------- build ----------
 FROM deps AS build
-COPY . .
+COPY apps/orchestrator ./apps/orchestrator
+COPY packages ./packages
+COPY db/migrations ./db/migrations
+COPY tools/cd/migrate.mjs ./tools/cd/migrate.mjs
 RUN pnpm --filter @cam/orchestrator build
 
 # ---------- production ----------
