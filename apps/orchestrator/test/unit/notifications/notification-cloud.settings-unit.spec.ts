@@ -523,14 +523,13 @@ describe('EmailNotificationSettingsService unit edge cases', () => {
 });
 
 describe('PhoneNotificationSettingsService unit edge cases', () => {
-  it('reports eVoice availability when staging transport, template and permitted numbers are configured', async () => {
+  it('reports eVoice availability when staging transport and template are configured', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [{ account_phone: null }] });
     const config = new ConfigService({
       APP_ENV: 'staging',
       NOTIFICATION_DRIVER: 'sqs',
       NOTIFICATION_VOICE_PROVIDER: 'evoice',
       EVOICE_TEMPLATE_ID: 'template',
-      EVOICE_TEST_PHONES: '+84901234567',
     });
     const service = new PhoneNotificationSettingsService({ query } as any, config);
     expect(await service.get('member')).toMatchObject({ callAvailable: true, smsAvailable: false });
@@ -655,31 +654,26 @@ describe('PhoneNotificationSettingsService unit edge cases', () => {
       callEnabled: true,
       phone: '0349556384',
     });
-    expect(saved.status).toBe('VERIFIED');
+    expect(saved.status).toBe('PENDING');
     expect(saved.phone).toBe('+84349556384');
     expect(syncCalls.some(([, p]) => Array.isArray(p) && p.includes('+84349556384'))).toBe(true);
 
-    // verify method is a safe passthrough
-    query.mockResolvedValueOnce({
-      rows: [
-        {
-          account_phone: '+84901234567',
-          phone: '+84909876543',
-          sms_enabled: true,
-          call_enabled: true,
-          verified_at: new Date(),
-        },
-      ],
-    });
-    const verified = await service.verify('u1', '123456');
-    expect(verified.status).toBe('VERIFIED');
+    await expect(service.verify('u1', '123456')).rejects.toThrow(
+      'Dịch vụ xác minh OTP chưa sẵn sàng.',
+    );
+    await expect(service.requestOtp('u1')).rejects.toThrow('Dịch vụ gửi OTP chưa sẵn sàng.');
   });
 });
 
 describe('NotificationSettingsController DTO transform branches', () => {
   it('calls controller handlers properly', () => {
     const emailService = { get: jest.fn(), set: jest.fn() };
-    const phoneService = { get: jest.fn(), set: jest.fn(), verify: jest.fn() };
+    const phoneService = {
+      get: jest.fn(),
+      set: jest.fn(),
+      verify: jest.fn(),
+      requestOtp: jest.fn(),
+    };
     const controller = new NotificationSettingsController(emailService as any, phoneService as any);
     const req = { auth: { sub: 'user-1' } } as any;
 
@@ -704,5 +698,7 @@ describe('NotificationSettingsController DTO transform branches', () => {
 
     controller.verifyPhone(req, { code: '123456' });
     expect(phoneService.verify).toHaveBeenCalledWith('user-1', '123456');
+    controller.requestPhoneOtp(req);
+    expect(phoneService.requestOtp).toHaveBeenCalledWith('user-1');
   });
 });

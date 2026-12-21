@@ -237,9 +237,26 @@ export interface paths {
     };
     /** Get my SMS and call settings */
     get: operations['getPhoneAlertSettings'];
-    /** Update my SMS and call settings and request verification when needed */
+    /** Save my SMS and call settings */
     put: operations['updatePhoneAlertSettings'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/account/alert-delivery/phone/request-otp': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a single-use SMS verification code to my saved alert phone */
+    post: operations['requestPhoneAlertOtp'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1854,6 +1871,8 @@ export interface components {
     PhoneAlertSettings: {
       smsAvailable: boolean;
       callAvailable: boolean;
+      otpAvailable?: boolean;
+      otpSent?: boolean;
       smsEnabled: boolean;
       callEnabled: boolean;
       accountPhone: string | null;
@@ -4452,6 +4471,54 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Account is inactive or missing */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  requestPhoneAlertOtp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Phone delivery settings after requesting a code */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PhoneAlertSettings'];
+        };
+      };
+      /** @description Missing or invalid mobile registration */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Account is inactive or missing */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description Verification request rate limit */
       429: {
         headers: {
@@ -4459,7 +4526,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Phone registration unavailable */
+      /** @description SMS verification provider unavailable */
       503: {
         headers: {
           [name: string]: unknown;
@@ -4501,6 +4568,27 @@ export interface operations {
       };
       /** @description Authentication required */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Account is inactive or missing */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verification attempt rate limit */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verification provider unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };

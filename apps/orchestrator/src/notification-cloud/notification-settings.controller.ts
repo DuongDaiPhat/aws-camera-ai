@@ -65,10 +65,20 @@ export class NotificationSettingsController {
 
   @Post('phone/verify')
   @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
   verifyPhone(
     @Req() req: AuthenticatedRequest,
     @Body() input: VerifyPhoneAlertSettingsDto,
   ): ReturnType<PhoneNotificationSettingsService['verify']> {
     return this.phone.verify(req.auth!.sub, input.code);
+  }
+
+  @Post('phone/request-otp')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  requestPhoneOtp(
+    @Req() req: AuthenticatedRequest,
+  ): ReturnType<PhoneNotificationSettingsService['requestOtp']> {
+    return this.phone.requestOtp(req.auth!.sub);
   }
 }

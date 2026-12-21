@@ -159,7 +159,7 @@ export class EvoiceResultsService implements OnModuleInit, OnModuleDestroy {
                AND a.recipient_key=encode(digest(c.phone_e164,'sha256'),'hex')
                AND r.enabled AND r.verified_at <= clock_timestamp() AND r.destination=c.phone_e164)
              OR (n.emergency_contact_id IS NULL AND p.call_enabled
-               AND p.verified_at <= clock_timestamp() AND can_access_camera(p.user_id,e.camera_id)
+               AND p.otp_verified_at <= clock_timestamp() AND can_access_camera(p.user_id,e.camera_id)
                AND p.registration_id::text=n.payload->>'recipientRegistrationId'
                AND a.recipient_ref='user:' || p.user_id::text
                AND a.recipient_key=encode(digest(p.phone,'sha256'),'hex'))

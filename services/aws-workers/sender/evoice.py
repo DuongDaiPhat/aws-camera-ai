@@ -21,7 +21,9 @@ MAX_HTTP_TIMEOUT_SECONDS = 4
 MAX_RESPONSE_BYTES = 16 * 1024
 TEMPLATE_VARIABLE_COUNT = 3
 MAX_TEMPLATE_VARIABLE_LENGTH = 80
-MAX_TEST_CONTACTS = 3
+USER_RECIPIENT = re.compile(
+    r"user:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
 
 
 class EVoiceConfigError(ValueError):
@@ -73,25 +75,17 @@ def request_fields(
 ) -> dict[str, str | int]:
     voice = delivery.get("evoice")
     recipient = delivery.get("recipientRef")
-    phones = {
-        phone.strip()
-        for phone in (
-            os.getenv("EVOICE_TEST_PHONES") or os.getenv("EVOICE_TEST_PHONE") or ""
-        ).split(",")
-        if phone.strip()
-    }
     if (
         environment != "staging"
         or os.getenv("NOTIFICATION_VOICE_PROVIDER") != "evoice"
         or not VIETNAM_MOBILE.fullmatch(destination)
-        or destination not in phones
-        or len(phones) > MAX_TEST_CONTACTS
-        or any(not VIETNAM_MOBILE.fullmatch(phone) for phone in phones)
         or not isinstance(recipient, str)
-        or not recipient.startswith("contact:")
+        or not USER_RECIPIENT.fullmatch(recipient)
         or not isinstance(voice, dict)
     ):
-        raise EVoiceConfigError("eVoice requires an authorized Staging test contact")
+        raise EVoiceConfigError(
+            "eVoice requires an authorized personal Staging recipient"
+        )
     template = os.getenv("EVOICE_TEMPLATE_ID")
     variables = voice.get("variables")
     if (

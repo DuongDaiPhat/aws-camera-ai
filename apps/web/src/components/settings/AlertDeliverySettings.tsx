@@ -40,7 +40,10 @@ function useDeliverySettings<T>(channel: 'email' | 'phone') {
     };
   }, [channel, path]);
 
-  async function update(body: unknown, action: '' | '/verify' = ''): Promise<T | null> {
+  async function update(
+    body: unknown,
+    action: '' | '/verify' | '/request-otp' = '',
+  ): Promise<T | null> {
     setBusy(true);
     setError('');
     setNotice('');
@@ -127,8 +130,7 @@ function PhoneSettingsForm() {
           </p>
           <p className={styles.viewerHint}>
             Khi sự kiện của camera bạn được quyền xem chuyển sang leo thang, hệ thống có thể gọi đến
-            số đã đăng ký nếu bạn bật nhận cuộc gọi. Môi trường Staging chỉ gọi các số thử đã được
-            cấp quyền.
+            số đã xác minh bằng OTP nếu bạn bật nhận cuộc gọi.
           </p>
           <button type="submit" disabled={busy}>
             Lưu cài đặt điện thoại
@@ -143,7 +145,26 @@ function PhoneSettingsForm() {
                 : 'Cảnh báo SMS chưa được cấu hình ở môi trường này.'}
           </p>
         )}
-        {state.status === 'PENDING' && (
+        {state.status === 'PENDING' && state.callEnabled && (
+          <div>
+            {state.otpAvailable ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void update({}, '/request-otp').then((next) => {
+                    if (next?.otpSent) setNotice('Đã gửi mã OTP. Mã có hiệu lực trong 5 phút.');
+                  })
+                }
+              >
+                {state.otpSent ? 'Gửi lại mã OTP' : 'Gửi mã OTP'}
+              </button>
+            ) : (
+              <p className={styles.viewerHint}>Dịch vụ gửi mã OTP chưa được cấu hình.</p>
+            )}
+          </div>
+        )}
+        {state.status === 'PENDING' && state.callEnabled && state.otpSent && (
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -174,9 +195,9 @@ function PhoneSettingsForm() {
         )}
         <p role="status">
           {state.status === 'VERIFIED'
-            ? `Đã lưu số điện thoại ${state.phone}`
+            ? `Đã xác minh số điện thoại ${state.phone}`
             : state.status === 'PENDING'
-              ? 'Chờ xác minh số điện thoại'
+              ? 'Số điện thoại chưa xác minh OTP'
               : 'Đã tắt cảnh báo qua điện thoại'}
         </p>
         {notice && (

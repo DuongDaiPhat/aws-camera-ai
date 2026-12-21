@@ -32,10 +32,11 @@ function evoiceDetails(
   if (
     config.environment !== 'staging' ||
     job.event_status !== 'ESCALATED' ||
-    (!job.emergency_contact_id && !job.recipient_registration_id) ||
+    job.emergency_contact_id ||
+    !job.recipient_user_id ||
+    !job.recipient_registration_id ||
     !config.evoiceTemplateId ||
-    !vietnamMobile.test(route.destination) ||
-    !config.evoiceTestPhones.includes(route.destination)
+    !vietnamMobile.test(route.destination)
   ) {
     return null;
   }
@@ -61,7 +62,7 @@ async function readPersonalRoute(client: PoolClient, job: ClaimJobRow): Promise<
   if (job.channel === 'CONNECT_CALL') {
     const result = await client.query<Route>(
       `SELECT phone AS destination,NULL::text AS topic_arn FROM user_phone_alert_settings
-       ${scope} AND call_enabled FOR SHARE`,
+       ${scope} AND call_enabled AND otp_verified_at <= clock_timestamp() FOR SHARE`,
       params,
     );
     return result.rows[0];
@@ -95,9 +96,7 @@ export async function readDelivery(
   if (missingContact) return { delivery, recipientKey: null };
   const personal = !!job.recipient_registration_id;
   const personalVoice = job.channel === 'CONNECT_CALL' && config.voiceProvider === 'evoice';
-  // Existing explicit emergency-contact jobs remain claimable, while new personal
-  // voice jobs require the registration captured at escalation.
-  if (!personalVoice && personal !== usesPersonalAlertSettings(config, job.channel))
+  if (personal !== (personalVoice || usesPersonalAlertSettings(config, job.channel)))
     return { delivery, recipientKey: null };
   const route = personal
     ? await readPersonalRoute(client, job)

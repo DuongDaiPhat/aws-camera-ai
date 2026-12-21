@@ -82,6 +82,8 @@ it('saves the call toggle without turning on SMS, verifies the phone, and uses a
   const phone = {
     smsAvailable: true,
     callAvailable: true,
+    otpAvailable: true,
+    otpSent: false,
     smsEnabled: false,
     callEnabled: false,
     accountPhone: '+84901234567',
@@ -98,6 +100,8 @@ it('saves the call toggle without turning on SMS, verifies the phone, and uses a
   };
   const mocked = vi.mocked(apiFetch);
   mocked.mockImplementation(async (path, options) => {
+    if (path.endsWith('/request-otp'))
+      return { ...phone, status: 'PENDING', otpSent: true, callEnabled: true };
     if (path.endsWith('/verify')) return { ...phone, status: 'VERIFIED', callEnabled: true };
     if (path.endsWith('/phone')) {
       if (options?.method) {
@@ -141,8 +145,16 @@ it('saves the call toggle without turning on SMS, verifies the phone, and uses a
       method: 'PUT',
       body: JSON.stringify({ callEnabled: true, smsEnabled: false, phone: '+84901234567' }),
     });
-    expect(container.textContent).toContain('Chờ xác minh số điện thoại');
+    expect(container.textContent).toContain('Số điện thoại chưa xác minh OTP');
     expect(container.textContent).toContain('Đã lưu số điện thoại +84901234567.');
+    const sendOtp = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Gửi mã OTP',
+    )!;
+    await act(async () => sendOtp.click());
+    expect(mocked).toHaveBeenCalledWith('/account/alert-delivery/phone/request-otp', {
+      method: 'POST',
+      body: '{}',
+    });
     input('code').value = '123456';
     await act(async () => {
       submit('code');
@@ -151,7 +163,7 @@ it('saves the call toggle without turning on SMS, verifies the phone, and uses a
       method: 'POST',
       body: JSON.stringify({ code: '123456' }),
     });
-    expect(container.textContent).toContain('Đã lưu số điện thoại +84901234567');
+    expect(container.textContent).toContain('Đã xác minh số điện thoại +84901234567');
     expect(container.textContent).toContain('Đã xác minh số điện thoại.');
     input('emailEnabled').checked = true;
     input('email').value = 'alt@example.com';
@@ -260,7 +272,7 @@ it('renders message when only SMS is available and email is verified', async () 
     await act(async () => root.render(<AlertDeliverySettings />));
     expect(container.textContent).toContain('Cuộc gọi chưa được cấu hình ở môi trường này.');
     expect(container.textContent).toContain('Đã bật email cho user@example.com');
-    expect(container.textContent).toContain('Đã lưu số điện thoại +84902222222');
+    expect(container.textContent).toContain('Đã xác minh số điện thoại +84902222222');
   } finally {
     await act(async () => root.unmount());
     mocked.mockReset();

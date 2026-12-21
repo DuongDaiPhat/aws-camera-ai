@@ -53,8 +53,10 @@ nhau, luồng không chuyển sang một nhà cung cấp khác để gọi lại
 | `APP_ENV`                                                 | Orchestrator và Sender | `staging`                                                                          |
 | `NOTIFICATION_VOICE_PROVIDER`                             | Orchestrator và Sender | `evoice`                                                                           |
 | `EVOICE_TEMPLATE_ID`                                      | Orchestrator và Sender | Mã mẫu thoại thuộc tài khoản eVoice Staging                                        |
-| `EVOICE_TEST_PHONE`                                       | Orchestrator và Sender | Một số di động thử dạng `+84`, đã đồng ý nhận cuộc gọi                             |
-| `EVOICE_TEST_PHONES`                                      | Orchestrator và Sender | Tối đa ba số thử dạng `+84`, phân cách dấu phẩy. Ưu tiên hơn biến số đơn           |
+| `ESMS_OTP_ENABLED`                                        | Orchestrator           | `true` để bật gửi OTP thật qua eSMS, mặc định `false`                              |
+| `ESMS_OTP_API_KEY`, `ESMS_OTP_SECRET_KEY`                 | Orchestrator           | Khóa SMS eSMS, dùng khóa eVoice cùng tài khoản nếu bỏ trống                        |
+| `ESMS_OTP_BRANDNAME`, `ESMS_OTP_TEMPLATE`                 | Orchestrator           | Brandname và nội dung đã được nhà cung cấp duyệt, một placeholder `{OTP}`          |
+| `PHONE_OTP_HMAC_SECRET`, `PHONE_OTP_DAILY_CAP`            | Orchestrator           | Khóa bí mật tối thiểu 32 ký tự và ngân sách SMS OTP trong 24 giờ (mặc định 30)     |
 | `EVOICE_API_KEY`, `EVOICE_SECRET_KEY`                     | Orchestrator và Sender | Khóa riêng cùng tài khoản eVoice Staging                                           |
 | `EVOICE_HTTP_TIMEOUT_SECONDS`                             | Orchestrator và Sender | Từ 1 đến 4 giây, mặc định 4 giây                                                   |
 | `EVOICE_CALLBACK_URL`                                     | Sender Lambda          | URL HTTPS công khai của Staging kết thúc bằng `/api/v1/webhooks/evoice` (tùy chọn) |
@@ -64,7 +66,7 @@ Sender sử dụng Region của release Staging, hiện là `ap-southeast-1`. La
 kết nối HTTPS ra `voiceapi.esms.vn` và dùng cùng cơ chế claim nội bộ, SQS job
 và Results Queue hiện có. eVoice xác thực bằng khóa riêng, luồng này không cần
 thêm IAM action. Cần chạy migration `0031_evoice_call_results.sql` và
-`0032_evoice_personal_recipients.sql` trước khi
+`0032_evoice_personal_recipients.sql`, `0033_phone_alert_otp.sql` trước khi
 triển khai orchestrator mới. Khi đổi nhà cung cấp hoặc
 quay lại phiên bản trước, tạm dừng gửi cuộc gọi, đối chiếu các job chưa rõ kết quả
 rồi đồng bộ cấu hình hai bên trước khi bật lại.
@@ -77,14 +79,22 @@ thời điểm xảy ra theo giờ Việt Nam. Ví dụ mẫu cho kịch bản t
 trước khi bật gửi thật. Tài liệu provider mô tả
 [`MakeCallTemplate_V2` và `GetSendStatus`](https://esms.vn/SMSApi/ApiDetail).
 
+SMS xác minh số điện thoại dùng API POST của [eSMS SMS OTP/CSKH](https://developers.esms.vn/esms-api/ham-gui-tin/tin-nhan-sms-otp-cskh).
+Đăng ký Brandname và nội dung SMS không dấu có đúng một `{OTP}` với eSMS trước khi bật `ESMS_OTP_ENABLED`.
+Tạo khóa HMAC ngẫu nhiên cho `PHONE_OTP_HMAC_SECRET` và giữ trong secret của Orchestrator.
+Mã có 6 chữ số, dùng một lần trong 5 phút; cooldown gửi lại 60 giây, tối đa 5 lượt gửi và 5 lần nhập sai
+theo tài khoản hoặc số trong 24 giờ. Ngân sách SMS toàn môi trường trong 24 giờ mặc định là 30 lượt.
+Migration 0033 buộc các số điện thoại đã lưu trước đó xác minh OTP lại vì trạng thái cũ chưa chứng minh quyền sở hữu số.
+Giữ `ESMS_OTP_ENABLED=false` trên môi trường chưa được phép gửi SMS thật.
+
 1. Dùng các tài khoản thành viên cùng hộ và dữ liệu sự kiện thử trên Staging.
    Mỗi thành viên đăng nhập, mở Cài đặt > Kênh nhận cảnh báo cá nhân > Cuộc gọi và SMS,
-   bật nhận cuộc gọi và lưu số thử của mình. Các thành viên phải có quyền xem camera.
-   Backend lấy số từ `user_phone_alert_settings`, lọc trùng số và kiểm tra lại
-   đăng ký khi claim. Không cần tạo route `CONNECT_CALL` riêng cho số cá nhân.
-   Sender chỉ gọi số được cấp quyền trong claim và trùng khớp với cấu hình Staging.
-   Khi nghiệm thu ba người, cấu hình ba số thử đã đồng ý trong
-   `EVOICE_TEST_PHONES`. Cấp ít nhất ba lượt thực thi Sender đồng thời và
+   bật nhận cuộc gọi và lưu số của mình, bấm Gửi mã OTP và xác minh mã nhận qua SMS.
+   Dùng tài khoản và số điện thoại có sự đồng ý trong đợt nghiệm thu. Các thành viên phải có quyền xem camera.
+   Backend lấy tối đa ba số di động Việt Nam đã xác minh OTP từ `user_phone_alert_settings`,
+   lọc trùng số và kiểm tra lại đăng ký khi claim. Không cần khai báo route hoặc danh sách số thử.
+   Sender chỉ gọi số cá nhân được cấp quyền trong claim có xác thực của backend.
+   Cấp ít nhất ba lượt thực thi Sender đồng thời và
    batch size 1 cho SQS mapping, xác nhận eVoice có ba kênh thoại.
 2. Triển khai orchestrator và ZIP Sender, chạy thử luồng với dry-run trước.
    Giữ giới hạn gửi và thời gian chờ hiện tại. Khi có tài khoản, đầu số, mẫu và

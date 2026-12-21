@@ -302,7 +302,7 @@ class SenderTests(unittest.TestCase):
     def configure_evoice(self):
         self.phone_channel("CONNECT_CALL", "+84901234567")
         self.delivery.update(
-            recipientRef="contact:staging-test",
+            recipientRef=f"user:{ID}",
             message="[ArgusAI][STAGING] Test incident",
             evoice={
                 "templateId": "test-template",
@@ -315,7 +315,6 @@ class SenderTests(unittest.TestCase):
             EVOICE_API_KEY="dummy-key",
             EVOICE_SECRET_KEY="dummy-secret",
             EVOICE_TEMPLATE_ID="test-template",
-            EVOICE_TEST_PHONE="+84901234567",
         )
         return self.start_patch(patch.object(handler.evoice.OPENER, "open"))
 
@@ -367,15 +366,17 @@ class SenderTests(unittest.TestCase):
         self.assert_outcome("FAILED", True, reason="BLOCKED_PROVIDER")
         opener.assert_called_once()
 
-    def test_evoice_rejects_unapproved_destination(self):
+    def test_evoice_accepts_an_authorized_personal_destination_without_allowlist(self):
         opener = self.configure_evoice()
         self.delivery["destination"] = "+84905559999"
-        self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
-        opener.assert_not_called()
+        opener.return_value.__enter__.return_value.read.return_value = (
+            b'{"CodeResult":"100","SMSID":"call-42"}'
+        )
+        self.assert_outcome("PROVIDER_ACCEPTED", True, "call-42")
+        opener.assert_called_once()
 
-    def test_evoice_allows_three_verified_test_numbers_and_configured_callback(self):
+    def test_evoice_allows_verified_personal_number_and_configured_callback(self):
         opener = self.configure_evoice()
-        os.environ["EVOICE_TEST_PHONES"] = "+84901234567,+84901234568,+84901234569"
         os.environ["EVOICE_CALLBACK_URL"] = (
             "https://staging.example.test/api/v1/webhooks/evoice"
         )
@@ -388,15 +389,11 @@ class SenderTests(unittest.TestCase):
         self.assertEqual(query["Phone"], ["0901234569"])
         self.assertEqual(query["CallbackUrl"], [os.environ["EVOICE_CALLBACK_URL"]])
 
-    def test_evoice_rejects_unsafe_callback_and_invalid_multi_contact_config(self):
+    def test_evoice_rejects_unsafe_callback_and_legacy_contact(self):
         opener = self.configure_evoice()
         cases = (
             {
                 "EVOICE_CALLBACK_URL": "http://staging.example.test/api/v1/webhooks/evoice"
-            },
-            {"EVOICE_TEST_PHONES": "+84901234567,114"},
-            {
-                "EVOICE_TEST_PHONES": "+84901234567,+84901234568,+84901234569,+84901234560"
             },
         )
         for overrides in cases:
@@ -405,6 +402,11 @@ class SenderTests(unittest.TestCase):
                     handler.deliver(self.claim, self.job["payload"], None),
                     ("FAILED", False, None, "BLOCKED_PROVIDER"),
                 )
+        self.delivery["recipientRef"] = f"contact:{ID}"
+        self.assertEqual(
+            handler.deliver(self.claim, self.job["payload"], None),
+            ("FAILED", False, None, "BLOCKED_PROVIDER"),
+        )
         opener.assert_not_called()
 
     def test_evoice_timeout_is_configured_within_sender_budget(self):
@@ -483,9 +485,8 @@ class SenderTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     handler.evoice.read_status("call-42")
 
-    def test_evoice_never_dials_114_even_if_configured(self):
+    def test_evoice_never_dials_114(self):
         opener = self.configure_evoice()
-        os.environ["EVOICE_TEST_PHONE"] = "114"
         self.delivery["destination"] = "114"
         self.assert_outcome("FAILED", False, reason="BLOCKED_PROVIDER")
         opener.assert_not_called()

@@ -5,28 +5,26 @@ import { MAX_EVOICE_CONTACTS } from './notification-cloud.config';
 export async function expandEvoiceIntent(
   client: PoolClient,
   payload: NotificationJob,
-  allowedPhones: string[],
 ): Promise<NotificationJob[]> {
-  // Personal opt-in and camera permissions determine recipients. Deduplicate
-  // shared phone numbers and retain the staging allowlist as the cost boundary.
+  // Only OTP-verified personal registrations are eligible. Deduplicate numbers.
   const { rows: recipients } = await client.query<{ id: string; registration_id: string }>(
     `SELECT id,registration_id FROM (
        SELECT DISTINCT ON (p.phone) u.id,p.registration_id,u.created_at
        FROM user_phone_alert_settings p JOIN users u ON u.id=p.user_id
-       JOIN events e ON e.id=$3
+       JOIN events e ON e.id=$2
        WHERE u.is_active AND u.role IN ('CAREGIVER','VIEWER','ADMIN')
          AND shares_camera_household(u.id,$1) AND can_access_camera(u.id,e.camera_id)
-         AND p.call_enabled AND p.verified_at <= clock_timestamp()
-         AND p.phone=ANY($2::text[])
+         AND p.call_enabled AND p.otp_verified_at <= clock_timestamp()
+         AND p.phone ~ '^[+]84[35789][0-9]{8}$'
          AND NOT EXISTS (
-           SELECT 1 FROM notifications n WHERE n.event_id=$3
+           SELECT 1 FROM notifications n WHERE n.event_id=$2
              AND n.channel='CONNECT_CALL' AND n.recipient_user_id=u.id
              AND n.payload->>'voiceProvider'='evoice'
              AND n.payload->>'recipientRegistrationId' IS NOT NULL
          )
        ORDER BY p.phone,u.created_at,u.id
-     ) eligible ORDER BY created_at,id LIMIT $4`,
-    [payload.ownerScopeId, allowedPhones, payload.eventId, MAX_EVOICE_CONTACTS],
+     ) eligible ORDER BY created_at,id LIMIT $3`,
+    [payload.ownerScopeId, payload.eventId, MAX_EVOICE_CONTACTS],
   );
   const first = recipients[0];
   await client.query(

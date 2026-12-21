@@ -46,7 +46,11 @@ export class AccountService {
       } else {
         await client.query(
           `UPDATE user_phone_alert_settings SET phone=$2,
-          registration_id=CASE WHEN phone<>$2 THEN gen_random_uuid() ELSE registration_id END
+          registration_id=CASE WHEN phone<>$2 THEN gen_random_uuid() ELSE registration_id END,
+          verified_at=CASE WHEN phone=$2 THEN verified_at END,
+          otp_verified_at=CASE WHEN phone=$2 THEN otp_verified_at END,
+          otp_sent_at=CASE WHEN phone=$2 THEN otp_sent_at END,
+          code_hash=CASE WHEN phone=$2 THEN code_hash END
           WHERE user_id=$1`,
           [userId, nextPhone],
         );

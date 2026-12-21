@@ -16,6 +16,7 @@ import { EvoiceResultsService } from '../../../src/notification-cloud/evoice-res
 import { EvoiceResultsProvider } from '../../../src/notification-cloud/evoice-results.provider';
 import { EmailNotificationSettingsService } from '../../../src/notification-cloud/email-notification-settings.service';
 import { PhoneNotificationSettingsService } from '../../../src/notification-cloud/phone-notification-settings.service';
+import { PhoneOtpProvider } from '../../../src/notification-cloud/phone-otp.provider';
 import { AccountService } from '../../../src/household/account.service';
 import type { IStorageService } from '../../../src/storage/storage.interface';
 import type {
@@ -94,7 +95,7 @@ describe('cloud notifications in PostgreSQL', () => {
 
   beforeEach(async () => {
     await pool.query(
-      'TRUNCATE events, cloud_notification_routes, user_email_alert_settings, user_phone_alert_settings CASCADE',
+      'TRUNCATE events, cloud_notification_routes, user_email_alert_settings, user_phone_alert_settings, phone_alert_otp_requests CASCADE',
     );
     await pool.query('UPDATE users SET phone_e164=$1 WHERE id IN ($2,$3)', [
       phone,
@@ -191,6 +192,30 @@ describe('cloud notifications in PostgreSQL', () => {
     }));
   }
 
+  function personalOtpSettings(overrides: Record<string, string> = {}) {
+    const config = new ConfigService({
+      ESMS_OTP_ENABLED: 'true',
+      ESMS_OTP_API_KEY: 'test-key',
+      ESMS_OTP_SECRET_KEY: 'test-secret',
+      ESMS_OTP_BRANDNAME: 'Test',
+      ESMS_OTP_TEMPLATE: '{OTP} test code',
+      PHONE_OTP_HMAC_SECRET: 'test-only-hmac-key-at-least-32-characters',
+      ...overrides,
+    });
+    const provider = new PhoneOtpProvider(config);
+    const send = jest.spyOn(provider, 'send').mockResolvedValue(undefined);
+    const settings = new PhoneNotificationSettingsService(db, config, provider);
+    return { settings, send };
+  }
+
+  async function registerPhone(user: string, number: string, config: Record<string, string> = {}) {
+    const { settings, send } = personalOtpSettings(config);
+    await settings.set(user, { phone: number, callEnabled: true, smsEnabled: false });
+    await settings.requestOtp(user);
+    const code = send.mock.calls[0][1];
+    return settings.verify(user, code);
+  }
+
   it('saves contact phone number and syncs to account phone', async () => {
     const settings = new PhoneNotificationSettingsService(db);
     const alternatePhone = '+84901234567';
@@ -198,7 +223,7 @@ describe('cloud notifications in PostgreSQL', () => {
       accountPhone: phone,
       callAvailable: false,
       smsAvailable: false,
-      status: 'VERIFIED',
+      status: 'PENDING',
     });
     const updated = await settings.set(owner, {
       callEnabled: true,
@@ -207,14 +232,11 @@ describe('cloud notifications in PostgreSQL', () => {
     });
     expect(updated).toMatchObject({
       phone: alternatePhone,
-      status: 'VERIFIED',
+      status: 'PENDING',
       callEnabled: true,
       smsEnabled: false,
     });
-    expect(await settings.verify(owner, '123456')).toMatchObject({
-      phone: alternatePhone,
-      status: 'VERIFIED',
-    });
+    await expect(settings.verify(owner, '123456')).rejects.toThrow();
     await settings.set(owner, { callEnabled: false, smsEnabled: false });
     expect(await settings.get(owner)).toMatchObject({
       phone: alternatePhone,
@@ -246,7 +268,7 @@ describe('cloud notifications in PostgreSQL', () => {
     expect(await settings.get(owner)).toMatchObject({
       accountPhone: alternatePhone,
       phone: alternatePhone,
-      status: 'VERIFIED',
+      status: 'PENDING',
     });
     await accountService.profile(owner, { fullName: 'Owner' });
     expect(await settings.get(owner)).toMatchObject({
@@ -255,6 +277,44 @@ describe('cloud notifications in PostgreSQL', () => {
       status: 'OFF',
     });
     await pool.query('UPDATE users SET phone_e164=$2 WHERE id=$1', [owner, phone]);
+  });
+
+  it('requires the actual OTP, persists attempts and invalidates verification on number change', async () => {
+    const { settings, send } = personalOtpSettings();
+    const number = '+84901234567';
+    expect(
+      await settings.set(owner, { phone: number, callEnabled: true, smsEnabled: false }),
+    ).toMatchObject({ status: 'PENDING', otpSent: false });
+    expect(await settings.requestOtp(owner)).toMatchObject({ status: 'PENDING', otpSent: true });
+    const code = send.mock.calls[0][1];
+    await expect(settings.requestOtp(owner)).rejects.toMatchObject({ status: 429 });
+    await expect(
+      settings.verify(owner, code === '111111' ? '222222' : '111111'),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(
+      (
+        await pool.query('SELECT failed_attempts FROM phone_alert_otp_requests WHERE user_id=$1', [
+          owner,
+        ])
+      ).rows[0].failed_attempts,
+    ).toBe(1);
+    expect(await settings.verify(owner, code)).toMatchObject({
+      status: 'VERIFIED',
+      otpSent: false,
+    });
+    await expect(settings.verify(owner, code)).rejects.toMatchObject({ status: 400 });
+    await settings.set(owner, { phone: '+84901234568', callEnabled: true, smsEnabled: false });
+    expect(await settings.get(owner)).toMatchObject({ status: 'PENDING' });
+    await pool.query(
+      "UPDATE phone_alert_otp_requests SET requested_at=clock_timestamp()-interval '61 seconds'",
+    );
+    await settings.requestOtp(owner);
+    const next = send.mock.calls[1][1];
+    await pool.query(
+      "UPDATE user_phone_alert_settings SET requested_at=clock_timestamp()-interval '6 minutes' WHERE user_id=$1",
+      [owner],
+    );
+    await expect(settings.verify(owner, next)).rejects.toMatchObject({ status: 400 });
   });
 
   it('routes a confirmed alternate email and rejects an older job after switching addresses', async () => {
@@ -1212,10 +1272,19 @@ describe('cloud notifications in PostgreSQL', () => {
       APP_ENV: 'staging',
       NOTIFICATION_VOICE_PROVIDER: 'evoice',
       EVOICE_TEMPLATE_ID: 'test-template',
-      EVOICE_TEST_PHONE: testPhone,
     });
-    const settings = new PhoneNotificationSettingsService(db);
+    const { settings, send } = personalOtpSettings();
     await settings.set(owner, { phone: testPhone, callEnabled: true, smsEnabled: false });
+    const unverified = await createJob(cloud, 'CONNECT_CALL');
+    await pool.query("UPDATE events SET status='ESCALATED' WHERE id=$1", [
+      unverified.request.eventId,
+    ]);
+    expect(await claimAttempt(cloud, unverified)).toMatchObject({
+      mode: 'DRY_RUN',
+      reason: 'BLOCKED_PROVIDER',
+    });
+    await settings.requestOtp(owner);
+    await settings.verify(owner, send.mock.calls[0][1]);
     const job = await createJob(cloud, 'CONNECT_CALL');
     await pool.query(
       "UPDATE events SET status='ESCALATED',event_type='FALL_DETECTED',detected_at=$2 WHERE id=$1",
@@ -1256,7 +1325,6 @@ describe('cloud notifications in PostgreSQL', () => {
       APP_ENV: 'staging',
       NOTIFICATION_VOICE_PROVIDER: 'evoice',
       EVOICE_TEMPLATE_ID: 'test-template',
-      EVOICE_TEST_PHONES: `${testPhone},${otherPhone}`,
     });
     await pool.query(
       `INSERT INTO users(id,email,password_hash,full_name,role,household_owner_id)
@@ -1264,9 +1332,9 @@ describe('cloud notifications in PostgreSQL', () => {
       [viewer, owner],
     );
     try {
-      await settings.set(owner, { phone: testPhone, callEnabled: true, smsEnabled: false });
-      await settings.set(viewer, { phone: otherPhone, callEnabled: true, smsEnabled: false });
-      await settings.set(foreignUser, { phone: otherPhone, callEnabled: true, smsEnabled: false });
+      await registerPhone(owner, testPhone);
+      await registerPhone(viewer, otherPhone);
+      await registerPhone(foreignUser, '+84901234569');
       const job = await createJob(cloud, 'CONNECT_CALL');
       await pool.query("UPDATE events SET status='ESCALATED' WHERE id=$1", [job.request.eventId]);
       const recipients = await pool.query(
@@ -1287,7 +1355,10 @@ describe('cloud notifications in PostgreSQL', () => {
         [viewer, camera],
       );
       // Two members using the same number receive a single call.
-      await settings.set(viewer, { phone: testPhone, callEnabled: true, smsEnabled: false });
+      await pool.query(
+        "UPDATE phone_alert_otp_requests SET requested_at=clock_timestamp()-interval '61 seconds'",
+      );
+      await registerPhone(viewer, testPhone);
       const duplicate = await createJob(cloud, 'CONNECT_CALL');
       expect(
         (
@@ -1330,7 +1401,6 @@ describe('cloud notifications in PostgreSQL', () => {
         APP_ENV: 'staging',
         NOTIFICATION_VOICE_PROVIDER: 'evoice',
         EVOICE_TEMPLATE_ID: 'test-template',
-        EVOICE_TEST_PHONES: numbers.join(','),
       };
       const cloud = service(settings);
       let testedEvent: string | undefined;
@@ -1345,14 +1415,10 @@ describe('cloud notifications in PostgreSQL', () => {
         [members[2], camera],
       );
       try {
-        const personal = new PhoneNotificationSettingsService(
-          db,
-          new ConfigService({ NOTIFICATION_DRIVER: 'sqs', ...settings }),
-        );
         for (const [index, id] of members.entries()) {
           expect(
-            await personal.set(id, { phone: numbers[index], callEnabled: true, smsEnabled: false }),
-          ).toMatchObject({ callAvailable: true, callEnabled: true });
+            await registerPhone(id, numbers[index], { NOTIFICATION_DRIVER: 'sqs', ...settings }),
+          ).toMatchObject({ callAvailable: true, callEnabled: true, status: 'VERIFIED' });
         }
         const job = await createJob(cloud, 'CONNECT_CALL');
         testedEvent = job.request.eventId;

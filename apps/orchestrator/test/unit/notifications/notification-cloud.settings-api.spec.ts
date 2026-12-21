@@ -15,6 +15,7 @@ describe('personal notification settings HTTP contract', () => {
     get: jest.fn().mockResolvedValue({ status: 'OFF' }),
     set: jest.fn().mockResolvedValue({ status: 'PENDING' }),
     verify: jest.fn().mockResolvedValue({ status: 'VERIFIED' }),
+    requestOtp: jest.fn().mockResolvedValue({ status: 'PENDING', otpSent: true }),
   };
 
   beforeAll(async () => {
@@ -78,6 +79,11 @@ describe('personal notification settings HTTP contract', () => {
   });
 
   it('validates a phone number and OTP while allowing call-only settings', async () => {
+    expect((await fetch(base + '/phone/request-otp', { method: 'POST' })).status).toBe(401);
+    const otpResponse = await request('/phone/request-otp', 'POST');
+    expect(otpResponse.status).toBe(200);
+    expect(otpResponse.headers.get('cache-control')).toBe('no-store');
+    expect(phone.requestOtp).toHaveBeenCalledWith('fixture-account');
     const input = { callEnabled: true, smsEnabled: false };
     expect((await request('/phone', 'PUT', { ...input, phone: 12345 })).status).toBe(400);
     const badPhoneRes = await request('/phone', 'PUT', { ...input, phone: '012345' });

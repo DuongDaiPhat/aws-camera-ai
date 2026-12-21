@@ -1324,6 +1324,9 @@ truy vấn cụ thể biện minh.
 | `cloud_notification_cached_outcome_id_idx` | Tra outcome ID trong cached_result của job notification; index này không UNIQUE | US-26            |
 | `cloud_notification_routes_topic_arn_key`  | UNIQUE topic, không chia sẻ topic giữa nhiều route có topic ARN                 | US-26            |
 | `evoice_event_user_once_idx`               | UNIQUE mỗi sự kiện và tài khoản đăng ký nhận cuộc gọi eVoice cá nhân            | US-27            |
+| `phone_alert_otp_requests_user_idx`        | Tra số lượt gửi và số lần sai OTP theo tài khoản trong 24 giờ                   | US-27            |
+| `phone_alert_otp_requests_phone_idx`       | Tra giới hạn OTP theo mã băm số điện thoại                                      | US-27            |
+| `phone_alert_otp_requests_time_idx`        | Tra ngân sách OTP theo thời gian                                                | US-27            |
 | `idx_playback_frames_expiry`               | Dọn metadata khung hình theo observed_at                                        | Camera playback  |
 
 ---

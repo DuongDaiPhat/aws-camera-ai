@@ -628,7 +628,7 @@ Dry-run làm trước khi cấp quyền provider; SNS MessageId không chứng m
 **Là** thành viên gia đình, **tôi muốn** tự cấu hình số điện thoại và nhận cuộc gọi tự động khi có chuyện nghiêm trọng, **để** biết mà chạy sang.
 
 ```
-Given  các thành viên cùng hộ đã bật nhận cuộc gọi tại Kênh nhận cảnh báo cá nhân
+Given  các thành viên cùng hộ đã bật nhận cuộc gọi và xác minh OTP tại Kênh nhận cảnh báo cá nhân
 When   sự kiện của camera họ được quyền xem chuyển sang ESCALATED và eVoice được bật
 Then   hệ thống gửi đồng thời yêu cầu gọi cho tối đa ba số hợp lệ, không gọi trùng số;
        kiểm tra lại quyền truy cập, lựa chọn bật/tắt và đăng ký trước khi gửi
@@ -646,7 +646,7 @@ Given  tất cả liên hệ không bắt máy hoặc chưa bấm phím 1
 When   hết thời hạn đối chiếu cuộc gọi
 Then   giữ ESCALATED và lưu kết quả từng cuộc, không gọi thêm
 ```
-**Phạm vi đồ án:** tối đa ba số di động thử đã đồng ý và được phép gọi theo cấu hình Staging. Số 114 chỉ được nhắc trong thuyết trình demo. Không cấu hình hoặc gọi thực tế tới số này. Nếu eVoice chưa đủ điều kiện, dùng dry-run để test pipeline và ghi real-call AC chưa đạt trong báo cáo.
+**Phạm vi đồ án:** tối đa ba số di động Việt Nam đã xác minh OTP cho mỗi sự kiện. Số 114 chỉ được nhắc trong thuyết trình demo. Không cấu hình hoặc gọi thực tế tới số này. Nếu eVoice chưa đủ điều kiện, dùng dry-run để test pipeline và ghi real-call AC chưa đạt trong báo cáo.
 
 **Cập nhật triển khai:** Deadline Lambda hoặc xác nhận cần giúp đỡ → NestJS transaction → tối đa ba notification job → SQS → Sender Lambda → eVoice. Lưu mã cuộc gọi qua Results Queue, đối chiếu callback với API tra cứu có xác thực. Phím 1 hợp lệ đầu tiên đóng sự kiện và ghi người xác nhận. Các yêu cầu chưa được cấp quyền gửi sẽ dừng khi sự kiện đã đóng. Cần nghiệm thu cuộc gọi thật, phím bấm và khả năng gọi đồng thời trên Staging.
 

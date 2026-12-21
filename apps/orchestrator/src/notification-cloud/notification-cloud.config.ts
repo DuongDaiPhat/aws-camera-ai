@@ -3,21 +3,6 @@ import { ConfigService } from '@nestjs/config';
 export const MAX_EVOICE_CONTACTS = 3;
 export const vietnamMobile = /^\+84[35789]\d{8}$/;
 
-export function readEvoicePhones(list?: string, single?: string): string[] {
-  const phones = [
-    ...new Set(
-      (list || single || '')
-        .split(',')
-        .map((phone) => phone.trim())
-        .filter(Boolean),
-    ),
-  ];
-  if (phones.length > MAX_EVOICE_CONTACTS || phones.some((phone) => !vietnamMobile.test(phone))) {
-    throw new Error('EVOICE_TEST_PHONES must contain at most three Vietnamese mobile numbers');
-  }
-  return phones;
-}
-
 export function readNotificationConfig(config: ConfigService) {
   const text = (key: string) => config.get<string>(key)?.trim() || undefined;
   const driver = text('NOTIFICATION_DRIVER') ?? 'local';
@@ -66,8 +51,6 @@ export function readNotificationConfig(config: ConfigService) {
     smsEnabled: boolean('SNS_SMS_ENABLED', 'false'),
     voiceProvider,
     evoiceTemplateId: text('EVOICE_TEMPLATE_ID'),
-    evoiceTestPhone: text('EVOICE_TEST_PHONE'),
-    evoiceTestPhones: readEvoicePhones(text('EVOICE_TEST_PHONES'), text('EVOICE_TEST_PHONE')),
     connectInstanceId: text('CONNECT_INSTANCE_ID'),
     connectContactFlowId: text('CONNECT_CONTACT_FLOW_ID'),
     connectSourcePhoneNumber: text('CONNECT_SOURCE_PHONE_NUMBER'),

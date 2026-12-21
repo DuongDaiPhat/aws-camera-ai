@@ -115,7 +115,7 @@ export class NotificationCloudService {
     if (driver !== this.config.driver)
       throw new Error('Notification driver differs from the database');
     if (automaticContact && this.config.voiceProvider === 'evoice') {
-      const calls = await expandEvoiceIntent(client, payload, this.config.evoiceTestPhones);
+      const calls = await expandEvoiceIntent(client, payload);
       for (const call of calls) await this.enqueueNotification(client, call);
       return;
     }

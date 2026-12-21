@@ -8,7 +8,10 @@ import {
   parseEvoiceStatus,
 } from '../../../src/notification-cloud/evoice-results.provider';
 import { EvoiceResultsService } from '../../../src/notification-cloud/evoice-results.service';
-import { readEvoicePhones } from '../../../src/notification-cloud/notification-cloud.config';
+import {
+  vietnamMobile,
+  MAX_EVOICE_CONTACTS,
+} from '../../../src/notification-cloud/notification-cloud.config';
 
 const settings = {
   APP_ENV: 'staging',
@@ -210,14 +213,10 @@ describe('eVoice callbacks and result polling', () => {
     await expect(service.verifyDue()).rejects.toThrow('database down');
     expect(query).toHaveBeenCalledTimes(1);
   });
-  it('uses a singleton fallback and limits the list to distinct valid mobile numbers', () => {
-    expect(readEvoicePhones(undefined, '+84901234567')).toEqual(['+84901234567']);
-    expect(readEvoicePhones('+84901234567,+84901234567,+84901234568')).toEqual([
-      '+84901234567',
-      '+84901234568',
-    ]);
-    expect(() => readEvoicePhones('114')).toThrow();
-    expect(() => readEvoicePhones('+84901234567,+84901234568,+84901234569,+84901234560')).toThrow();
+  it('restricts calls to domestic mobiles and a maximum of three independent recipients', () => {
+    expect(vietnamMobile.test('+84901234567')).toBe(true);
+    expect(vietnamMobile.test('114')).toBe(false);
+    expect(MAX_EVOICE_CONTACTS).toBe(3);
   });
 });
 
@@ -239,10 +238,8 @@ describe('eVoice fan-out', () => {
       .mockResolvedValueOnce({ rows: contacts })
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ rows: [{ id: 'two' }, { id: 'three' }] });
-    const result = await expandEvoiceIntent({ query } as unknown as PoolClient, payload, [
-      '+84901234567',
-    ]);
-    expect(query.mock.calls[0][1]).toEqual(['owner', ['+84901234567'], 'event', 3]);
+    const result = await expandEvoiceIntent({ query } as unknown as PoolClient, payload);
+    expect(query.mock.calls[0][1]).toEqual(['owner', 'event', 3]);
     expect(query.mock.calls[1][1]).toEqual([
       'one',
       contacts[0]?.id ?? null,
