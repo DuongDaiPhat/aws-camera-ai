@@ -474,23 +474,29 @@ Hoặc mở WebRTC trong trình duyệt: http://localhost:8889/cam_living_room
 
 ## 8. Gỡ rối
 
-### `pull access denied for minio/mc` hoặc `minio/minio`
+### `pull access denied for minio/mc`, `minio/minio` hoặc `401 Unauthorized` từ `quay.io/minio/*`
 
-**Không phải lỗi máy bạn.** MinIO đã ngừng publish image lên Docker Hub; registry
-chính thức bây giờ là `quay.io`. `docker-compose.yml` đã trỏ đúng:
+**Không phải lỗi máy bạn.** MinIO đã ngừng publish và khóa quyền truy cập công khai tới các
+image community trên cả Docker Hub lẫn `quay.io`. `docker-compose.yml` đã chuyển sang fork
+cộng đồng tương thích S3/MinIO từ PGSTY và ghim tag:
 
 ```yaml
-image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
-image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z
 ```
 
 Nếu vẫn gặp lỗi này, bạn đang dùng bản `docker-compose.yml` cũ — `git pull` là xong.
 
 > **Vì sao ghim tag thay vì dùng `latest`:** chính sự cố này là ví dụ. Image `latest`
-> đổi dưới chân cả nhóm mà không ai gây ra thay đổi nào. Ngoài ra bản MinIO community
-> sau giữa 2025 đã bắt đầu cắt bớt giao diện web — ghim tag giữ cho MinIO Console ở
-> cổng 9001 vẫn dùng được suốt kỳ đồ án. Muốn nâng phiên bản thì nâng có chủ đích,
-> trong một PR riêng, và chạy thử lại `docker compose up` trước khi merge.
+> đổi dưới chân cả nhóm mà không ai gây ra thay đổi nào. Ngoài ra ghim tag giữ cho
+> Console ở cổng 9001 và script `minio-init.sh` hoạt động ổn định suốt kỳ đồ án. Muốn nâng
+> phiên bản thì nâng có chủ đích, trong một PR riêng, và chạy thử lại `docker compose up`
+> trước khi merge.
+
+### `pull access denied for camerai-mediamtx`
+
+Service `mediamtx` được build cục bộ từ `infra/mediamtx/Dockerfile`. `docker-compose.yml`
+đã thêm `pull_policy: build`; nếu vẫn gặp cảnh báo ở bản cũ, chạy `docker compose up -d --build`.
 
 ### Frigate chạy nhưng không có camera nào
 
