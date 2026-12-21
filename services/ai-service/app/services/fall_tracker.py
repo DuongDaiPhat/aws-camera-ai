@@ -589,6 +589,9 @@ class FallTracker:
                 (geometry.center_y_px - self.baseline_center_y_px) / self.baseline_scale_px, 4
             )
 
+        # Contract fall-rule-evidence-v1 (api/openapi-ai-service.yaml:1048):
+        # 1.0 only when CONFIRMED with complete rule evidence, otherwise None.
+        # Evidence completeness score, not a calibrated model probability.
         confidence_val: float | None = 1.0 if self.state == "CONFIRMED" else None
 
         logger.debug(
@@ -636,7 +639,7 @@ class FallTracker:
             "centerDropRatio": drop_val,
             "motionScore": motion_score,
             "immobileSeconds": round(self.immobile_seconds, 6),
-            "thresholdSeconds": int(self.settings.fall_immobility_seconds),
+            "thresholdSeconds": self.settings.fall_immobility_seconds,
             "missingPoseSeconds": round(self.missing_pose_seconds, 2),
             "keypointsDetected": geometry.keypoints_detected if geometry else 0,
             "boundingBox": {"x": 0.0, "y": 0.0, "width": 0.0, "height": 0.0} if geometry else None,

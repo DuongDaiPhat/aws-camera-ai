@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     fall_history_max_seconds: float = Field(3.0, gt=0, allow_inf_nan=False)
     fall_torso_angle_threshold_deg: float = Field(30.0, gt=0, lt=90, allow_inf_nan=False)
     fall_center_drop_ratio: float = Field(0.20, gt=0, le=1, allow_inf_nan=False)
-    fall_immobility_seconds: float = Field(3.0, gt=0, allow_inf_nan=False)
+    fall_immobility_seconds: int = Field(3, ge=1)
     fall_motion_speed_threshold: float = Field(0.05, gt=0, allow_inf_nan=False)
     fall_max_valid_frame_gap_seconds: float = Field(0.60, gt=0, allow_inf_nan=False)
     fall_missing_pose_grace_seconds: float = Field(5.0, gt=0, allow_inf_nan=False)
