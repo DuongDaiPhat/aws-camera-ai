@@ -5,9 +5,15 @@ import math
 import pytest
 
 from app.services.pose_geometry import (
+    LEFT_ANKLE,
+    LEFT_ELBOW,
     LEFT_HIP,
+    LEFT_KNEE,
     LEFT_SHOULDER,
+    RIGHT_ANKLE,
+    RIGHT_ELBOW,
     RIGHT_HIP,
+    RIGHT_KNEE,
     RIGHT_SHOULDER,
     NormalizedKeypoint,
     PixelPoint,
@@ -15,6 +21,7 @@ from app.services.pose_geometry import (
     calculate_motion_score,
     calculate_pose_geometry,
     calculate_torso_angle,
+    has_valid_torso_visibility,
 )
 
 
@@ -205,6 +212,235 @@ def test_calculate_motion_score() -> None:
             image_height=1000,
             dt_seconds=0.0,
             baseline_scale_px=200.0,
+        )
+        is None
+    )
+
+
+def _make_visibility_masked_keypoints(
+    visible_indices: set[int],
+    *,
+    shift_x: float = 0.0,
+    shoulder_y: float = 0.7,
+    hip_y: float = 0.7,
+    vis_on: float = 0.9,
+    vis_off: float = 0.1,
+) -> list[NormalizedKeypoint]:
+    """Tao 33 keypoints voi chi cac index trong `visible_indices` dat visibility cao."""
+    kps = [
+        NormalizedKeypoint(
+            x=0.5 + shift_x,
+            y=0.5,
+            visibility=vis_on if idx in visible_indices else vis_off,
+        )
+        for idx in range(33)
+    ]
+    kps[LEFT_SHOULDER] = NormalizedKeypoint(
+        x=0.4 + shift_x,
+        y=shoulder_y,
+        visibility=vis_on if LEFT_SHOULDER in visible_indices else vis_off,
+    )
+    kps[RIGHT_SHOULDER] = NormalizedKeypoint(
+        x=0.4 + shift_x,
+        y=shoulder_y + 0.02,
+        visibility=vis_on if RIGHT_SHOULDER in visible_indices else vis_off,
+    )
+    kps[LEFT_HIP] = NormalizedKeypoint(
+        x=0.6 + shift_x,
+        y=hip_y,
+        visibility=vis_on if LEFT_HIP in visible_indices else vis_off,
+    )
+    kps[RIGHT_HIP] = NormalizedKeypoint(
+        x=0.6 + shift_x,
+        y=hip_y + 0.02,
+        visibility=vis_on if RIGHT_HIP in visible_indices else vis_off,
+    )
+    return kps
+
+
+def test_has_valid_torso_visibility_rules() -> None:
+    assert has_valid_torso_visibility([], 0.3) is False
+    assert (
+        has_valid_torso_visibility([NormalizedKeypoint(0.5, 0.5, visibility=0.9)] * 24, 0.3)
+        is False
+    )
+
+    # 1 ben trai / phai hop le
+    assert (
+        has_valid_torso_visibility(
+            _make_visibility_masked_keypoints({LEFT_SHOULDER, LEFT_HIP}), 0.3
+        )
+        is True
+    )
+    assert (
+        has_valid_torso_visibility(
+            _make_visibility_masked_keypoints({RIGHT_SHOULDER, RIGHT_HIP}), 0.3
+        )
+        is True
+    )
+    # 2 vai + 1 hong / 2 hong + 1 vai hop le
+    assert (
+        has_valid_torso_visibility(
+            _make_visibility_masked_keypoints({LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP}), 0.3
+        )
+        is True
+    )
+    assert (
+        has_valid_torso_visibility(
+            _make_visibility_masked_keypoints({LEFT_HIP, RIGHT_HIP, RIGHT_SHOULDER}), 0.3
+        )
+        is True
+    )
+    # Chi duong cheo -> khong hop le
+    assert (
+        has_valid_torso_visibility(
+            _make_visibility_masked_keypoints({LEFT_SHOULDER, RIGHT_HIP}), 0.3
+        )
+        is False
+    )
+    assert (
+        has_valid_torso_visibility(
+            _make_visibility_masked_keypoints({RIGHT_SHOULDER, LEFT_HIP}), 0.3
+        )
+        is False
+    )
+
+    # Visibility non-finite khong duoc tinh la visible
+    nan_kps = _make_visibility_masked_keypoints({LEFT_SHOULDER, LEFT_HIP})
+    nan_kps[LEFT_SHOULDER] = NormalizedKeypoint(x=0.4, y=0.2, visibility=float("nan"))
+    assert has_valid_torso_visibility(nan_kps, 0.3) is False
+    inf_kps = _make_visibility_masked_keypoints({RIGHT_SHOULDER, RIGHT_HIP})
+    inf_kps[RIGHT_HIP] = NormalizedKeypoint(x=0.6, y=0.5, visibility=float("inf"))
+    assert has_valid_torso_visibility(inf_kps, 0.3) is False
+
+
+@pytest.mark.parametrize("bad_z", [50.0, -50.0, float("nan"), float("inf")])
+def test_calculate_pose_geometry_ignores_occluded_side_z(bad_z: float) -> None:
+    """Bug 1b: z nhieu hoac non-finite o khop bi che khong duoc lam lech s_z/h_z."""
+    kps = make_dummy_keypoints(shoulder_y=0.2, hip_y=0.5, visibility=0.9)
+    # Visible left side has exact vertical torso with moderate depth delta
+    kps[LEFT_SHOULDER] = NormalizedKeypoint(x=0.45, y=0.2, z=-0.05, visibility=0.9)
+    kps[LEFT_HIP] = NormalizedKeypoint(x=0.45, y=0.5, z=0.0, visibility=0.9)
+    # Occluded right side has extreme/non-finite z
+    kps[RIGHT_SHOULDER] = NormalizedKeypoint(x=0.55, y=0.2, z=bad_z, visibility=0.1)
+    kps[RIGHT_HIP] = NormalizedKeypoint(x=0.55, y=0.5, z=-bad_z, visibility=0.1)
+
+    geom = calculate_pose_geometry(
+        keypoints=kps,
+        image_width=1920,
+        image_height=1080,
+        bbox_width=0.2,
+        bbox_height=0.6,
+        min_visibility=0.30,
+    )
+    assert geom is not None
+    # vy = 0.3 * 1080 = 324, vx = 0, vz = 0.05 * 1920 = 96 -> atan2(324, 96) ~ 73.5 deg
+    expected_3d = round(math.degrees(math.atan2(324.0, 96.0)), 2)
+    assert geom.torso_angle_3d_deg == expected_3d
+    assert math.isfinite(geom.torso_angle_3d_deg)
+
+
+@pytest.mark.parametrize("bad_z", [float("nan"), float("inf"), float("-inf")])
+def test_calculate_pose_geometry_visible_nonfinite_z_falls_back_to_2d(bad_z: float) -> None:
+    """Bug 1b: khop visible co z non-finite fallback torso_angle_3d_deg ve round(torso_angle_deg, 2)."""
+    kps = make_dummy_keypoints(shoulder_x=0.4, hip_x=0.5, shoulder_y=0.2, hip_y=0.5, visibility=0.9)
+    kps[LEFT_SHOULDER] = NormalizedKeypoint(x=0.35, y=0.2, z=bad_z, visibility=0.9)
+    kps[RIGHT_SHOULDER] = NormalizedKeypoint(x=0.45, y=0.2, z=0.0, visibility=0.9)
+
+    geom = calculate_pose_geometry(
+        keypoints=kps,
+        image_width=1920,
+        image_height=1080,
+        bbox_width=0.2,
+        bbox_height=0.6,
+        min_visibility=0.30,
+    )
+    assert geom is not None
+    assert math.isfinite(geom.torso_angle_3d_deg)
+    assert geom.torso_angle_3d_deg == round(geom.torso_angle_deg, 2)
+
+
+def test_calculate_motion_score_side_lying_occluded_and_pair_guards() -> None:
+    """Bug 2: nam nghieng lo 1 ben (4-5 cap) van tra score hop le; < 4 cap hoac 0 vital chung -> None."""
+    # 5 visible landmarks on left side (missing right shoulder 12 & right hip 24)
+    left_five = {LEFT_SHOULDER, LEFT_ELBOW, LEFT_HIP, LEFT_KNEE, LEFT_ANKLE}
+    prev_5 = _make_visibility_masked_keypoints(left_five, shift_x=0.0)
+    cur_5 = _make_visibility_masked_keypoints(left_five, shift_x=0.002)
+    score_5 = calculate_motion_score(
+        current_keypoints=cur_5,
+        previous_keypoints=prev_5,
+        image_width=1000,
+        image_height=1000,
+        dt_seconds=0.2,
+        baseline_scale_px=200.0,
+        min_visibility=0.30,
+    )
+    assert score_5 is not None
+    # dx = 2.0 px, scale * dt = 40.0 -> 0.05
+    assert score_5 == pytest.approx(0.05)
+
+    # 4 visible landmarks on right side (still meets default min_valid_pairs=4)
+    right_four = {RIGHT_SHOULDER, RIGHT_ELBOW, RIGHT_HIP, RIGHT_KNEE}
+    prev_4 = _make_visibility_masked_keypoints(right_four, shift_x=0.0)
+    cur_4 = _make_visibility_masked_keypoints(right_four, shift_x=0.0)
+    score_4 = calculate_motion_score(
+        current_keypoints=cur_4,
+        previous_keypoints=prev_4,
+        image_width=1000,
+        image_height=1000,
+        dt_seconds=0.2,
+        baseline_scale_px=200.0,
+        min_visibility=0.30,
+    )
+    assert score_4 == 0.0
+
+    # Only 3 visible landmarks (< min_valid_pairs=4) -> None
+    left_three = {LEFT_SHOULDER, LEFT_ELBOW, LEFT_HIP}
+    prev_3 = _make_visibility_masked_keypoints(left_three)
+    cur_3 = _make_visibility_masked_keypoints(left_three)
+    assert (
+        calculate_motion_score(
+            current_keypoints=cur_3,
+            previous_keypoints=prev_3,
+            image_width=1000,
+            image_height=1000,
+            dt_seconds=0.2,
+            baseline_scale_px=200.0,
+            min_visibility=0.30,
+        )
+        is None
+    )
+
+    # Both frames pass has_valid_torso_visibility and share 6 limb pairs,
+    # but share NO vital torso joint (11/12/23/24) -> None
+    limbs = {LEFT_ELBOW, RIGHT_ELBOW, LEFT_KNEE, RIGHT_KNEE, LEFT_ANKLE, RIGHT_ANKLE}
+    prev_left_only = _make_visibility_masked_keypoints(limbs | {LEFT_SHOULDER, LEFT_HIP})
+    cur_right_only = _make_visibility_masked_keypoints(limbs | {RIGHT_SHOULDER, RIGHT_HIP})
+    assert (
+        calculate_motion_score(
+            current_keypoints=cur_right_only,
+            previous_keypoints=prev_left_only,
+            image_width=1000,
+            image_height=1000,
+            dt_seconds=0.2,
+            baseline_scale_px=200.0,
+            min_visibility=0.30,
+        )
+        is None
+    )
+
+    # Non-finite x/y drops that pair cleanly instead of poisoning score
+    bad_cur = list(cur_4)
+    bad_cur[RIGHT_KNEE] = NormalizedKeypoint(x=float("nan"), y=0.5, visibility=0.9)
+    assert (
+        calculate_motion_score(
+            current_keypoints=bad_cur,
+            previous_keypoints=prev_4,
+            image_width=1000,
+            image_height=1000,
+            dt_seconds=0.2,
+            baseline_scale_px=200.0,
+            min_visibility=0.30,
         )
         is None
     )

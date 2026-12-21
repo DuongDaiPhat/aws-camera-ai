@@ -258,3 +258,78 @@ def test_pose_estimator_select_and_estimate_geometry_branches() -> None:
         )
         is None
     )
+
+
+def test_select_pose_scales_z_by_crop_width_and_guards_nonfinite() -> None:
+    """Bug 1a: z duoc quy doi theo crop_w/img_w, full-frame giu 1.0, non-finite z -> 0.0."""
+    from app.services.pose_geometry import calculate_pose_geometry
+
+    estimator = PoseEstimator.__new__(PoseEstimator)
+    estimator._min_visibility = 0.3
+    estimator._min_association_iou = 0.3
+
+    img_w, img_h = 1920, 1080
+    crop_w, crop_h = 200, 600
+    x_min, y_min = 500, 200
+
+    def make_standing_pose(shoulder_z: float, hip_z: float) -> list[SimpleNamespace]:
+        landmarks = [
+            SimpleNamespace(
+                x=0.1 if i % 2 == 0 else 0.9, y=0.05 if i < 20 else 0.95, z=0.0, visibility=0.95
+            )
+            for i in range(33)
+        ]
+        landmarks[11] = SimpleNamespace(x=0.4, y=0.2, z=shoulder_z, visibility=0.95)
+        landmarks[12] = SimpleNamespace(x=0.6, y=0.2, z=shoulder_z, visibility=0.95)
+        landmarks[23] = SimpleNamespace(x=0.4, y=0.7, z=hip_z, visibility=0.95)
+        landmarks[24] = SimpleNamespace(x=0.6, y=0.7, z=hip_z, visibility=0.95)
+        return landmarks
+
+    bbox = {
+        "x": x_min / img_w,
+        "y": y_min / img_h,
+        "width": crop_w / img_w,
+        "height": crop_h / img_h,
+    }
+
+    # 1. Small crop scales z by crop_w / img_w (prevents img_w / crop_w inflation)
+    pose_small_crop = make_standing_pose(shoulder_z=-0.35, hip_z=0.0)
+    kps_crop, reason_crop = estimator._select_pose(
+        [pose_small_crop], bbox, img_w, img_h, crop_w, crop_h, x_min, y_min
+    )
+    assert kps_crop is not None and reason_crop == "NORMAL_POSTURE"
+    assert kps_crop[11].z == pytest.approx(-0.35 * (crop_w / img_w))
+    assert kps_crop[23].z == pytest.approx(0.0)
+
+    geom_crop = calculate_pose_geometry(
+        keypoints=kps_crop,
+        image_width=img_w,
+        image_height=img_h,
+        bbox_width=bbox["width"],
+        bbox_height=bbox["height"],
+        min_visibility=0.3,
+    )
+    assert geom_crop is not None
+    # vy = 0.5 * 600 = 300px, vz = 0.35 * 200 = 70px -> ~76.87 deg (NOT ~24.06 deg from unscaled z)
+    assert geom_crop.torso_angle_3d_deg == pytest.approx(76.87, abs=0.05)
+    assert geom_crop.torso_angle_3d_deg > 60.0
+
+    # 2. Full-frame path (crop_w == img_w) keeps z scale factor 1.0
+    pose_full = make_standing_pose(shoulder_z=-0.35, hip_z=0.0)
+    full_bbox = {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}
+    kps_full, reason_full = estimator._select_pose(
+        [pose_full], full_bbox, img_w, img_h, img_w, img_h, 0, 0
+    )
+    assert kps_full is not None and reason_full == "NORMAL_POSTURE"
+    assert kps_full[11].z == pytest.approx(-0.35)
+
+    # 3. Non-finite lm.z becomes 0.0 without rejecting pose
+    for bad_z in (float("nan"), float("inf"), float("-inf")):
+        pose_bad_z = make_standing_pose(shoulder_z=bad_z, hip_z=0.0)
+        pose_bad_z[12].z = bad_z
+        kps_bad, reason_bad = estimator._select_pose(
+            [pose_bad_z], bbox, img_w, img_h, crop_w, crop_h, x_min, y_min
+        )
+        assert kps_bad is not None and reason_bad == "NORMAL_POSTURE"
+        assert kps_bad[11].z == 0.0
+        assert kps_bad[12].z == 0.0

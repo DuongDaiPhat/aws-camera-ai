@@ -77,3 +77,37 @@ def test_gia_tri_mac_dinh_khop_voi_tai_lieu() -> None:
 def test_invalid_pose_configuration_rejected(override: dict) -> None:
     with pytest.raises(ValueError):
         Settings(_env_file=None, **override)
+
+
+@pytest.mark.parametrize("bad_value", [2.5, "2.5", 0, -1, "0", "-1"])
+def test_fall_immobility_seconds_rejects_fractional_and_non_positive(
+    bad_value: object,
+) -> None:
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, fall_immobility_seconds=bad_value)
+
+
+@pytest.mark.parametrize("bad_env", ["2.5", "0", "-1"])
+def test_fall_immobility_seconds_env_rejects_fractional_and_non_positive(
+    monkeypatch: pytest.MonkeyPatch, bad_env: str
+) -> None:
+    monkeypatch.setenv("FALL_IMMOBILITY_SECONDS", bad_env)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("valid_value", [3, "3", 3.0, "3.0"])
+def test_fall_immobility_seconds_accepts_exact_int_values(valid_value: object) -> None:
+    settings = Settings(_env_file=None, fall_immobility_seconds=valid_value)
+    assert settings.fall_immobility_seconds == 3
+    assert type(settings.fall_immobility_seconds) is int
+
+
+@pytest.mark.parametrize("valid_env", ["3", "3.0"])
+def test_fall_immobility_seconds_env_coerces_to_int(
+    monkeypatch: pytest.MonkeyPatch, valid_env: str
+) -> None:
+    monkeypatch.setenv("FALL_IMMOBILITY_SECONDS", valid_env)
+    settings = Settings(_env_file=None)
+    assert settings.fall_immobility_seconds == 3
+    assert type(settings.fall_immobility_seconds) is int
