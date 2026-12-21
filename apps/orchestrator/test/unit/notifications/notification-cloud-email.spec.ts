@@ -138,6 +138,20 @@ describe('incident email content', () => {
       formatIncidentEmail(incident, 'dev', undefined, 'https://app.example.test').message,
     ).toContain('Mở ArgusAI:');
   });
+
+  it('renders clear plain-text sections and visual indicators for SNS email', () => {
+    const email = formatIncidentEmail(
+      { ...incident, event_type: 'FIRE_SMOKE_DETECTED', priority: 'P0' },
+      'staging',
+      undefined,
+      'https://argusai-staging.duckdns.org',
+    );
+    expect(email.message).toContain('🔥 [ArgusAI][STAGING] CẢNH BÁO: Phát hiện lửa/khói');
+    expect(email.message).toContain('[THÔNG TIN SỰ CỐ]');
+    expect(email.message).toContain('🔴 Khẩn cấp (P0)');
+    expect(email.message).toContain('[ẢNH BẰNG CHỨNG]');
+    expect(email.message).toContain('[XỬ LÝ NHANH]');
+  });
 });
 
 describe('authorized incident email evidence', () => {

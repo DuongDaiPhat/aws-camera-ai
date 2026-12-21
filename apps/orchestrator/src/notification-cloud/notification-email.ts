@@ -46,11 +46,25 @@ const eventLabels: Record<string, string> = {
   PERSON_DETECTED: 'Phát hiện người',
   WELLNESS_TIMEOUT: 'Kiểm tra an toàn quá hạn',
 };
+const eventIcons: Record<string, string> = {
+  FIRE_SMOKE_DETECTED: '🔥',
+  FALL_DETECTED: '⚠️',
+  RESTRICTED_ZONE: '🚧',
+  UNKNOWN_PERSON: '👤',
+  PERSON_DETECTED: '🚶',
+  WELLNESS_TIMEOUT: '⏰',
+};
 const priorities: Record<string, string> = {
   P0: 'Khẩn cấp',
   P1: 'Nguy cơ cao',
   P2: 'Cần chú ý',
   P3: 'Ghi nhận',
+};
+const priorityIcons: Record<string, string> = {
+  P0: '🔴',
+  P1: '🟠',
+  P2: '🟡',
+  P3: '🔵',
 };
 
 function plain(value: string): string {
@@ -96,6 +110,23 @@ function safeUrl(value: string, environment: string | undefined): URL | null {
   }
 }
 
+function formatEvidenceLines(
+  incident: EmailIncident,
+  environment: string | undefined,
+  image?: PresignedUrlResult,
+): string[] {
+  const imageUrl = image && safeUrl(image.url, environment);
+  if (imageUrl && image.expiresAt.getTime() > Date.now()) {
+    return [
+      'Ảnh bằng chứng của sự kiện:',
+      imageUrl.href,
+      `- Liên kết ảnh hết hạn: ${displayTime(image.expiresAt, incident.timezone)}`,
+      '- Sau khi liên kết hết hạn, mở sự kiện trên ArgusAI để xem lại ảnh.',
+    ];
+  }
+  return ['Ảnh bằng chứng: chưa sẵn sàng tại thời điểm gửi. Mở ArgusAI để kiểm tra ảnh cập nhật.'];
+}
+
 export function formatIncidentEmail(
   incident: EmailIncident,
   environment: string | undefined,
@@ -104,6 +135,9 @@ export function formatIncidentEmail(
 ): { subject: string; message: string } {
   const prefix = `[ArgusAI][${environment?.toUpperCase() ?? 'DEV'}]`;
   const label = eventLabels[incident.event_type] ?? 'Sự kiện cần kiểm tra';
+  const eventIcon = eventIcons[incident.event_type] ?? '🔔';
+  const priorityLabel = priorities[incident.priority] ?? 'Chưa xác định';
+  const priorityIcon = priorityIcons[incident.priority] ?? '⚪';
   const camera = plain(incident.camera_name) || 'Chưa xác định';
   const confidence = incident.confidence === null ? NaN : Number(incident.confidence);
   const confidenceText =
@@ -112,36 +146,34 @@ export function formatIncidentEmail(
           confidence,
         )
       : 'Chưa xác định';
+  const divider = '========================================';
   const lines = [
-    `${prefix} CẢNH BÁO: ${label}`,
+    divider,
+    `${eventIcon} ${prefix} CẢNH BÁO: ${label}`,
+    divider,
     '',
-    `Mức độ: ${priorities[incident.priority] ?? 'Chưa xác định'} (${plain(incident.priority)})`,
-    `Thời gian phát hiện: ${displayTime(incident.detected_at, incident.timezone)}`,
-    `Camera: ${camera}`,
-    `Khu vực: ${plain(incident.zone_name ?? '') || 'Không gán khu vực'}`,
-    `Độ tin cậy nhận diện: ${confidenceText}`,
-    `Mã sự kiện: ${incident.id}`,
+    '[THÔNG TIN SỰ CỐ]',
+    `- Mức độ: ${priorityIcon} ${priorityLabel} (${plain(incident.priority)})`,
+    `- Thời gian phát hiện: ${displayTime(incident.detected_at, incident.timezone)}`,
+    `- Camera: ${camera}`,
+    `- Khu vực: ${plain(incident.zone_name ?? '') || 'Không gán khu vực'}`,
+    `- Độ tin cậy nhận diện: ${confidenceText}`,
+    `- Mã sự kiện: ${incident.id}`,
     '',
+    '[ẢNH BẰNG CHỨNG]',
+    ...formatEvidenceLines(incident, environment, image),
+    '',
+    '[XỬ LÝ NHANH]',
   ];
-  const imageUrl = image && safeUrl(image.url, environment);
-  if (imageUrl && image.expiresAt.getTime() > Date.now()) {
-    lines.push(
-      'Ảnh bằng chứng của sự kiện:',
-      imageUrl.href,
-      `Liên kết ảnh hết hạn: ${displayTime(image.expiresAt, incident.timezone)}`,
-      'Sau khi liên kết hết hạn, mở sự kiện trên ArgusAI để xem lại ảnh.',
-    );
-  } else {
-    lines.push(
-      'Ảnh bằng chứng: chưa sẵn sàng tại thời điểm gửi. Mở ArgusAI để kiểm tra ảnh cập nhật.',
-    );
-  }
   const app = webOrigin && safeUrl(webOrigin, environment);
   if (app) {
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(app.hostname);
-    lines.push('', local ? 'Ứng dụng Dev (mở trên máy chạy dự án):' : 'Mở ArgusAI:', app.origin);
+    lines.push(local ? 'Ứng dụng Dev (mở trên máy chạy dự án):' : 'Mở ArgusAI:', app.origin, '');
   }
-  lines.push('', 'Vui lòng kiểm tra tình huống và xác nhận trên ArgusAI.');
+  lines.push(
+    'Vui lòng kiểm tra tình huống và xác nhận trên ArgusAI.',
+    '----------------------------------------',
+  );
   const subject = Array.from(`${prefix} ${label} — ${camera}`).slice(0, 99).join('');
   return { subject, message: lines.join('\n') };
 }
