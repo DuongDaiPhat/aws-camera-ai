@@ -3,6 +3,7 @@
 import io
 import threading
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -11,6 +12,16 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from app.config import Settings
 from app.models.face import BoundingBox, EmbedResponse, InferenceError
 from app.services.embedding_codec import encode
+from app.services.face_arcface import ArcFaceOnnxRecognizer
+
+_ARCFACE_TOKENS = ("w600k", "arcface", "glint")
+
+
+def _resolve_embedder_backend(embedder_path: str) -> str:
+    name = Path(embedder_path).name.lower()
+    if any(token in name for token in _ARCFACE_TOKENS):
+        return "arcface_onnx"
+    return "sface"
 
 
 class FaceEmbedder:
@@ -18,7 +29,18 @@ class FaceEmbedder:
         self.settings = settings
         self._lock = threading.Lock()
         self._detector: cv2.FaceDetectorYN | None = None
-        self._recognizer: cv2.FaceRecognizerSF | None = None
+        self._recognizer: Any = None
+
+    def expected_embedding_dim(self) -> int:
+        """Return the active embedder's vector size without forcing model load."""
+        loaded_dim = getattr(self._recognizer, "embedding_dim", None)
+        if isinstance(loaded_dim, int):
+            return loaded_dim
+        return (
+            512
+            if _resolve_embedder_backend(self.settings.face_embedder_path) == "arcface_onnx"
+            else 128
+        )
 
     def _load(self) -> None:
         if self._detector is not None:
@@ -34,7 +56,20 @@ class FaceEmbedder:
             (320, 320),
             self.settings.face_detection_threshold,
         )
-        self._recognizer = cv2.FaceRecognizerSF.create(self.settings.face_embedder_path, "")
+        if _resolve_embedder_backend(self.settings.face_embedder_path) == "arcface_onnx":
+            gate_path = self.settings.face_gate_embedder_path.strip()
+            expected_sha256 = (
+                self.settings.face_gate_embedder_sha256
+                if gate_path and Path(self.settings.face_embedder_path) == Path(gate_path)
+                else ""
+            )
+            self._recognizer = ArcFaceOnnxRecognizer(
+                self.settings.face_embedder_path,
+                expected_sha256=expected_sha256,
+                cpu_threads=self.settings.face_cpu_threads,
+            )
+        else:
+            self._recognizer = cv2.FaceRecognizerSF.create(self.settings.face_embedder_path, "")
 
     def _image(self, data: bytes) -> np.ndarray:
         if len(data) > self.settings.face_max_image_bytes:
@@ -102,7 +137,10 @@ class FaceEmbedder:
             response.error = InferenceError(code=code, message="Hãy kiểm tra và chọn khuôn mặt")
             return response
         index = 0 if selected is None else selected
-        aligned = self._recognizer.alignCrop(image, faces[index])
+        if hasattr(self._recognizer, "align_crop"):
+            aligned = self._recognizer.align_crop(image, faces[index])
+        else:
+            aligned = self._recognizer.alignCrop(image, faces[index])
         vector = np.asarray(self._recognizer.feature(aligned).flatten(), dtype=np.float32)
         response.embedding_base64 = encode(vector)
         response.embedding_dim = len(vector)

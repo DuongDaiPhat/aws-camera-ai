@@ -116,7 +116,11 @@ async def match_face(
 
 @router.post("/collection/sync", response_model=SyncResponse)
 def sync_collection(request: SyncRequest) -> SyncResponse:
-    if request.model_version != get_settings().face_model_version or request.embedding_dim != 128:
+    expected_dim = get_embedder().expected_embedding_dim()
+    if (
+        request.model_version != get_settings().face_model_version
+        or request.embedding_dim != expected_dim
+    ):
         raise HTTPException(status_code=422, detail="MODEL_DIMENSION_MISMATCH")
     try:
         return collection.sync(request)
