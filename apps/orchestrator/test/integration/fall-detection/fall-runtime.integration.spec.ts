@@ -75,7 +75,7 @@ describe('US16/17 production pipeline with PostgreSQL16, MQTT and MinIO', () => 
     for (const file of (await readdir(directory)).filter((f) => f.endsWith('.sql')).sort()) {
       await pool.query(await readFile(resolve(directory, file), 'utf8'));
     }
-    const minio = await new GenericContainer('quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z')
+    const minio = await new GenericContainer('pgsty/silo:RELEASE.2026-12-16T00-00-00Z')
       .withEnvironment({ MINIO_ROOT_USER: 'fall-test', MINIO_ROOT_PASSWORD: 'fall-test-password' })
       .withCommand(['server', '/data'])
       .withExposedPorts(9000)

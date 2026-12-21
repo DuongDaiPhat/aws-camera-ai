@@ -107,7 +107,7 @@ describe('IT-FALL-003 M2a REST_AREA, multi-track/multi-session, and fail-safe pa
       await pool.query(await readFile(resolve(migrationsDir, file), 'utf8'));
     }
 
-    const minio = await new GenericContainer('quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z')
+    const minio = await new GenericContainer('pgsty/silo:RELEASE.2026-12-16T00-00-00Z')
       .withEnvironment({
         MINIO_ROOT_USER: 'fall-paths',
         MINIO_ROOT_PASSWORD: 'fall-paths-password',

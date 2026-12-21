@@ -143,7 +143,7 @@ describe('IT-ORCH-FIRE-001 M3 Fire full runtime pipeline (PG16 + Mosquitto + Min
       .start();
     containers.push(postgres);
 
-    const minio = await new GenericContainer('quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z')
+    const minio = await new GenericContainer('pgsty/silo:RELEASE.2026-12-16T00-00-00Z')
       .withEnvironment({ MINIO_ROOT_USER: 'fire-qa', MINIO_ROOT_PASSWORD: 'fire-qa-password' })
       .withCommand(['server', '/data'])
       .withExposedPorts(9000)
