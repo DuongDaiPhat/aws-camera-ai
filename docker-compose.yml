@@ -77,9 +77,10 @@ services:
   # 3. MinIO - object storage local, Sprint 4 thay bang S3 (US-23)
   # ------------------------------------------------------------------
   minio:
-    # MinIO khong con publish len Docker Hub — phai dung quay.io.
-    # Ghim tag de image khong tu doi giua ky du an (xem docs/DEV_ONBOARDING.md).
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    # MinIO đã khóa truy cập công khai tới quay.io/minio/* và Docker Hub (HTTP 401).
+    # Chuyển sang fork cộng đồng tương thích S3/MinIO từ PGSTY và ghim tag cố định
+    # để tránh image tự đổi giữa kỳ dự án (xem docs/DEV_ONBOARDING.md).
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     container_name: camerai-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -98,7 +99,7 @@ services:
 
   # Job chay 1 lan: tao bucket + lifecycle 7 ngay (FR-DAT-01)
   minio-init:
-    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z
     container_name: camerai-minio-init
     depends_on:
       minio:
@@ -120,6 +121,7 @@ services:
     build:
       context: ./infra/mediamtx
     image: camerai-mediamtx
+    pull_policy: build
     container_name: camerai-mediamtx
     restart: unless-stopped
     environment:
