@@ -28,7 +28,13 @@ const statuses: Record<Notification['status'], string> = {
   SKIPPED: 'Đã bỏ qua',
 };
 
-function notificationStatus({ status, errorCode }: Notification): string {
+function notificationStatus({ status, errorCode, callOutcome }: Notification): string {
+  if (status === 'SENT') {
+    if (callOutcome === 'ANSWERED_CONFIRMED') return 'Người nhận đã bấm phím 1';
+    if (callOutcome === 'ANSWERED_NO_INPUT') return 'Đã nghe máy, chưa xác nhận';
+    if (callOutcome === 'NO_ANSWER_OR_FAILED') return 'Không bắt máy hoặc cuộc gọi lỗi';
+    if (callOutcome === 'UNKNOWN') return 'Chưa rõ kết quả cuộc gọi';
+  }
   if (status === 'SKIPPED') {
     if (errorCode === 'BLOCKED_PROVIDER') return 'Chưa đủ cấu hình kênh gửi';
     if (errorCode === 'DRY_RUN' || errorCode === 'LAB_DRY_RUN' || errorCode === 'SENDER_DRY_RUN')
@@ -111,7 +117,10 @@ export function EventNotifications({
           >
             <div className={styles.notificationChannelRow}>
               <ChannelFluentIcon channel={notification.channel} size={20} />
-              <strong>{channels[notification.channel]}</strong>
+              <strong>
+                {channels[notification.channel]}
+                {notification.recipientName ? ` · ${notification.recipientName}` : ''}
+              </strong>
             </div>
             <span className={styles.notificationStatusText}>
               {notificationStatus(notification)}

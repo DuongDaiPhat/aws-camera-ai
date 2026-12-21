@@ -27,6 +27,7 @@ import { SubmitAiResultDto } from '../ai-results/dto/submit-ai-result.dto';
 import { readCloudConfig } from './cloud-config';
 import { Envelope, FaceJobEnvelope, parseEnvelope } from './queue-contract';
 import { NotificationCloudService } from '../notification-cloud/notification-cloud.service';
+import { MAX_EVOICE_CONTACTS } from '../notification-cloud/notification-cloud.config';
 
 const SQS_SEND_REJECTED = 'SQS_SEND_REJECTED';
 
@@ -89,6 +90,7 @@ export class CloudQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(CloudQueueService.name);
   private readonly settings;
   private readonly sqs?: SQSClient;
+  private readonly parallelDispatch: number;
   private stopped = false;
   private running?: Promise<void>;
   private delay?: ReturnType<typeof setTimeout>;
@@ -103,6 +105,11 @@ export class CloudQueueService implements OnModuleInit, OnModuleDestroy {
     @Optional() private coordinator?: FaceRecognitionResultListener,
   ) {
     this.settings = readCloudConfig(config);
+    this.parallelDispatch =
+      config.get<string>('APP_ENV') === 'staging' &&
+      config.get<string>('NOTIFICATION_VOICE_PROVIDER') === 'evoice'
+        ? MAX_EVOICE_CONTACTS
+        : 1;
     if (this.settings.enabled)
       this.sqs = new SQSClient({ region: this.settings.region, maxAttempts: 3 });
   }
@@ -143,7 +150,7 @@ export class CloudQueueService implements OnModuleInit, OnModuleDestroy {
     while (!this.stopped) {
       let operation = 'dispatch';
       try {
-        await this.dispatchOne();
+        await Promise.all(Array.from({ length: this.parallelDispatch }, () => this.dispatchOne()));
         operation = 'receive-results';
         await this.consumeOnce();
       } catch (error) {

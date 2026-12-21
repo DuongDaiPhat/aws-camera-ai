@@ -51,6 +51,42 @@ it('shows provider acceptance, dry-run and manual reconciliation independently',
   ]);
 });
 
+it('shows the result and contact for each eVoice call', async () => {
+  vi.mocked(apiFetch).mockResolvedValue({
+    data: [
+      {
+        id: '1',
+        channel: 'CONNECT_CALL',
+        status: 'SENT',
+        recipientName: 'A',
+        callOutcome: 'ANSWERED_CONFIRMED',
+      },
+      {
+        id: '2',
+        channel: 'CONNECT_CALL',
+        status: 'SENT',
+        recipientName: 'B',
+        callOutcome: 'ANSWERED_NO_INPUT',
+      },
+      {
+        id: '3',
+        channel: 'CONNECT_CALL',
+        status: 'SENT',
+        recipientName: 'C',
+        callOutcome: 'NO_ANSWER_OR_FAILED',
+      },
+      { id: '4', channel: 'CONNECT_CALL', status: 'SENT', callOutcome: 'UNKNOWN' },
+    ],
+  });
+  await act(async () => root.render(<EventNotifications eventId="event-1" />));
+  expect([...container.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+    'Cuộc gọi · ANgười nhận đã bấm phím 1',
+    'Cuộc gọi · BĐã nghe máy, chưa xác nhận',
+    'Cuộc gọi · CKhông bắt máy hoặc cuộc gọi lỗi',
+    'Cuộc gọiChưa rõ kết quả cuộc gọi',
+  ]);
+});
+
 it('shows controlled reason labels and masks unknown codes', async () => {
   vi.mocked(apiFetch).mockResolvedValue({
     data: [

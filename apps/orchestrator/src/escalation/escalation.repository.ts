@@ -236,9 +236,10 @@ export class EscalationRepository {
       SELECT
         c.id, c.event_id, c.user_id, c.emergency_contact_id, c.channel,
         c.response, c.phase, c.is_authoritative, c.note, c.responded_at,
-        u.full_name as confirmed_by_name
+        COALESCE(u.full_name, ec.name) as confirmed_by_name
       FROM confirmations c
       LEFT JOIN users u ON u.id = c.user_id
+      LEFT JOIN emergency_contacts ec ON ec.id = c.emergency_contact_id
       WHERE c.event_id = $1 AND c.phase = $2 AND c.is_authoritative = TRUE;
     `;
     const res = await client.query<ConfirmationRecord>(query, [eventId, phase]);

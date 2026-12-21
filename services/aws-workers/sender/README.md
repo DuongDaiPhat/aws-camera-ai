@@ -42,32 +42,37 @@ outcome. If the process lost its result before persisting it, the backend claim
 fence governs a subsequent job delivery. `PROVIDER_ACCEPTED` means the provider
 accepted the request. Confirming delivery or acknowledgement is a separate action.
 
-## US-27 giai đoạn 1 trên Staging
+## US-27 trên Staging
 
 CameraAI giữ mã kênh nội bộ `CONNECT_CALL` cho cuộc gọi khẩn cấp. Chọn eVoice
 trên cả orchestrator và Sender bằng cấu hình dưới đây. Khi hai bên cấu hình khác
 nhau, luồng không chuyển sang một nhà cung cấp khác để gọi lại.
 
-| Cấu hình                              | Nơi đặt                | Giá trị                                                |
-| ------------------------------------- | ---------------------- | ------------------------------------------------------ |
-| `APP_ENV`                             | Orchestrator và Sender | `staging`                                              |
-| `NOTIFICATION_VOICE_PROVIDER`         | Orchestrator và Sender | `evoice`                                               |
-| `EVOICE_TEMPLATE_ID`                  | Orchestrator và Sender | Mã mẫu thoại thuộc tài khoản eVoice Staging            |
-| `EVOICE_TEST_PHONE`                   | Orchestrator và Sender | Một số di động thử dạng `+84`, đã đồng ý nhận cuộc gọi |
-| `EVOICE_API_KEY`, `EVOICE_SECRET_KEY` | Sender Lambda          | Khóa riêng của tài khoản eVoice Staging                |
-| `EVOICE_HTTP_TIMEOUT_SECONDS`         | Sender Lambda          | Từ 1 đến 4 giây, mặc định 4 giây                       |
+| Cấu hình                                                  | Nơi đặt                | Giá trị                                                                            |
+| --------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------- |
+| `APP_ENV`                                                 | Orchestrator và Sender | `staging`                                                                          |
+| `NOTIFICATION_VOICE_PROVIDER`                             | Orchestrator và Sender | `evoice`                                                                           |
+| `EVOICE_TEMPLATE_ID`                                      | Orchestrator và Sender | Mã mẫu thoại thuộc tài khoản eVoice Staging                                        |
+| `EVOICE_TEST_PHONE`                                       | Orchestrator và Sender | Một số di động thử dạng `+84`, đã đồng ý nhận cuộc gọi                             |
+| `EVOICE_TEST_PHONES`                                      | Orchestrator và Sender | Tối đa ba số thử dạng `+84`, phân cách dấu phẩy. Ưu tiên hơn biến số đơn           |
+| `EVOICE_API_KEY`, `EVOICE_SECRET_KEY`                     | Orchestrator và Sender | Khóa riêng cùng tài khoản eVoice Staging                                           |
+| `EVOICE_HTTP_TIMEOUT_SECONDS`                             | Orchestrator và Sender | Từ 1 đến 4 giây, mặc định 4 giây                                                   |
+| `EVOICE_CALLBACK_URL`                                     | Sender Lambda          | URL HTTPS công khai của Staging kết thúc bằng `/api/v1/webhooks/evoice` (tùy chọn) |
+| `EVOICE_RESULT_POLL_SECONDS`, `EVOICE_RESULT_TTL_SECONDS` | Orchestrator           | Chu kỳ tra cứu, mặc định 10 giây, và hạn theo dõi, mặc định 180 giây               |
 
 Sender sử dụng Region của release Staging, hiện là `ap-southeast-1`. Lambda cần
 kết nối HTTPS ra `voiceapi.esms.vn` và dùng cùng cơ chế claim nội bộ, SQS job
 và Results Queue hiện có. eVoice xác thực bằng khóa riêng, luồng này không cần
-thêm IAM action. Giai đoạn 1 không cần migration. Khi đổi nhà cung cấp hoặc
+thêm IAM action. Cần chạy migration `0031_evoice_call_results.sql` trước khi
+triển khai orchestrator mới. Khi đổi nhà cung cấp hoặc
 quay lại phiên bản trước, tạm dừng gửi cuộc gọi, đối chiếu các job chưa rõ kết quả
 rồi đồng bộ cấu hình hai bên trước khi bật lại.
 
 Chuẩn bị mẫu thoại tiếng Việt với ba biến theo thứ tự loại sự kiện, vị trí,
 thời điểm xảy ra theo giờ Việt Nam. Ví dụ mẫu cho kịch bản thử có thể đọc
 “Đây là cảnh báo thử nghiệm CameraAI. Phát hiện [loại sự kiện] tại [vị trí] lúc
-[thời điểm]. Vui lòng kiểm tra.” Xác minh mẫu và số thử bằng tài khoản eVoice
+[thời điểm]. Vui lòng bấm phím 1 để xác nhận tiếp nhận.” Cấu hình mẫu tương tác
+để eVoice trả phím bấm qua API tra cứu, tắt tự gọi lại trong mẫu. Xác minh mẫu và số thử bằng tài khoản eVoice
 trước khi bật gửi thật. Tài liệu provider mô tả
 [`MakeCallTemplate_V2` và `GetSendStatus`](https://esms.vn/SMSApi/ApiDetail).
 
@@ -75,13 +80,17 @@ trước khi bật gửi thật. Tài liệu provider mô tả
    khẩn cấp ưu tiên đầu tiên, xác minh và bật liên hệ, rồi khai báo route
    `CONNECT_CALL` cho đúng chủ thiết bị, liên hệ và số đó. Đặt `topic_arn` của
    route bằng `NULL`. Sender dùng mẫu cấu hình sẵn, chỉ gọi số được cấp quyền
-   trong claim và trùng khớp với cấu hình Staging.
+   trong claim và trùng khớp với cấu hình Staging. Khi nghiệm thu ba người,
+   cấp ba route riêng cho ba liên hệ đã xác minh và cấu hình ba số trong
+   `EVOICE_TEST_PHONES`. Cấp ít nhất ba lượt thực thi Sender đồng thời và
+   batch size 1 cho SQS mapping, xác nhận eVoice có ba kênh thoại.
 2. Triển khai orchestrator và ZIP Sender, chạy thử luồng với dry-run trước.
    Giữ giới hạn gửi và thời gian chờ hiện tại. Khi có tài khoản, đầu số, mẫu và
    số thử hợp lệ, dành một đợt nghiệm thu riêng, bật gửi thật ở hai bên và kiểm
    tra mỗi đường vào `ESCALATED` gồm hết hạn chờ và người dùng chọn cần giúp đỡ.
    Tạo sự kiện thử mới sau khi bật gọi thật vì thông báo dry-run đã kết thúc.
-   Không gọi quá sáu lượt trong đợt nghiệm thu giai đoạn 1 theo kế hoạch.
+   Bắt đầu bằng một số. Mở rộng tới ba số sau khi xác minh phím 1 trên cuộc gọi
+   thật. Hạn mức đợt nghiệm thu tối đa 30 lượt, chi phí theo kế hoạch đã duyệt.
 3. Sau khi eVoice chấp nhận yêu cầu, đối chiếu
    `notifications.provider_message_id` với cuộc gọi trên thiết bị. Để lưu bằng
    chứng trạng thái, chạy lệnh đọc bên dưới bằng môi trường có khóa eVoice,
@@ -97,9 +106,18 @@ trước khi bật gửi thật. Tài liệu provider mô tả
 python services/aws-workers/sender/evoice.py <provider-id>
 ```
 
-Lệnh chỉ tra cứu cuộc gọi và in JSON để lưu cùng bằng chứng nghiệm thu. Giai
-đoạn 1 lưu mã cuộc gọi và trạng thái gửi trong CameraAI. Việc xác nhận bằng phím
-và nhận callback tự động thuộc giai đoạn 2. Gọi đồng thời thuộc giai đoạn 3.
+Lệnh chỉ tra cứu cuộc gọi và in JSON để lưu cùng bằng chứng nghiệm thu.
+Orchestrator tự tra cứu trạng thái các cuộc eVoice được chấp nhận. Callback
+chỉ là tín hiệu để tra cứu từ API có xác thực, không tự quyết định đóng sự kiện.
+Dữ liệu kết quả nằm trong `evoice_call_results`. Phím 1 từ cuộc gọi hợp lệ
+đóng sự kiện đang ESCALATED trong một giao dịch. Người xác nhận đầu tiên được
+ghi vào confirmations và lịch sử cùng liên hệ khẩn cấp tương ứng.
+
+Khi có nhiều liên hệ đủ điều kiện, ba job độc lập được tạo và phân phối qua SQS
+trong cùng đợt, không chờ kết quả cuộc trước. Job chưa claim sẽ bị bỏ qua nếu
+sự kiện đã đóng. Cuộc gọi đã được cấp quyền hoặc được eVoice nhận có thể tiếp tục
+vì chưa xác minh API hủy cuộc gọi của provider. Nếu cả ba không xác nhận,
+sự kiện vẫn ESCALATED. Số 114 chỉ được nhắc trong demo.
 
 Khi bàn giao kết quả Staging, ghi release ID, commit SHA và Lambda version, cùng
 event ID, notification ID, mã eVoice, thời điểm gọi và trạng thái thiết bị nhận.

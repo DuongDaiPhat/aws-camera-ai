@@ -12,6 +12,8 @@ import { EscalationRepository } from '../../../src/escalation/escalation.reposit
 import { EscalationEngineService } from '../../../src/escalation/escalation-engine.service';
 import { EscalationRulesRepository } from '../../../src/escalation-rules/escalation-rules.repository';
 import { NotificationCloudService } from '../../../src/notification-cloud/notification-cloud.service';
+import { EvoiceResultsService } from '../../../src/notification-cloud/evoice-results.service';
+import { EvoiceResultsProvider } from '../../../src/notification-cloud/evoice-results.provider';
 import { EmailNotificationSettingsService } from '../../../src/notification-cloud/email-notification-settings.service';
 import { PhoneNotificationSettingsService } from '../../../src/notification-cloud/phone-notification-settings.service';
 import { AccountService } from '../../../src/household/account.service';
@@ -1251,6 +1253,119 @@ describe('cloud notifications in PostgreSQL', () => {
       await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [contact, phone]);
     }
   });
+
+  it.each([
+    ['ANSWERED_CONFIRMED', 'CLOSED', 1],
+    ['ANSWERED_NO_INPUT', 'ESCALATED', 0],
+    ['NO_ANSWER_OR_FAILED', 'ESCALATED', 0],
+  ])(
+    'fans out to three verified contacts and reconciles %s',
+    async (callOutcome, eventStatus, confirmationCount) => {
+      const third = randomUUID();
+      const numbers = ['+84901234567', '+84901234568', '+84901234569'];
+      const contacts = [contact, alternateContact, third];
+      const settings = {
+        APP_ENV: 'staging',
+        NOTIFICATION_VOICE_PROVIDER: 'evoice',
+        EVOICE_TEMPLATE_ID: 'test-template',
+        EVOICE_TEST_PHONES: numbers.join(','),
+      };
+      const cloud = service(settings);
+      let testedEvent: string | undefined;
+      await pool.query(
+        `INSERT INTO emergency_contacts(id,owner_user_id,name,phone_e164,is_verified,priority_order)
+       VALUES ($1,$2,'Third contact',$3,true,3)`,
+        [third, owner, numbers[2]],
+      );
+      try {
+        for (const [index, id] of contacts.entries()) {
+          await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=$1', [
+            id,
+            numbers[index],
+          ]);
+          await allow('CONNECT_CALL', `contact:${id}`, numbers[index]);
+        }
+        const job = await createJob(cloud, 'CONNECT_CALL');
+        testedEvent = job.request.eventId;
+        await pool.query("UPDATE events SET status='ESCALATED' WHERE id=$1", [job.request.eventId]);
+        const { rows } = await pool.query<{ id: string; emergency_contact_id: string }>(
+          "SELECT id,emergency_contact_id FROM notifications WHERE event_id=$1 AND channel='CONNECT_CALL'",
+          [job.request.eventId],
+        );
+        expect(rows).toHaveLength(3);
+        expect(rows.map((row) => row.emergency_contact_id).sort()).toEqual([...contacts].sort());
+        const granted = await Promise.all(
+          rows.map((row) => cloud.claim(row.id, { ...job.request, claimId: row.id })),
+        );
+        expect(
+          granted.every((grant) => grant.disposition === 'CLAIMED' && grant.mode === 'REAL'),
+        ).toBe(true);
+        for (const [index, grant] of granted.entries()) {
+          if (grant.disposition !== 'CLAIMED') throw new Error('Expected claim');
+          const accepted = outcome(rows[index].id, job.request.eventId, grant.attemptId, {
+            status: 'PROVIDER_ACCEPTED',
+            providerCalled: true,
+            providerId: `call-${index}`,
+          });
+          await cloud.cacheResult(rows[index].id, accepted);
+          await cloud.applyResult(accepted);
+        }
+        const lookup = jest.fn().mockResolvedValue({ outcome: callOutcome, durationSeconds: 20 });
+        await pool.query(
+          "UPDATE evoice_call_results SET accepted_at=clock_timestamp()-interval '4 minutes' WHERE notification_id=ANY($1::uuid[])",
+          [rows.map((row) => row.id)],
+        );
+        const results = new EvoiceResultsService(new ConfigService(settings), db, {
+          enabled: true,
+          lookup,
+        } as unknown as EvoiceResultsProvider);
+        await Promise.all([results.verifyDue(), results.callback('call-1')]);
+        const result = await pool.query('SELECT status FROM events WHERE id=$1', [
+          job.request.eventId,
+        ]);
+        expect(result.rows).toEqual([{ status: eventStatus }]);
+        const confirmations = await pool.query(
+          "SELECT emergency_contact_id FROM confirmations WHERE event_id=$1 AND phase='EMERGENCY' AND is_authoritative",
+          [job.request.eventId],
+        );
+        expect(confirmations.rows).toHaveLength(confirmationCount);
+        if (confirmationCount)
+          expect(contacts).toContain(confirmations.rows[0].emergency_contact_id);
+        expect(
+          (
+            await pool.query(
+              "SELECT id FROM event_status_history WHERE event_id=$1 AND to_status='CLOSED'",
+              [job.request.eventId],
+            )
+          ).rowCount,
+        ).toBe(confirmationCount);
+        expect(
+          (
+            await pool.query(
+              "SELECT id FROM notifications WHERE event_id=$1 AND status='CONFIRMED'",
+              [job.request.eventId],
+            )
+          ).rowCount,
+        ).toBe(confirmationCount);
+        expect(
+          (
+            await pool.query('SELECT id FROM notifications WHERE event_id=$1', [
+              job.request.eventId,
+            ])
+          ).rowCount,
+        ).toBe(3);
+        await results.verifyDue();
+        expect(lookup).toHaveBeenCalledTimes(3);
+      } finally {
+        if (testedEvent) await pool.query('DELETE FROM events WHERE id=$1', [testedEvent]);
+        await pool.query('DELETE FROM emergency_contacts WHERE id=$1', [third]);
+        await pool.query('UPDATE emergency_contacts SET phone_e164=$2 WHERE id=ANY($1::uuid[])', [
+          contacts.slice(0, 2),
+          phone,
+        ]);
+      }
+    },
+  );
 
   it('blocks automatic Connect without an eligible contact even with an owner and a foreign route', async () => {
     const cloud = service({

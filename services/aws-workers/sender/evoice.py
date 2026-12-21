@@ -8,7 +8,7 @@ import sys
 from collections.abc import Mapping
 from http.client import HTTPResponse
 from typing import NoReturn
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 VOICE_API = "https://voiceapi.esms.vn/MainService.svc/json/"
@@ -21,6 +21,7 @@ MAX_HTTP_TIMEOUT_SECONDS = 4
 MAX_RESPONSE_BYTES = 16 * 1024
 TEMPLATE_VARIABLE_COUNT = 3
 MAX_TEMPLATE_VARIABLE_LENGTH = 80
+MAX_TEST_CONTACTS = 3
 
 
 class EVoiceConfigError(ValueError):
@@ -72,11 +73,20 @@ def request_fields(
 ) -> dict[str, str | int]:
     voice = delivery.get("evoice")
     recipient = delivery.get("recipientRef")
+    phones = {
+        phone.strip()
+        for phone in (
+            os.getenv("EVOICE_TEST_PHONES") or os.getenv("EVOICE_TEST_PHONE") or ""
+        ).split(",")
+        if phone.strip()
+    }
     if (
         environment != "staging"
         or os.getenv("NOTIFICATION_VOICE_PROVIDER") != "evoice"
         or not VIETNAM_MOBILE.fullmatch(destination)
-        or destination != os.getenv("EVOICE_TEST_PHONE")
+        or destination not in phones
+        or len(phones) > MAX_TEST_CONTACTS
+        or any(not VIETNAM_MOBILE.fullmatch(phone) for phone in phones)
         or not isinstance(recipient, str)
         or not recipient.startswith("contact:")
         or not isinstance(voice, dict)
@@ -99,7 +109,7 @@ def request_fields(
         )
     ):
         raise EVoiceConfigError("Invalid eVoice template or variables")
-    return {
+    fields: dict[str, str | int] = {
         **credentials(),
         "timeout": read_http_timeout(),
         "TemplateId": template,
@@ -107,6 +117,20 @@ def request_fields(
         "Phone": "0" + destination[3:],
         "VariableListStr": "||".join(variables),
     }
+    callback = os.getenv("EVOICE_CALLBACK_URL")
+    if callback:
+        url = urlsplit(callback)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username is not None
+            or url.path != "/api/v1/webhooks/evoice"
+            or url.query
+            or url.fragment
+        ):
+            raise EVoiceConfigError("Invalid eVoice callback URL")
+        fields["CallbackUrl"] = callback
+    return fields
 
 
 def request_json(

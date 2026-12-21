@@ -1620,6 +1620,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/webhooks/evoice': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Receive an eVoice result hint
+     * @description The callback is a hint. The server verifies the call status through the authenticated eVoice API before recording any confirmation.
+     */
+    get: operations['evoiceWebhook'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/cloud/face-jobs/{jobId}': {
     parameters: {
       query?: never;
@@ -2893,6 +2913,17 @@ export interface components {
       /** @description 0 = caregiver, 1..3 = lien he khan cap theo thu tu. */
       escalationLevel: number;
       recipientName?: string | null;
+      /**
+       * @description Last verified eVoice call observation.
+       * @enum {string|null}
+       */
+      callOutcome?:
+        | 'PENDING'
+        | 'ANSWERED_CONFIRMED'
+        | 'ANSWERED_NO_INPUT'
+        | 'NO_ANSWER_OR_FAILED'
+        | 'UNKNOWN'
+        | null;
       attemptCount?: number;
       /** @description Optional delivery reason. Notification outcomes may expose controlled codes such as BLOCKED_PROVIDER, DRY_RUN, LAB_DRY_RUN, SENDER_DRY_RUN, LEASE_EXPIRED, LAMBDA_TIME_BUDGET and UNCERTAIN. Clients use the base status label for unrecognized codes. */
       errorCode?: string | null;
@@ -7118,6 +7149,33 @@ export interface operations {
       401: components['responses']['Unauthorized'];
       /** @description Khong tim thay notification khop voi contactId */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  evoiceWebhook: {
+    parameters: {
+      query?: {
+        ReferenceId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Hint received */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many requests */
+      429: {
         headers: {
           [name: string]: unknown;
         };

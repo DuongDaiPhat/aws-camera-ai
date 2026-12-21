@@ -144,6 +144,29 @@ describe('cloud queue transport lifecycle', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('dispatches the three eVoice jobs concurrently in one iteration before receiving results', async () => {
+    jest.useFakeTimers();
+    const { queue, query } = setup({
+      ...settings,
+      APP_ENV: 'staging',
+      NOTIFICATION_VOICE_PROVIDER: 'evoice',
+    });
+    const dispatch = jest.spyOn(queue, 'dispatchOne').mockResolvedValue(undefined);
+    const consume = jest.spyOn(queue, 'consumeOnce').mockResolvedValue(undefined);
+    query.mockResolvedValueOnce({ rows: [{ mode: 'sqs', notification_driver: 'local' }] });
+    try {
+      await queue.onModuleInit();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(dispatch).toHaveBeenCalledTimes(3);
+      expect(consume).toHaveBeenCalledTimes(1);
+      expect(dispatch.mock.invocationCallOrder[2]).toBeLessThan(
+        consume.mock.invocationCallOrder[0],
+      );
+    } finally {
+      await queue.onModuleDestroy();
+    }
+  });
+
   it('retries a receive failure without logging the provider error body and stops on destruction', async () => {
     jest.useFakeTimers();
     const { queue, query, send, destroy } = setup();

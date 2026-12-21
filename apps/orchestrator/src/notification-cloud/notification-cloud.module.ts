@@ -6,15 +6,24 @@ import { NotificationSettingsController } from './notification-settings.controll
 import { EmailNotificationSettingsService } from './email-notification-settings.service';
 import { PhoneNotificationSettingsService } from './phone-notification-settings.service';
 import { NotificationRegistrationProvider } from './notification-registration.provider';
+import { EvoiceResultsController } from './evoice-results.controller';
+import { EvoiceResultsProvider } from './evoice-results.provider';
+import { EvoiceResultsService } from './evoice-results.service';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [NotificationCloudController, NotificationSettingsController],
+  controllers: [
+    NotificationCloudController,
+    NotificationSettingsController,
+    EvoiceResultsController,
+  ],
   providers: [
     NotificationCloudService,
     EmailNotificationSettingsService,
     PhoneNotificationSettingsService,
     NotificationRegistrationProvider,
+    EvoiceResultsProvider,
+    EvoiceResultsService,
   ],
   exports: [NotificationCloudService],
 })

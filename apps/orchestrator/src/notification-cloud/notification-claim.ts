@@ -169,6 +169,9 @@ export async function claimNotification(
     ],
   );
   if (!created) throw conflict();
+  if (mode === 'REAL' && authorizedDelivery.evoice) {
+    await client.query('INSERT INTO evoice_call_results(notification_id) VALUES ($1)', [id]);
+  }
   return claimed(created, mode === 'REAL' ? authorizedDelivery : dryRunDelivery(delivery));
 }
 

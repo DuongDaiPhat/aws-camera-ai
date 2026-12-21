@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { usesPersonalAlertSettings, type NotificationConfig } from './notification-cloud.config';
+import {
+  usesPersonalAlertSettings,
+  vietnamMobile,
+  type NotificationConfig,
+} from './notification-cloud.config';
 import type { ClaimJobRow, Delivery } from './notification-cloud.types';
 
 type Route = { destination: string; topic_arn: string | null };
@@ -13,7 +17,6 @@ const voiceLabels: Readonly<Record<string, string>> = {
   PERSON_DETECTED: 'phát hiện có người',
   WELLNESS_TIMEOUT: 'quá hạn xác nhận an toàn',
 };
-const vietnamMobile = /^\+84[35789]\d{8}$/;
 const maxVoiceLocationLength = 80;
 const voiceTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -32,7 +35,7 @@ function evoiceDetails(
     !job.emergency_contact_id ||
     !config.evoiceTemplateId ||
     !vietnamMobile.test(route.destination) ||
-    route.destination !== config.evoiceTestPhone
+    !config.evoiceTestPhones.includes(route.destination)
   ) {
     return null;
   }

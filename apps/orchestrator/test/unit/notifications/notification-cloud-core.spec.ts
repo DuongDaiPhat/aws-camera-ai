@@ -41,6 +41,7 @@ function makeConfig(overrides: Partial<NotificationConfig> = {}): NotificationCo
     voiceProvider: 'connect',
     evoiceTemplateId: undefined,
     evoiceTestPhone: undefined,
+    evoiceTestPhones: [],
     connectInstanceId: 'inst-1',
     connectContactFlowId: 'flow-1',
     connectSourcePhoneNumber: '+12025550102',
@@ -272,6 +273,7 @@ describe('notification-delivery (readDelivery & dryRunDelivery)', () => {
       voiceProvider: 'evoice',
       evoiceTemplateId: 'test-template',
       evoiceTestPhone: phone,
+      evoiceTestPhones: [phone],
     });
     const route = (destination = phone) =>
       makeClient([{ rows: [{ destination, topic_arn: null }] }]);
@@ -611,6 +613,33 @@ describe('notification-claim (matchesJob & claimNotification)', () => {
       reason: 'BLOCKED_PROVIDER',
     });
   });
+
+  it('persists an eVoice result reservation only for a real authorized call', async () => {
+    const number = '+84901234567';
+    const job = makeJobRow({ channel: 'CONNECT_CALL', emergency_contact_id: CONTACT_ID });
+    const config = makeConfig({
+      voiceProvider: 'evoice',
+      evoiceTemplateId: 'template',
+      evoiceTestPhones: [number],
+    });
+    const c = makeClient([
+      {},
+      { rows: [job] },
+      { rows: [] },
+      { rows: [{ destination: number, topic_arn: null }] },
+      {},
+      { rows: [{ today: 0, retry_at: null }] },
+      { rows: [makeAttemptRow({ channel: 'CONNECT_CALL' })] },
+      {},
+    ]);
+    expect(await claimNotification(c, config, NOTIFICATION_ID, req)).toMatchObject({
+      mode: 'REAL',
+    });
+    expect(c.query).toHaveBeenLastCalledWith(
+      expect.stringContaining('INSERT INTO evoice_call_results'),
+      [NOTIFICATION_ID],
+    );
+  });
 });
 
 describe('NotificationCloudService', () => {
@@ -751,6 +780,33 @@ describe('NotificationCloudService', () => {
     await expect(service.context(NOTIFICATION_ID)).rejects.toThrow(NotFoundException);
   });
 
+  it('enqueues three independent eVoice jobs without waiting for a provider result', async () => {
+    const { service } = createService({
+      NOTIFICATION_VOICE_PROVIDER: 'evoice',
+      EVOICE_TEST_PHONES: '+84901234567,+84901234568,+84901234569',
+    });
+    const payload = {
+      notificationId: NOTIFICATION_ID,
+      eventId: EVENT_ID,
+      ownerScopeId: OWNER_ID,
+      expectedEventVersion: 1,
+      channel: 'CONNECT_CALL' as const,
+    };
+    const c = makeClient([
+      { rows: [{ ...payload, driver: 'sqs' }] },
+      { rows: [{ id: CONTACT_ID }, { id: 'second' }, { id: 'third' }] },
+      {},
+      { rows: [{ id: 'job2' }, { id: 'job3' }] },
+    ]);
+    const enqueue = jest.spyOn(service, 'enqueueNotification').mockResolvedValue(undefined);
+    await service.enqueueIntent(c, NOTIFICATION_ID, true);
+    expect(enqueue.mock.calls.map(([, row]) => row.notificationId)).toEqual([
+      NOTIFICATION_ID,
+      'job2',
+      'job3',
+    ]);
+  });
+
   it('cacheResult validates contract/path, checks collision, caches first writer, and rejects conflicting second writer', async () => {
     const { service, db } = createService();
     const outcome = makeOutcomeEnvelope();
@@ -841,6 +897,25 @@ describe('NotificationCloudService', () => {
     ]);
     db.transaction.mockImplementationOnce(async (fn) => fn(cBadDup));
     await expect(service.applyResult(outcome)).rejects.toThrow(ConflictException);
+  });
+
+  it('binds an accepted outbound call ID to its reserved eVoice result', async () => {
+    const { service, db } = createService();
+    const accepted = makeOutcomeEnvelope({ providerId: 'call-42' });
+    const c = makeClient([
+      { rows: [makeJobRow({ channel: 'CONNECT_CALL', cached_result: accepted })] },
+      { rows: [makeAttemptRow({ channel: 'CONNECT_CALL' })] },
+      { rows: [{ id: OUTCOME_ID }], rowCount: 1 },
+      {},
+      {},
+      {},
+    ]);
+    db.transaction.mockImplementationOnce(async (fn) => fn(c));
+    await expect(service.applyResult(accepted)).resolves.toMatchObject({ disposition: 'ACCEPTED' });
+    expect(c.query).toHaveBeenLastCalledWith(
+      expect.stringContaining('UPDATE evoice_call_results'),
+      [NOTIFICATION_ID, 'call-42'],
+    );
   });
 
   it('submitOutcome handles HTTP fallback, UNCERTAIN attempt marking, and safe error codes', async () => {

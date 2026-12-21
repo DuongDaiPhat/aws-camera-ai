@@ -103,6 +103,7 @@ erDiagram
     notifications ||--o| cloud_notification_attempts : "notification_id unique"
     users ||--o{ cloud_notification_attempts : "owner_user_id"
     notifications ||--o| cloud_notification_claim_decisions : "notification_id PK"
+    notifications ||--o| evoice_call_results : "ket qua cuoc goi eVoice"
     notifications ||..o| cloud_jobs : "cung id cho notification.job - khong FK"
     cameras ||--o{ playback_frames : "camera_id"
     users ||--o| household_settings : "owner_user_id"

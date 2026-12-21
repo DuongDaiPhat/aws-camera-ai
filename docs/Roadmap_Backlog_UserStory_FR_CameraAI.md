@@ -624,14 +624,14 @@ Then   NestJS consume Results Queue, lưu receipt rồi delete message
 Dry-run làm trước khi cấp quyền provider; SNS MessageId không chứng minh người nhận đã đọc. Chi tiết AWS-07.
 
 ---
-### US-27 · Gọi điện tự động qua Amazon Connect · SHOULD · 3 SP
+### US-27 · Gọi điện tự động qua eVoice · SHOULD · 3 SP
 **Là** liên hệ khẩn cấp (P4), **tôi muốn** nhận cuộc gọi tự động khi có chuyện nghiêm trọng, **để** biết mà chạy sang.
 
 ```
 Given  một sự kiện chuyển sang ESCALATED
-When   kênh Connect được bật
-Then   Connect khởi tạo outbound call tới số liên hệ khẩn cấp đầu
-       tiên trong danh sách
+When   kênh eVoice được bật
+Then   hệ thống gửi đồng thời yêu cầu gọi cho tối đa ba liên hệ
+       khẩn cấp hợp lệ, theo thứ tự ưu tiên khi chọn người nhận
 
 Given  cuộc gọi được nhận
 When   người nghe máy
@@ -639,16 +639,16 @@ Then   phát nội dung TTS: loại sự kiện, địa điểm, thời gian; v�
        bấm phím 1 để xác nhận đã tiếp nhận
 
 Given  người nghe bấm phím 1
-When   Connect gửi callback
+When   backend xác minh phím bấm qua API eVoice có xác thực
 Then   sự kiện chuyển sang CLOSED với người xử lý là liên hệ đó
 
-Given  cuộc gọi không được nhận sau 3 hồi chuông
-When   timeout
-Then   gọi liên hệ tiếp theo trong danh sách (tối đa 3 liên hệ)
+Given  tất cả liên hệ không bắt máy hoặc chưa bấm phím 1
+When   hết thời hạn đối chiếu cuộc gọi
+Then   giữ ESCALATED và lưu kết quả từng cuộc, không gọi thêm
 ```
-**Phạm vi đồ án:** một số thử đã đồng ý và được phép gọi theo cấu hình tài khoản. Nếu Connect chưa đủ điều kiện, dùng dry-run để test pipeline và ghi real-call AC chưa đạt trong báo cáo; không tính giả lập là gọi thật đã Done.
+**Phạm vi đồ án:** tối đa ba số di động thử đã đồng ý và được phép gọi theo cấu hình Staging. Số 114 chỉ được nhắc trong thuyết trình demo. Không cấu hình hoặc gọi thực tế tới số này. Nếu eVoice chưa đủ điều kiện, dùng dry-run để test pipeline và ghi real-call AC chưa đạt trong báo cáo.
 
-**Cập nhật triển khai:** một số thử đã đồng ý và được phép gọi theo account/region/destination, không mặc định verify đủ cho mọi dịch vụ. Standard workflow → Deadline Lambda → NestJS transaction → call outbox → SQS → Sender Lambda → Connect. Gọi bằng stable ClientToken, lưu ContactId qua Results Queue. DTMF/CLOSED và gọi nhiều liên hệ là acceptance mở rộng cần callback thật, không được tick pass bằng ContactId. Real call bị chặn tài khoản phải ghi chưa đạt; giả lập chỉ chứng minh pipeline.
+**Cập nhật triển khai:** Deadline Lambda hoặc xác nhận cần giúp đỡ → NestJS transaction → tối đa ba notification job → SQS → Sender Lambda → eVoice. Lưu mã cuộc gọi qua Results Queue, đối chiếu callback với API tra cứu có xác thực. Phím 1 hợp lệ đầu tiên đóng sự kiện và ghi người xác nhận. Các yêu cầu chưa được cấp quyền gửi sẽ dừng khi sự kiện đã đóng. Cần nghiệm thu cuộc gọi thật, phím bấm và khả năng gọi đồng thời trên Staging.
 
 ---
 ## EPIC-7 — Dashboard giám sát & lịch sử

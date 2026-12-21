@@ -14,6 +14,7 @@ import { DatabaseService } from '../database/database.service';
 import { STORAGE_SERVICE, type IStorageService } from '../storage/storage.interface';
 import type { NotificationEmailOptions } from './notification-email';
 import { claimNotification, matchesJob, notificationJobSelect } from './notification-claim';
+import { expandEvoiceIntent } from './evoice-fanout';
 import { readNotificationConfig, usesPersonalAlertSettings } from './notification-cloud.config';
 import type {
   AttemptRow,
@@ -113,6 +114,11 @@ export class NotificationCloudService {
     const { driver, ...payload } = intent;
     if (driver !== this.config.driver)
       throw new Error('Notification driver differs from the database');
+    if (automaticContact && this.config.voiceProvider === 'evoice') {
+      const calls = await expandEvoiceIntent(client, payload, this.config.evoiceTestPhones);
+      for (const call of calls) await this.enqueueNotification(client, call);
+      return;
+    }
     if (automaticContact) {
       await client.query(
         `UPDATE notifications SET
@@ -198,7 +204,7 @@ export class NotificationCloudService {
       const job = await this.lockOutcomeJob(client, envelope);
       const cached = job.cached_result;
       if (!cached || !isDeepStrictEqual(cached, envelope)) throw mismatch();
-      return this.applyLocked(client, cached);
+      return this.applyLocked(client, cached, job.channel);
     });
   }
 
@@ -222,7 +228,7 @@ export class NotificationCloudService {
           ? job.cached_result
           : envelope;
       const cached = await this.cacheLocked(client, job, canonical);
-      return this.applyLocked(client, cached);
+      return this.applyLocked(client, cached, job.channel);
     });
   }
 
@@ -313,7 +319,11 @@ export class NotificationCloudService {
     return envelope;
   }
 
-  private async applyLocked(client: PoolClient, message: OutcomeEnvelope): Promise<OutcomeReceipt> {
+  private async applyLocked(
+    client: PoolClient,
+    message: OutcomeEnvelope,
+    channel: NotificationJob['channel'],
+  ): Promise<OutcomeReceipt> {
     const p = message.payload;
     const receipt = await client.query(
       `INSERT INTO cloud_result_receipts(id, job_id, envelope, disposition)
@@ -365,6 +375,13 @@ export class NotificationCloudService {
        WHERE id = $1`,
       [p.notificationId, status, p.providerId, errorCode],
     );
+    if (p.status === 'PROVIDER_ACCEPTED' && channel === 'CONNECT_CALL') {
+      await client.query(
+        `UPDATE evoice_call_results SET provider_id=$2,accepted_at=clock_timestamp()
+         WHERE notification_id=$1 AND provider_id IS NULL`,
+        [p.notificationId, p.providerId],
+      );
+    }
     if (p.status === 'UNCERTAIN') {
       await client.query(
         `UPDATE cloud_notification_attempts SET uncertain_at = COALESCE(uncertain_at, clock_timestamp())
