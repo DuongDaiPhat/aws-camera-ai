@@ -617,3 +617,85 @@ def test_router_factories_auth_edge_and_sync_invalid_embedding(
         get_matcher.cache_clear()
         get_quality_assessor.cache_clear()
         get_slots.cache_clear()
+
+
+def test_face_embedder_supports_arcface_and_sync_matches_dimension(
+    tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pathlib import Path
+
+    import cv2
+
+    from app.routers import face
+    from app.services import face_embedder as face_embedder_module
+
+    base = Path(str(tmp_path))
+    det_file = base / "face_detection_yunet_2023mar.onnx"
+    emb_file = base / "w600k_r50.onnx"
+    det_file.write_bytes(b"det")
+    emb_file.write_bytes(b"emb")
+
+    detector_mock = Mock()
+    detector_mock.detect.return_value = (
+        1,
+        np.asarray([[10.0, 10.0, 80.0, 80.0]], dtype=np.float32),
+    )
+    arcface_mock = Mock()
+    arcface_mock.embedding_dim = 512
+    arcface_mock.align_crop.return_value = np.zeros((112, 112, 3), dtype=np.uint8)
+    arcface_mock.feature.return_value = np.ones((1, 512), dtype=np.float32)
+    arcface_ctor = Mock(return_value=arcface_mock)
+
+    monkeypatch.setattr(cv2.FaceDetectorYN, "create", Mock(return_value=detector_mock))
+    monkeypatch.setattr(face_embedder_module, "ArcFaceOnnxRecognizer", arcface_ctor)
+
+    settings = Settings(
+        _env_file=None,
+        ai_internal_token="secret-token",
+        face_provider="local",
+        face_detector_path=str(det_file),
+        face_embedder_path=str(emb_file),
+        face_gate_embedder_path=str(emb_file),
+        face_gate_embedder_sha256="a" * 64,
+        face_model_version="yunet-2023mar-w600k-r50",
+    )
+    embedder = FaceEmbedder(settings)
+    assert embedder.expected_embedding_dim() == 512
+
+    result = embedder.embed(picture(), None)
+    assert result.error is None
+    assert result.embedding_dim == 512
+    assert result.model_version == "yunet-2023mar-w600k-r50"
+    arcface_ctor.assert_called_once_with(
+        str(emb_file),
+        expected_sha256="a" * 64,
+        cpu_threads=settings.face_cpu_threads,
+    )
+    arcface_mock.align_crop.assert_called_once()
+
+    monkeypatch.setattr(face, "get_settings", lambda: settings)
+    monkeypatch.setattr(face, "get_embedder", lambda: embedder)
+    client = TestClient(app)
+    headers = {"X-Internal-Token": "secret-token"}
+    base_req = {
+        "ownerScopeId": str(uuid4()),
+        "version": 1,
+        "modelVersion": "yunet-2023mar-w600k-r50",
+        "faces": [],
+    }
+    assert (
+        client.post(
+            "/face/collection/sync",
+            json={**base_req, "embeddingDim": 128},
+            headers=headers,
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/face/collection/sync",
+            json={**base_req, "embeddingDim": 512},
+            headers=headers,
+        ).status_code
+        == 200
+    )

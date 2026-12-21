@@ -13,13 +13,15 @@ COPY packages/eslint-config/package.json packages/eslint-config/
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS development
-COPY . .
+COPY apps/web ./apps/web
+COPY packages ./packages
 WORKDIR /workspace/apps/web
 EXPOSE 3000
 CMD ["pnpm", "dev"]
 
 FROM deps AS build
-COPY . .
+COPY apps/web ./apps/web
+COPY packages ./packages
 ARG NEXT_PUBLIC_API_BASE_URL
 ARG NEXT_PUBLIC_WEBRTC_ICE_SERVERS
 RUN pnpm --filter @cam/web build

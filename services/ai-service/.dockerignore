@@ -2,10 +2,19 @@ __pycache__
 .venv
 .pytest_cache
 .ruff_cache
+.mypy_cache
 tests
 training
+evaluation
+models
+scripts
 requirements-dev*.lock
 requirements-lock-tools.*
+*.mp4
+*.mkv
+*.avi
+*.zip
+*.pkl
 
 # Khong bao gio dua secret vao image
 .env
