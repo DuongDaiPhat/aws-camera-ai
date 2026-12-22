@@ -44,9 +44,11 @@ class SenderTests(unittest.TestCase):
         self.trace = []
         self.sqs = MagicMock()
         self.sns = MagicMock()
+        self.sesv2 = MagicMock()
         self.connect = MagicMock()
         self.sqs.send_message.side_effect = self.send
         self.sns.publish.return_value = {"MessageId": "provider-42"}
+        self.sesv2.send_email.return_value = {"MessageId": "ses-42"}
         self.connect.start_outbound_voice_contact.return_value = {
             "ContactId": "call-42"
         }
@@ -74,6 +76,7 @@ class SenderTests(unittest.TestCase):
                 "client",
                 side_effect={
                     "sns": self.sns,
+                    "sesv2": self.sesv2,
                     "sqs": self.sqs,
                     "connect": self.connect,
                 }.__getitem__,
@@ -657,3 +660,44 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(
                 boto.call_args.kwargs["config"].retries["total_max_attempts"], 1
             )
+
+    def test_ses_html_email_with_inline_image(self):
+        self.delivery["destination"] = "caregiver@example.test"
+        self.delivery["message"] = (
+            f"{PREFIX} CẢNH BÁO: Phát hiện lửa/khói\n"
+            "- Mức độ: 🔴 Khẩn cấp (P0)\n"
+            "- Camera: Phòng khách\n"
+            "Ảnh bằng chứng của sự kiện:\n"
+            "https://evidence.example.test/snap.jpg\n"
+            "https://argusai-staging.duckdns.org"
+        )
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(
+                handler, "_fetch_evidence_image", return_value=(b"\xff\xd8\xff\xe0", "jpeg")
+            ),
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual((status, called, provider_id, reason), ("PROVIDER_ACCEPTED", True, "ses-42", None))
+        self.sns.publish.assert_not_called()
+        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
+        self.assertIn(b"cid:incident-snapshot", raw_bytes)
+        self.assertIn(b"Argus AI", raw_bytes)
+        self.assertIn(b"P0", raw_bytes)
+
+    def test_ses_html_email_without_image_still_sends(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(handler, "_fetch_evidence_image", return_value=None),
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual((status, called, provider_id, reason), ("PROVIDER_ACCEPTED", True, "ses-42", None))
+        self.sns.list_subscriptions_by_topic.assert_called_once()
+        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
+        self.assertNotIn(b"cid:incident-snapshot", raw_bytes)

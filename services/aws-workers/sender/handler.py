@@ -1,13 +1,18 @@
 """Send only notifications authorized by the internal notification API."""
 
+import html
 import json
 import logging
 import os
 import re
 from datetime import UTC, datetime
+from email.header import Header
+from email.mime.image import MIMEImage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from uuid import uuid4
 
 import boto3
@@ -141,6 +146,207 @@ def sole_confirmed_email(sns, topic, destination):
     )
 
 
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+IMAGE_FETCH_TIMEOUT = 3
+EMAIL_RE = re.compile(r"^[^@\s\x00-\x1f]+@[^@\s\x00-\x1f]+\.[^@\s\x00-\x1f]+$")
+
+
+def _parse_incident_message(message, subject, env):
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    title = subject or f"[ArgusAI][{env.upper()}] Cảnh báo an toàn"
+    fields = {}
+    evidence_url = None
+    app_url = None
+    for idx, line in enumerate(lines):
+        if "CẢNH BÁO:" in line:
+            title = line.split("CẢNH BÁO:", 1)[1].strip() or title
+            continue
+        cleaned = line.lstrip("- ").strip()
+        for key in (
+            "Mức độ",
+            "Thời gian phát hiện",
+            "Camera",
+            "Khu vực",
+            "Độ tin cậy nhận diện",
+            "Mã sự kiện",
+        ):
+            if cleaned.startswith(f"{key}:"):
+                fields[key] = cleaned.split(":", 1)[1].strip()
+                break
+        if line.startswith(("https://", "http://")):
+            prev = lines[idx - 1] if idx > 0 else ""
+            if "Ảnh bằng chứng" in prev or "signed=" in line or "X-Amz-" in line:
+                evidence_url = evidence_url or line
+            else:
+                app_url = app_url or line
+    return title, fields, evidence_url, app_url
+
+
+def _fetch_evidence_image(url, env):
+    if not url:
+        return None
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" and not (env == "dev" and parsed.scheme == "http"):
+        return None
+    try:
+        req = Request(url, headers={"User-Agent": "ArgusAI-Sender/1.0"})
+        with urlopen(req, timeout=IMAGE_FETCH_TIMEOUT) as resp:  # noqa: S310 -- scheme validated above
+            content_type = resp.headers.get("Content-Type", "image/jpeg").split(";")[0].strip().lower()
+            if not content_type.startswith("image/"):
+                return None
+            subtype = content_type.split("/", 1)[1]
+            if subtype not in {"jpeg", "jpg", "png", "webp"}:
+                subtype = "jpeg"
+            data = resp.read(MAX_IMAGE_BYTES + 1)
+            if not data or len(data) > MAX_IMAGE_BYTES:
+                return None
+            return data, ("jpeg" if subtype == "jpg" else subtype)
+    except Exception:  # noqa: BLE001 -- Evidence fetch failure must never drop the incident alert
+        return None
+
+
+def _priority_badge(priority_text):
+    upper = (priority_text or "").upper()
+    if "P0" in upper:
+        return "#b83350", "#fff0f3", "#f5d0d9", "P0 · KHẨN CẤP"
+    if "P1" in upper:
+        return "#c2410c", "#fff7ed", "#fed7aa", "P1 · NGUY CƠ CAO"
+    if "P2" in upper:
+        return "#1d4ed8", "#eff6ff", "#bfdbfe", "P2 · CẦN CHÚ Ý"
+    return "#087ea4", "#ecfeff", "#a5f3fc", "THÔNG BÁO"
+
+
+def _build_ses_raw_email(ses_from, destination, subject, message, env):
+    title, fields, evidence_url, app_url = _parse_incident_message(message, subject, env)
+    badge_bg, banner_bg, banner_border, badge_label = _priority_badge(fields.get("Mức độ", ""))
+    image_data = _fetch_evidence_image(evidence_url, env)
+
+    msg = MIMEMultipart("related")
+    msg["Subject"] = Header(subject or f"[ArgusAI][{env.upper()}] {title}", "utf-8")
+    msg["From"] = ses_from
+    msg["To"] = destination
+
+    alt = MIMEMultipart("alternative")
+    alt.attach(MIMEText(message, "plain", "utf-8"))
+
+    image_block = ""
+    if image_data is not None:
+        image_block = """
+          <tr>
+            <td style="padding:20px 24px 8px 24px;">
+              <div style="border-radius:14px;overflow:hidden;border:1px solid #e6e1ee;background-color:#f3f0f8;">
+                <img src="cid:incident-snapshot" alt="Ảnh bằng chứng sự cố" style="display:block;width:100%;max-height:320px;object-fit:cover;border:0;" />
+              </div>
+              <div style="font-size:12px;color:#797086;margin-top:8px;">
+                Ảnh chụp tại thời điểm phát hiện · Đính kèm trực tiếp trong email
+              </div>
+            </td>
+          </tr>"""
+    else:
+        image_block = """
+          <tr>
+            <td style="padding:16px 24px 4px 24px;">
+              <div style="padding:12px 16px;border-radius:12px;background-color:#f3f0f8;border:1px solid #e6e1ee;font-size:13px;color:#5d556e;">
+                Ảnh bằng chứng chưa sẵn sàng tại thời điểm gửi. Vui lòng mở Argus AI để xem chi tiết.
+              </div>
+            </td>
+          </tr>"""
+
+    rows = [
+        ("Thời gian phát hiện", fields.get("Thời gian phát hiện", "Chưa xác định")),
+        ("Camera", fields.get("Camera", "Chưa xác định")),
+        ("Khu vực", fields.get("Khu vực", "Không gán khu vực")),
+        ("Độ tin cậy AI", fields.get("Độ tin cậy nhận diện", "Chưa xác định")),
+        ("Mã sự kiện", fields.get("Mã sự kiện", "N/A")),
+    ]
+    rows_html = ""
+    for idx, (label, val) in enumerate(rows):
+        border_css = "border-bottom:1px solid #e6e1ee;" if idx < len(rows) - 1 else ""
+        rows_html += (
+            f'<tr><td style="padding:10px 16px;font-size:13px;color:#5d556e;width:40%;{border_css}">'
+            f"{html.escape(label)}</td>"
+            f'<td style="padding:10px 16px;font-size:13px;font-weight:600;color:#241d36;{border_css}">'
+            f"{html.escape(val)}</td></tr>"
+        )
+
+    cta_html = ""
+    if app_url:
+        cta_html = f"""
+          <tr>
+            <td align="center" style="padding:20px 24px 24px 24px;">
+              <a href="{html.escape(app_url, quote=True)}" target="_blank" rel="noopener noreferrer"
+                 style="display:inline-block;background-color:#8754e8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:13px 28px;border-radius:11px;">
+                Xem chi tiết &amp; Xác nhận trên Argus AI →
+              </a>
+              <div style="font-size:12px;color:#797086;margin-top:12px;line-height:1.5;">
+                Vui lòng kiểm tra tình huống và bấm <strong>Tôi ổn</strong> hoặc <strong>Cần giúp đỡ</strong> trên hệ thống.
+              </div>
+            </td>
+          </tr>"""
+
+    html_body = f"""<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background-color:#f6f5fb;font-family:Inter,'Helvetica Neue','Segoe UI',Arial,sans-serif;color:#241d36;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f5fb;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #e6e1ee;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#221832;padding:20px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <span style="display:inline-block;font-size:16px;font-weight:700;color:#ffffff;">Argus AI</span>
+                    <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background-color:#34264c;color:#ded0fa;font-size:11px;font-weight:600;">{html.escape(env.upper())}</span>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:{badge_bg};color:#ffffff;font-size:12px;font-weight:700;">{badge_label}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:{banner_bg};border-bottom:1px solid {banner_border};padding:16px 24px;">
+              <div style="font-size:12px;font-weight:700;color:{badge_bg};text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">Cảnh báo an toàn tức thời</div>
+              <div style="font-size:20px;font-weight:700;color:#241d36;line-height:1.3;">{html.escape(title)}</div>
+            </td>
+          </tr>
+          {image_block}
+          <tr>
+            <td style="padding:14px 24px 8px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f0f8;border:1px solid #e6e1ee;border-radius:14px;">
+                {rows_html}
+              </table>
+            </td>
+          </tr>
+          {cta_html}
+          <tr>
+            <td style="background-color:#f3f0f8;border-top:1px solid #e6e1ee;padding:14px 24px;text-align:center;font-size:11px;color:#797086;">
+              Argus AI · Hệ thống giám sát an toàn tại nhà thông minh · Đây là email cảnh báo tự động.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
+    alt.attach(MIMEText(html_body, "html", "utf-8"))
+    msg.attach(alt)
+
+    if image_data is not None:
+        raw_img, subtype = image_data
+        img = MIMEImage(raw_img, _subtype=subtype)
+        img.add_header("Content-ID", "<incident-snapshot>")
+        img.add_header("Content-Disposition", "inline", filename=f"incident-snapshot.{subtype}")
+        msg.attach(img)
+
+    return msg.as_bytes()
+
+
 def provider_request(delivery, notice_id):
     env = os.environ.get("APP_ENV")
     if env not in {"dev", "staging", "production"}:
@@ -158,15 +364,29 @@ def provider_request(delivery, notice_id):
             topic != os.environ.get("SNS_TOPIC_ARN") and not personal_email_topic(topic)
         ):
             raise BlockedProviderError
+        if subject is not None and (
+            not isinstance(subject, str)
+            or not subject.startswith(prefix)
+            or len(subject) >= 100
+            or any(ord(char) < 32 or ord(char) == 127 for char in subject)
+        ):
+            raise BlockedProviderError
+        ses_from = os.environ.get("SES_FROM_EMAIL", "").strip()
+        destination = delivery.get("destination")
+        if ses_from and isinstance(destination, str) and EMAIL_RE.fullmatch(destination):
+            raw_bytes = _build_ses_raw_email(ses_from, destination, subject, message, env)
+            return (
+                "sesv2",
+                "send_email",
+                {
+                    "FromEmailAddress": ses_from,
+                    "Destination": {"ToAddresses": [destination]},
+                    "Content": {"Raw": {"Data": raw_bytes}},
+                },
+                "MessageId",
+            )
         fields = {"TopicArn": topic, "Message": message}
         if subject is not None:
-            if (
-                not isinstance(subject, str)
-                or not subject.startswith(prefix)
-                or len(subject) >= 100
-                or any(ord(char) < 32 or ord(char) == 127 for char in subject)
-            ):
-                raise BlockedProviderError
             fields["Subject"] = subject
         return "sns", "publish", fields, "MessageId"
 
@@ -245,11 +465,11 @@ def deliver(claim, job, context):
             delivery, job["notificationId"]
         )
         provider = client(service)
-        topic = fields.get("TopicArn")
+        topic = delivery.get("topicArn") if delivery["channel"] == "SNS_EMAIL" else None
         if personal_email_topic(topic):
             if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
                 return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
-            if not sole_confirmed_email(provider, topic, delivery.get("destination")):
+            if not sole_confirmed_email(client("sns"), topic, delivery.get("destination")):
                 raise BlockedProviderError
         send = getattr(provider, operation)
     except (BlockedProviderError, BotoCoreError, ClientError, KeyError):
