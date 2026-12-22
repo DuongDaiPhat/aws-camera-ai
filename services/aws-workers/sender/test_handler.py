@@ -591,6 +591,76 @@ class SenderTests(unittest.TestCase):
         self.api_mock.assert_not_called()
         self.client.assert_not_called()
 
+    def test_ses_html_email_with_inline_image(self):
+        self.delivery["destination"] = "caregiver@example.test"
+        self.delivery["message"] = (
+            f"{PREFIX} CẢNH BÁO: Phát hiện lửa/khói\n"
+            "- Mức độ: 🔴 Khẩn cấp (P0)\n"
+            "- Camera: Phòng khách\n"
+            "Ảnh bằng chứng của sự kiện:\n"
+            "https://evidence.example.test/snap.jpg\n"
+            "https://argusai-staging.duckdns.org"
+        )
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(
+                handler, "_fetch_evidence_image", return_value=(b"\xff\xd8\xff\xe0", "jpeg")
+            ),
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "ses-42", None),
+        )
+        self.sns.publish.assert_not_called()
+        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
+        self.assertIn(b"cid:incident-snapshot", raw_bytes)
+        self.assertIn(b"Argus AI", raw_bytes)
+        self.assertIn(b"P0", raw_bytes)
+
+    def test_ses_html_email_without_image_still_sends(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(handler, "_fetch_evidence_image", return_value=None),
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "ses-42", None),
+        )
+        self.sns.list_subscriptions_by_topic.assert_called_once()
+        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
+        self.assertNotIn(b"cid:incident-snapshot", raw_bytes)
+
+    def test_ses_priority_badges_and_image_fetch_branches(self):
+        self.assertEqual(handler._priority_badge("P1")[3], "P1 · NGUY CƠ CAO")
+        self.assertEqual(handler._priority_badge("P2")[3], "P2 · CẦN CHÚ Ý")
+        self.assertEqual(handler._priority_badge("P3")[3], "THÔNG BÁO")
+        self.assertIsNone(handler._fetch_evidence_image(None, "staging"))
+        self.assertIsNone(handler._fetch_evidence_image("http://insecure.test/a.jpg", "staging"))
+
+        ok_resp = MagicMock()
+        ok_resp.headers = {"Content-Type": "image/png"}
+        ok_resp.read.return_value = b"\x89PNG"
+        ok_resp.__enter__.return_value = ok_resp
+        bad_resp = MagicMock()
+        bad_resp.headers = {"Content-Type": "text/html"}
+        bad_resp.__enter__.return_value = bad_resp
+
+        with patch.object(handler, "urlopen", side_effect=[ok_resp, bad_resp, OSError("down")]):
+            self.assertEqual(
+                handler._fetch_evidence_image("https://ok.test/a.png", "staging"),
+                (b"\x89PNG", "png"),
+            )
+            self.assertIsNone(handler._fetch_evidence_image("https://bad.test/a.html", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image("https://err.test/a.jpg", "staging"))
+
 
 class TransportTests(unittest.TestCase):
     def test_https_request_options(self):
@@ -660,44 +730,3 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(
                 boto.call_args.kwargs["config"].retries["total_max_attempts"], 1
             )
-
-    def test_ses_html_email_with_inline_image(self):
-        self.delivery["destination"] = "caregiver@example.test"
-        self.delivery["message"] = (
-            f"{PREFIX} CẢNH BÁO: Phát hiện lửa/khói\n"
-            "- Mức độ: 🔴 Khẩn cấp (P0)\n"
-            "- Camera: Phòng khách\n"
-            "Ảnh bằng chứng của sự kiện:\n"
-            "https://evidence.example.test/snap.jpg\n"
-            "https://argusai-staging.duckdns.org"
-        )
-        with (
-            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
-            patch.object(
-                handler, "_fetch_evidence_image", return_value=(b"\xff\xd8\xff\xe0", "jpeg")
-            ),
-        ):
-            status, called, provider_id, reason = handler.deliver(
-                self.claim, self.job["payload"], None
-            )
-        self.assertEqual((status, called, provider_id, reason), ("PROVIDER_ACCEPTED", True, "ses-42", None))
-        self.sns.publish.assert_not_called()
-        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
-        self.assertIn(b"cid:incident-snapshot", raw_bytes)
-        self.assertIn(b"Argus AI", raw_bytes)
-        self.assertIn(b"P0", raw_bytes)
-
-    def test_ses_html_email_without_image_still_sends(self):
-        personal = self.personal_email()
-        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
-        with (
-            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
-            patch.object(handler, "_fetch_evidence_image", return_value=None),
-        ):
-            status, called, provider_id, reason = handler.deliver(
-                self.claim, self.job["payload"], None
-            )
-        self.assertEqual((status, called, provider_id, reason), ("PROVIDER_ACCEPTED", True, "ses-42", None))
-        self.sns.list_subscriptions_by_topic.assert_called_once()
-        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
-        self.assertNotIn(b"cid:incident-snapshot", raw_bytes)
