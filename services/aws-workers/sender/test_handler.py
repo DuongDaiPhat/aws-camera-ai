@@ -616,9 +616,18 @@ class SenderTests(unittest.TestCase):
         )
         self.sns.publish.assert_not_called()
         raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
-        self.assertIn(b"cid:incident-snapshot", raw_bytes)
-        self.assertIn(b"Argus AI", raw_bytes)
-        self.assertIn(b"P0", raw_bytes)
+        import email as email_lib
+
+        parsed = email_lib.message_from_bytes(raw_bytes)
+        html_parts = [
+            part.get_payload(decode=True).decode("utf-8")
+            for part in parsed.walk()
+            if part.get_content_type() == "text/html"
+        ]
+        self.assertEqual(len(html_parts), 1)
+        self.assertIn("cid:incident-snapshot", html_parts[0])
+        self.assertIn("Argus AI", html_parts[0])
+        self.assertIn("P0", html_parts[0])
 
     def test_ses_html_email_without_image_still_sends(self):
         personal = self.personal_email()
