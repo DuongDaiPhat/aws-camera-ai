@@ -40,6 +40,14 @@ VIDEO_EXTENSIONS = (".avi", ".mp4", ".mov", ".mkv")
 MULTICAM_CACHE_SCHEMA_VERSION = "multicam-pose-cache-v2"
 
 
+def _safe_round(value: float, digits: int) -> float | None:
+    return round(value, digits) if math.isfinite(value) else None
+
+
+def _restore_float(value: float | int | None) -> float:
+    return float("nan") if value is None else float(value)
+
+
 def _positive_int(raw: str) -> int:
     try:
         value = int(raw)
@@ -154,10 +162,10 @@ def extract_or_load_cache(
                     kp_compact = (
                         [
                             [
-                                round(kp.x, 5),
-                                round(kp.y, 5),
-                                round(kp.z, 5) if math.isfinite(kp.z) else None,
-                                round(kp.visibility, 4),
+                                _safe_round(kp.x, 5),
+                                _safe_round(kp.y, 5),
+                                _safe_round(kp.z, 5),
+                                _safe_round(kp.visibility, 4),
                             ]
                             for kp in keypoints
                         ]
@@ -207,8 +215,11 @@ def extract_or_load_cache(
         "errors": errors,
         "clips": cached_clips,
     }
-    with gzip.open(cache_path, "wt", encoding="utf-8") as gz:
-        gz.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    tmp_path = cache_path.with_name(f"{cache_path.name}.tmp")
+    with gzip.open(tmp_path, "wt", encoding="utf-8") as gz:
+        gz.write(raw_json)
+    tmp_path.replace(cache_path)
 
     size_mb = cache_path.stat().st_size / (1024 * 1024)
     print(f"Saved cache: {cache_path} ({size_mb:.2f} MB, {len(cached_clips)} clips)", flush=True)
@@ -225,7 +236,7 @@ def estimate_bbox_size_from_keypoints(
         if kp.visibility >= min_vis and 0.0 <= kp.x <= 1.0 and 0.0 <= kp.y <= 1.0
     ]
     if len(pts) < 2:
-        pts = [(kp.x, kp.y) for kp in kps]
+        pts = [(kp.x, kp.y) for kp in kps if math.isfinite(kp.x) and math.isfinite(kp.y)]
     if len(pts) < 2:
         return 1.0, 1.0
     xs = [p[0] for p in pts]
@@ -284,10 +295,10 @@ def evaluate_recovery_angle(
                 else:
                     kps = [
                         NormalizedKeypoint(
-                            x=kp[0],
-                            y=kp[1],
-                            z=float("nan") if kp[2] is None else kp[2],
-                            visibility=kp[3],
+                            x=_restore_float(kp[0]),
+                            y=_restore_float(kp[1]),
+                            z=_restore_float(kp[2]),
+                            visibility=_restore_float(kp[3]),
                         )
                         for kp in raw_kps
                     ]

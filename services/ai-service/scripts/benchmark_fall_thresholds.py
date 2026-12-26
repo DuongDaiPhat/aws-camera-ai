@@ -15,6 +15,7 @@ import argparse
 import gzip
 import json
 import logging
+import math
 import os
 import random
 import sys
@@ -36,6 +37,10 @@ from app.services.pose_geometry import (  # noqa: E402
 )
 
 EXPECTED_CACHE_SCHEMA_VERSION = "pose-cache-v2"
+
+
+def _restore_float(value: float | int | None) -> float:
+    return float("nan") if value is None else float(value)
 
 
 def _positive_int(raw: str) -> int:
@@ -146,7 +151,7 @@ def estimate_bbox_size_from_keypoints(
         if kp.visibility >= min_vis and 0.0 <= kp.x <= 1.0 and 0.0 <= kp.y <= 1.0
     ]
     if len(pts) < 2:
-        pts = [(kp.x, kp.y) for kp in kps]
+        pts = [(kp.x, kp.y) for kp in kps if math.isfinite(kp.x) and math.isfinite(kp.y)]
     if len(pts) < 2:
         return 1.0, 1.0
     xs = [p[0] for p in pts]
@@ -189,10 +194,10 @@ def evaluate_cache(
                 else:
                     kps = [
                         NormalizedKeypoint(
-                            x=kp[0],
-                            y=kp[1],
-                            z=float("nan") if kp[2] is None else kp[2],
-                            visibility=kp[3],
+                            x=_restore_float(kp[0]),
+                            y=_restore_float(kp[1]),
+                            z=_restore_float(kp[2]),
+                            visibility=_restore_float(kp[3]),
                         )
                         for kp in raw_kps
                     ]
