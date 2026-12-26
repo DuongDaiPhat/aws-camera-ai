@@ -15,6 +15,7 @@ import argparse
 import gzip
 import json
 import logging
+import math
 import os
 import random
 import sys
@@ -35,13 +36,40 @@ from app.services.pose_geometry import (  # noqa: E402
     calculate_pose_geometry,
 )
 
+EXPECTED_CACHE_SCHEMA_VERSION = "pose-cache-v2"
+
+
+def _restore_float(value: float | int | None) -> float:
+    return float("nan") if value is None else float(value)
+
+
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid positive integer value: {raw!r} (must be an integer >= 1)"
+        ) from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"value must be >= 1, got {value}")
+    return value
+
 
 def load_cache(path: Path) -> dict:
-    """Load .json or .json.gz pose cache."""
+    """Load .json or .json.gz pose cache and verify schemaVersion."""
     if path.suffix == ".gz":
         with gzip.open(path, "rt", encoding="utf-8") as gz:
-            return json.load(gz)
-    return json.loads(path.read_text(encoding="utf-8"))
+            data = json.load(gz)
+    else:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    schema_version = data.get("schemaVersion")
+    if schema_version != EXPECTED_CACHE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Incompatible cache schemaVersion={schema_version!r} in {path} "
+            f"(expected {EXPECTED_CACHE_SCHEMA_VERSION!r}). "
+            "Re-extract the pose cache with scripts/extract_pose_cache.py so z uses crop-width scaling."
+        )
+    return data
 
 
 @contextmanager
@@ -123,7 +151,7 @@ def estimate_bbox_size_from_keypoints(
         if kp.visibility >= min_vis and 0.0 <= kp.x <= 1.0 and 0.0 <= kp.y <= 1.0
     ]
     if len(pts) < 2:
-        pts = [(kp.x, kp.y) for kp in kps]
+        pts = [(kp.x, kp.y) for kp in kps if math.isfinite(kp.x) and math.isfinite(kp.y)]
     if len(pts) < 2:
         return 1.0, 1.0
     xs = [p[0] for p in pts]
@@ -165,7 +193,12 @@ def evaluate_cache(
                     res = tracker.evaluate_frame(ts, frame_id, None, None, False, s["reason"])
                 else:
                     kps = [
-                        NormalizedKeypoint(x=kp[0], y=kp[1], z=kp[2], visibility=kp[3])
+                        NormalizedKeypoint(
+                            x=_restore_float(kp[0]),
+                            y=_restore_float(kp[1]),
+                            z=_restore_float(kp[2]),
+                            visibility=_restore_float(kp[3]),
+                        )
                         for kp in raw_kps
                     ]
                     if has_ann_bbox:
@@ -264,7 +297,7 @@ def build_markdown_report(
     ci_confirmed: dict,
     ablation_rows: list[dict],
     sweeps: dict[str, list[dict]],
-    immobility_seconds: float = 3.0,
+    immobility_seconds: int = 3,
 ) -> str:
     """Format benchmark results into Markdown tables ready for the thesis report."""
     lines = [
@@ -334,9 +367,9 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True, help="Directory for report/plots")
     parser.add_argument(
         "--immobility-seconds",
-        type=float,
-        default=3.0,
-        help="Immobility seconds for CONFIRMED benchmark on short clips (default: 3.0)",
+        type=_positive_int,
+        default=3,
+        help="Integer immobility seconds >= 1 for CONFIRMED benchmark on short clips (default: 3)",
     )
     args = parser.parse_args()
 

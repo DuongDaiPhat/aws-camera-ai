@@ -536,3 +536,231 @@ def test_fall_tracker_registry_eviction_and_ttl_sweep(monkeypatch: pytest.Monkey
         monkeypatch.delenv("POSE_MAX_TRACKS", raising=False)
         monkeypatch.delenv("POSE_TRACK_TTL_SECONDS", raising=False)
         get_settings.cache_clear()
+
+
+def test_small_crop_standing_pose_no_false_candidate_and_recovers() -> None:
+    """Bug 1a end-to-end: z scaled theo crop_w/img_w khong gay CANDIDATE gia va RECOVERED duoc."""
+    from types import SimpleNamespace
+
+    from app.services.pose_estimator import PoseEstimator
+    from app.services.pose_geometry import calculate_pose_geometry
+
+    estimator = PoseEstimator.__new__(PoseEstimator)
+    estimator._min_visibility = 0.3
+    estimator._min_association_iou = 0.3
+
+    img_w, img_h = 1920, 1080
+    crop_w, crop_h = 200, 600
+    x_min, y_min = 500, 200
+    bbox = {
+        "x": x_min / img_w,
+        "y": y_min / img_h,
+        "width": crop_w / img_w,
+        "height": crop_h / img_h,
+    }
+
+    def standing_pose(y_shift: float = 0.0) -> tuple[list[NormalizedKeypoint], PoseGeometry]:
+        landmarks = [
+            SimpleNamespace(
+                x=0.1 if i % 2 == 0 else 0.9,
+                y=(0.05 if i < 20 else 0.95) + y_shift,
+                z=0.0,
+                visibility=0.95,
+            )
+            for i in range(33)
+        ]
+        landmarks[11] = SimpleNamespace(x=0.4, y=0.2 + y_shift, z=-0.35, visibility=0.95)
+        landmarks[12] = SimpleNamespace(x=0.6, y=0.2 + y_shift, z=-0.35, visibility=0.95)
+        landmarks[23] = SimpleNamespace(x=0.4, y=0.7 + y_shift, z=0.0, visibility=0.95)
+        landmarks[24] = SimpleNamespace(x=0.6, y=0.7 + y_shift, z=0.0, visibility=0.95)
+        kps, reason = estimator._select_pose(
+            [landmarks], bbox, img_w, img_h, crop_w, crop_h, x_min, y_min
+        )
+        assert kps is not None and reason == "NORMAL_POSTURE"
+        geom = calculate_pose_geometry(
+            keypoints=kps,
+            image_width=img_w,
+            image_height=img_h,
+            bbox_width=bbox["width"],
+            bbox_height=bbox["height"],
+            min_visibility=0.3,
+        )
+        assert geom is not None
+        return kps, geom
+
+    tracker = FallTracker("cam1", "sess1", "track_small_crop")
+    t0 = datetime(2026, 10, 11, 14, 0, 0, tzinfo=UTC)
+    kps_stand, geom_stand = standing_pose(y_shift=0.0)
+    assert geom_stand.torso_angle_3d_deg > 60.0
+
+    for i in range(10):
+        tracker.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"sc_init_{i}",
+            kps_stand,
+            geom_stand,
+            True,
+            "NORMAL_POSTURE",
+        )
+
+    # Standing person drops slightly (e.g. bends knees/steps down) with crop-scaled z:
+    # must NOT falsely enter CANDIDATE because torso_angle_3d_deg stays > 60 deg.
+    kps_crouch, geom_crouch = standing_pose(y_shift=0.25)
+    res_crouch = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.0),
+        "sc_crouch",
+        kps_crouch,
+        geom_crouch,
+        True,
+        "NORMAL_POSTURE",
+    )
+    assert res_crouch["state"] == "MONITORING"
+
+    # Trigger real horizontal fall -> CANDIDATE
+    geom_fall = make_geom(angle=15.0, center_y=geom_stand.center_y_px + 200.0, height=180.0)
+    res_cand = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.2),
+        "sc_fall",
+        make_kps(),
+        geom_fall,
+        True,
+        "NORMAL_POSTURE",
+    )
+    assert res_cand["state"] == "CANDIDATE"
+
+    # Stand back up with crop-scaled z -> CANCELLED (RECOVERED)
+    res_rec = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.6),
+        "sc_recover",
+        kps_stand,
+        geom_stand,
+        True,
+        "NORMAL_POSTURE",
+    )
+    assert res_rec["state"] == "CANCELLED"
+    assert res_rec["reason"] == "RECOVERED"
+
+
+@pytest.mark.parametrize("visible_count", [4, 5])
+def test_side_lying_occluded_pose_confirms_without_immobility_reset(visible_count: int) -> None:
+    """Bug 2 end-to-end: nam nghieng lo 1 ben (4-5 khop visible) tich luy du immobile_seconds -> CONFIRMED."""
+    from app.services.pose_geometry import (
+        LEFT_ANKLE,
+        LEFT_ELBOW,
+        LEFT_HIP,
+        LEFT_KNEE,
+        LEFT_SHOULDER,
+    )
+
+    visible_set = {LEFT_SHOULDER, LEFT_ELBOW, LEFT_HIP, LEFT_KNEE}
+    if visible_count == 5:
+        visible_set.add(LEFT_ANKLE)
+
+    def make_side_lying_kps() -> list[NormalizedKeypoint]:
+        return [
+            NormalizedKeypoint(x=0.5, y=0.7, visibility=0.9 if i in visible_set else 0.1)
+            for i in range(33)
+        ]
+
+    tracker = FallTracker("cam1", "sess1", f"track_occluded_{visible_count}")
+    t0 = datetime(2026, 10, 11, 15, 0, 0, tzinfo=UTC)
+    kps_stand = make_kps()
+    geom_stand = make_geom(angle=85.0, center_y=200.0, height=200.0)
+    for i in range(10):
+        tracker.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"occ_init_{i}",
+            kps_stand,
+            geom_stand,
+            True,
+            "NORMAL_POSTURE",
+        )
+
+    kps_lying = make_side_lying_kps()
+    geom_lying = make_geom(angle=10.0, angle_3d=10.0, center_y=320.0, height=100.0)
+    res = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.0), "occ_cand", kps_lying, geom_lying, True, "NORMAL_POSTURE"
+    )
+    assert res["state"] == "CANDIDATE"
+    assert res["confidence"] is None
+
+    prev_immobile = 0.0
+    for step in range(1, 17):
+        res = tracker.evaluate_frame(
+            t0 + timedelta(seconds=2.0 + step * 0.2),
+            f"occ_still_{step}",
+            kps_lying,
+            geom_lying,
+            True,
+            "NORMAL_POSTURE",
+        )
+        assert res["motionScore"] is not None
+        assert res["immobileSeconds"] > prev_immobile
+        prev_immobile = res["immobileSeconds"]
+
+    assert res["state"] == "CONFIRMED"
+    assert res["reason"] == "IMMOBILE_CONFIRMED"
+    assert res["confidence"] == 1.0
+    assert res["confidencePolicyVersion"] == "fall-rule-evidence-v1"
+    assert type(res["thresholdSeconds"]) is int
+    assert res["thresholdSeconds"] == tracker.settings.fall_immobility_seconds
+
+
+def test_fall_tracker_confidence_and_threshold_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue 3a & Bug 3b: confidence policy va thresholdSeconds int khop FallResponse."""
+    from app.config import get_settings
+    from app.models.pose import FallResponse
+
+    monkeypatch.setenv("FALL_IMMOBILITY_SECONDS", "4")
+    get_settings.cache_clear()
+    try:
+        tracker = FallTracker("cam1", "sess1", "track_contract")
+        t0 = datetime(2026, 10, 11, 16, 0, 0, tzinfo=UTC)
+        kps = make_kps()
+        geom_stand = make_geom(angle=85.0, center_y=200.0, height=200.0)
+        geom_fall = make_geom(angle=15.0, center_y=320.0, height=100.0)
+
+        for i in range(10):
+            res_mon = tracker.evaluate_frame(
+                t0 + timedelta(milliseconds=i * 200),
+                f"ct_init_{i}",
+                kps,
+                geom_stand,
+                True,
+                "NORMAL_POSTURE",
+            )
+            assert res_mon["confidence"] is None
+            assert type(res_mon["thresholdSeconds"]) is int
+            assert res_mon["thresholdSeconds"] == 4
+
+        res_cand = tracker.evaluate_frame(
+            t0 + timedelta(seconds=2.0), "ct_cand", kps, geom_fall, True, "NORMAL_POSTURE"
+        )
+        assert res_cand["state"] == "CANDIDATE"
+        assert res_cand["confidence"] is None
+        parsed_cand = FallResponse.model_validate(res_cand)
+        assert parsed_cand.threshold_seconds == 4
+        assert type(parsed_cand.threshold_seconds) is int
+
+        res = res_cand
+        for step in range(1, 22):
+            res = tracker.evaluate_frame(
+                t0 + timedelta(seconds=2.0 + step * 0.2),
+                f"ct_still_{step}",
+                kps,
+                geom_fall,
+                True,
+                "NORMAL_POSTURE",
+            )
+        assert res["state"] == "CONFIRMED"
+        assert res["confidence"] == 1.0
+        assert res["confidencePolicyVersion"] == "fall-rule-evidence-v1"
+        assert type(res["thresholdSeconds"]) is int
+        assert res["thresholdSeconds"] == 4
+        parsed_conf = FallResponse.model_validate(res)
+        assert parsed_conf.threshold_seconds == 4
+        assert type(parsed_conf.threshold_seconds) is int
+        assert parsed_conf.confidence == 1.0
+    finally:
+        monkeypatch.delenv("FALL_IMMOBILITY_SECONDS", raising=False)
+        get_settings.cache_clear()

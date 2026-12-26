@@ -22,6 +22,7 @@ from app.services.pose_geometry import (
     NormalizedKeypoint,
     PoseGeometry,
     calculate_pose_geometry,
+    has_valid_torso_visibility,
 )
 
 logger = logging.getLogger(__name__)
@@ -203,47 +204,14 @@ class PoseEstimator:
                 reason = "LOW_VISIBILITY"
                 continue
 
-            has_left_pair = (
-                landmarks[11].visibility >= self._min_visibility
-                and landmarks[23].visibility >= self._min_visibility
-            )
-            has_right_pair = (
-                landmarks[12].visibility >= self._min_visibility
-                and landmarks[24].visibility >= self._min_visibility
-            )
-            has_both_shoulders = (
-                landmarks[11].visibility >= self._min_visibility
-                and landmarks[12].visibility >= self._min_visibility
-            )
-            has_both_hips = (
-                landmarks[23].visibility >= self._min_visibility
-                and landmarks[24].visibility >= self._min_visibility
-            )
-
-            if not (
-                (has_left_pair or has_right_pair)
-                or (
-                    has_both_shoulders
-                    and (
-                        landmarks[23].visibility >= self._min_visibility
-                        or landmarks[24].visibility >= self._min_visibility
-                    )
-                )
-                or (
-                    has_both_hips
-                    and (
-                        landmarks[11].visibility >= self._min_visibility
-                        or landmarks[12].visibility >= self._min_visibility
-                    )
-                )
-            ):
+            if not has_valid_torso_visibility(landmarks, self._min_visibility):
                 reason = "LOW_VISIBILITY"
                 continue
             kps = [
                 NormalizedKeypoint(
                     x=(lm.x * crop_w + x_min) / img_w,
                     y=(lm.y * crop_h + y_min) / img_h,
-                    z=float(lm.z),
+                    z=(float(lm.z) * (crop_w / img_w)) if math.isfinite(lm.z) else float("nan"),
                     visibility=float(lm.visibility),
                 )
                 for lm in landmarks

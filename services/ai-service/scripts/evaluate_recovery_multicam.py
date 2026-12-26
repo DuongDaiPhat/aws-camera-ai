@@ -13,6 +13,7 @@ import argparse
 import gzip
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -36,6 +37,27 @@ from app.services.pose_geometry import (  # noqa: E402
 )
 
 VIDEO_EXTENSIONS = (".avi", ".mp4", ".mov", ".mkv")
+MULTICAM_CACHE_SCHEMA_VERSION = "multicam-pose-cache-v2"
+
+
+def _safe_round(value: float, digits: int) -> float | None:
+    return round(value, digits) if math.isfinite(value) else None
+
+
+def _restore_float(value: float | int | None) -> float:
+    return float("nan") if value is None else float(value)
+
+
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid positive integer value: {raw!r} (must be an integer >= 1)"
+        ) from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"value must be >= 1, got {value}")
+    return value
 
 
 @contextmanager
@@ -74,12 +96,20 @@ def extract_or_load_cache(
     model_path: Path | None,
     sample_fps: float,
     limit: int | None,
+    force_extract: bool = False,
 ) -> list[dict]:
     """Load existing .json.gz cache or extract 5 FPS keypoints from videos."""
-    if cache_path.exists():
+    if cache_path.exists() and not force_extract:
         print(f"Loading existing cache: {cache_path}", flush=True)
         with gzip.open(cache_path, "rt", encoding="utf-8") as gz:
             data = json.load(gz)
+        schema_version = data.get("schemaVersion")
+        if schema_version != MULTICAM_CACHE_SCHEMA_VERSION:
+            raise ValueError(
+                f"Incompatible cache schemaVersion={schema_version!r} in {cache_path} "
+                f"(expected {MULTICAM_CACHE_SCHEMA_VERSION!r}). "
+                "Delete the stale cache or rerun with --force-extract and --dataset."
+            )
         clips = data["clips"]
         return clips[:limit] if limit else clips
 
@@ -132,10 +162,10 @@ def extract_or_load_cache(
                     kp_compact = (
                         [
                             [
-                                round(kp.x, 5),
-                                round(kp.y, 5),
-                                round(kp.z, 5),
-                                round(kp.visibility, 4),
+                                _safe_round(kp.x, 5),
+                                _safe_round(kp.y, 5),
+                                _safe_round(kp.z, 5),
+                                _safe_round(kp.visibility, 4),
                             ]
                             for kp in keypoints
                         ]
@@ -178,15 +208,18 @@ def extract_or_load_cache(
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "schemaVersion": "multicam-pose-cache-v1",
+        "schemaVersion": MULTICAM_CACHE_SCHEMA_VERSION,
         "createdAt": datetime.now(UTC).isoformat(),
         "sampleFps": sample_fps,
         "totalClips": len(cached_clips),
         "errors": errors,
         "clips": cached_clips,
     }
-    with gzip.open(cache_path, "wt", encoding="utf-8") as gz:
-        gz.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    tmp_path = cache_path.with_name(f"{cache_path.name}.tmp")
+    with gzip.open(tmp_path, "wt", encoding="utf-8") as gz:
+        gz.write(raw_json)
+    tmp_path.replace(cache_path)
 
     size_mb = cache_path.stat().st_size / (1024 * 1024)
     print(f"Saved cache: {cache_path} ({size_mb:.2f} MB, {len(cached_clips)} clips)", flush=True)
@@ -203,7 +236,7 @@ def estimate_bbox_size_from_keypoints(
         if kp.visibility >= min_vis and 0.0 <= kp.x <= 1.0 and 0.0 <= kp.y <= 1.0
     ]
     if len(pts) < 2:
-        pts = [(kp.x, kp.y) for kp in kps]
+        pts = [(kp.x, kp.y) for kp in kps if math.isfinite(kp.x) and math.isfinite(kp.y)]
     if len(pts) < 2:
         return 1.0, 1.0
     xs = [p[0] for p in pts]
@@ -214,7 +247,7 @@ def estimate_bbox_size_from_keypoints(
 
 
 def evaluate_recovery_angle(
-    clips: list[dict], recovery_angle_deg: float, immobility_seconds: float
+    clips: list[dict], recovery_angle_deg: float, immobility_seconds: int
 ) -> dict:
     """Replay all clips at a given FALL_RECOVERY_ANGLE_DEG and collect recovery stats."""
     base_time = datetime(2026, 10, 19, tzinfo=UTC)
@@ -261,7 +294,12 @@ def evaluate_recovery_angle(
                     res = tracker.evaluate_frame(ts, frame_id, None, None, False, s["reason"])
                 else:
                     kps = [
-                        NormalizedKeypoint(x=kp[0], y=kp[1], z=kp[2], visibility=kp[3])
+                        NormalizedKeypoint(
+                            x=_restore_float(kp[0]),
+                            y=_restore_float(kp[1]),
+                            z=_restore_float(kp[2]),
+                            visibility=_restore_float(kp[3]),
+                        )
                         for kp in raw_kps
                     ]
                     bbox_w, bbox_h = estimate_bbox_size_from_keypoints(kps, min_vis)
@@ -357,12 +395,29 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True, help="Output directory")
     parser.add_argument("--model", type=Path, help="Optional path to pose_landmarker_lite.task")
     parser.add_argument("--sample-fps", type=float, default=5.0)
-    parser.add_argument("--immobility-seconds", type=float, default=3.0)
+    parser.add_argument(
+        "--immobility-seconds",
+        type=_positive_int,
+        default=3,
+        help="Integer immobility seconds >= 1 matching FALL_IMMOBILITY_SECONDS (default: 3)",
+    )
+    parser.add_argument(
+        "--force-extract",
+        action="store_true",
+        help="Ignore existing --cache and re-extract poses from --dataset",
+    )
     parser.add_argument("--limit", type=int)
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.WARNING)
-    clips = extract_or_load_cache(args.dataset, args.cache, args.model, args.sample_fps, args.limit)
+    clips = extract_or_load_cache(
+        args.dataset,
+        args.cache,
+        args.model,
+        args.sample_fps,
+        args.limit,
+        force_extract=args.force_extract,
+    )
 
     angles = [40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0]
     rows = [evaluate_recovery_angle(clips, angle, args.immobility_seconds) for angle in angles]
