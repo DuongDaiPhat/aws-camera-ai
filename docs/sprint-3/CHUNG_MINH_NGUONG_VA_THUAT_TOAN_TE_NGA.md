@@ -18,7 +18,7 @@
 3. [Giải thích chi tiết các công thức tính toán & Cơ sở chọn ngưỡng](#3-giải-thích-chi-tiết-các-công-thức-tính-toán--cơ-sở-chọn-ngưỡng)
 4. [Phân tích chênh lệch giữa cấu hình mặc định và thực tế triển khai](#4-phân-tích-chênh-lệch-giữa-cấu-hình-mặc-định-và-thực-tế-triển-khai)
 5. [Phương pháp & Thực nghiệm chứng minh độ tin cậy cho báo cáo cuối kỳ](#5-phương-pháp--thực-nghiệm-chứng-minh-độ-tin-cậy-cho-báo-cáo-cuối-kỳ)
-6. [Biểu mẫu bảng số liệu cần hoàn thiện trước bảo vệ cuối kỳ](#6-biểu-mẫu-bảng-số-liệu-cần-hoàn-thiện-trước-bảo-vệ-cuối-kỳ)
+6. [Kết quả thực nghiệm đã kiểm chứng (sau PR #107 — cache `v2`)](#6-kết-quả-thực-nghiệm-đã-kiểm-chứng-số-liệu-thực-tế-sau-pr-107--cache-v2-26122026)
 
 ---
 
@@ -61,14 +61,14 @@ Hệ thống sử dụng mô hình **MediaPipe Pose Landmarker Lite** của Goog
 
 ### 2.3. Nhóm ngưỡng Pha 2 — Xác nhận bất động & Hủy (`CANDIDATE` $\rightarrow$ `CONFIRMED` / `CANCELLED`)
 
-| Tham số                            | Giá trị trong `config.py` | Giá trị trong `.env` |    Đơn vị     | Vai trò                                                                                |
-| :--------------------------------- | :-----------------------: | :------------------: | :-----------: | :------------------------------------------------------------------------------------- |
-| `FALL_IMMOBILITY_SECONDS`          |           `3.0`           |         `15`         |     giây      | Thời gian bất động liên tục tối thiểu để xác nhận `CONFIRMED`                          |
-| `FALL_MOTION_SPEED_THRESHOLD`      |          `0.05`           |        `0.20`        | body-height/s | Tốc độ chuyển động dưới ngưỡng này được coi là "bất động"                              |
-| `FALL_RECOVERY_ANGLE_DEG`          |          `60.0`           |         `60`         | độ ($^\circ$) | Góc thân $\ge 60^\circ$ $\rightarrow$ người đã đứng dậy (`RECOVERED`)                  |
-| `FALL_MAX_VALID_FRAME_GAP_SECONDS` |          `0.60`           |        `5.00`        |     giây      | Khoảng trống tối đa giữa 2 frame hợp lệ trước khi reset bộ đếm bất động                |
-| `FALL_MISSING_POSE_GRACE_SECONDS`  |           `5.0`           |         `10`         |     giây      | Thời gian mất pose liên tục tối đa trong `CANDIDATE` trước khi hủy (`MISSING_TIMEOUT`) |
-| `FALL_CANDIDATE_MAX_SECONDS`       |          `60.0`           |         `60`         |     giây      | Thời gian tối đa giữ trạng thái `CANDIDATE` nếu không xác nhận được                    |
+| Tham số                            | Giá trị trong `config.py` | Giá trị trong `.env` |    Đơn vị     | Vai trò                                                                                        |
+| :--------------------------------- | :-----------------------: | :------------------: | :-----------: | :--------------------------------------------------------------------------------------------- |
+| `FALL_IMMOBILITY_SECONDS`          |     `3` (`int >= 1`)      |         `15`         |     giây      | Thời gian bất động liên tục tối thiểu để xác nhận `CONFIRMED` (`int`, khớp `thresholdSeconds`) |
+| `FALL_MOTION_SPEED_THRESHOLD`      |          `0.05`           |        `0.20`        | body-height/s | Tốc độ chuyển động dưới ngưỡng này được coi là "bất động"                                      |
+| `FALL_RECOVERY_ANGLE_DEG`          |          `60.0`           |         `60`         | độ ($^\circ$) | Góc thân $\ge 60^\circ$ $\rightarrow$ người đã đứng dậy (`RECOVERED`)                          |
+| `FALL_MAX_VALID_FRAME_GAP_SECONDS` |          `0.60`           |        `5.00`        |     giây      | Khoảng trống tối đa giữa 2 frame hợp lệ trước khi reset bộ đếm bất động                        |
+| `FALL_MISSING_POSE_GRACE_SECONDS`  |           `5.0`           |         `10`         |     giây      | Thời gian mất pose liên tục tối đa trong `CANDIDATE` trước khi hủy (`MISSING_TIMEOUT`)         |
+| `FALL_CANDIDATE_MAX_SECONDS`       |          `60.0`           |         `60`         |     giây      | Thời gian tối đa giữ trạng thái `CANDIDATE` nếu không xác nhận được                            |
 
 ---
 
@@ -88,7 +88,7 @@ Các khớp cốt lõi được dùng:
 $$\vec{v} = (v_x, v_y) = (S_x - H_x,\; S_y - H_y)$$
 $$\theta_{2D} = \text{degrees}\big(\operatorname{atan2}(|v_y|, |v_x|)\big) \in [0^\circ, 90^\circ]$$
 
-Để xử lý **ngã dọc theo trục camera** (vai vẫn nằm phía trên hông trên ảnh 2D), hệ thống bổ sung tọa độ chiều sâu $z$ (MediaPipe chuẩn hóa $z$ theo tỷ lệ chiều rộng ảnh $W$):
+Để xử lý **ngã dọc theo trục camera** (vai vẫn nằm phía trên hông trên ảnh 2D), hệ thống bổ sung tọa độ chiều sâu $z$ (MediaPipe chuẩn hóa $z$ theo tỷ lệ chiều rộng ảnh đầu vào; trong `pose_estimator.py`, $z$ được quy đổi từ crop về ảnh gốc theo tỷ lệ `crop_w / img_w` và giữ nguyên `NaN` nếu không hữu hạn để `pose_geometry.py` fallback về góc 2D; `s_z`/`h_z` cũng lọc theo `min_visibility` đồng nhất với `s_mid`/`h_mid`):
 $$v_z = |z_S - z_H| \cdot W$$
 $$v_{\text{horiz\_3d}} = \sqrt{|v_x|^2 + v_z^2}$$
 $$\theta_{3D} = \text{degrees}\big(\operatorname{atan2}(|v_y|, \max(1.0,\; v_{\text{horiz\_3d}}))\big)$$
@@ -144,7 +144,7 @@ $$\text{aspect\_ratio} = \frac{H_{\text{bbox}}}{W_{\text{bbox}}}$$
 ### 3.4. Chỉ số chuyển động chuẩn hóa (`motionScore < 0.20`)
 
 **Công thức trong code (`pose_geometry.py`):**
-Tính khoảng cách dịch chuyển Euclid tính theo pixel giữa 2 frame liên tiếp trên **10 cặp khớp chính** (`KEY_LANDMARK_PAIRS`: vai, khuỷu tay, hông, đầu gối, mắt cá hai bên). Yêu cầu có ít nhất **6/10 cặp khớp** đạt `visibility >= POSE_MIN_VISIBILITY`:
+Tính khoảng cách dịch chuyển Euclid tính theo pixel giữa 2 frame liên tiếp trên **10 cặp khớp chính** (`KEY_LANDMARK_PAIRS`: vai, khuỷu tay, hông, đầu gối, mắt cá hai bên). Yêu cầu cả hai frame đều thỏa `has_valid_torso_visibility(keypoints, min_visibility)`, có ít nhất **1 khớp thân trên chung** (`shared_vital_count >= 1` trong `11/12/23/24`), và ít nhất **`min_valid_pairs = 4` cặp khớp** đạt `visibility >= POSE_MIN_VISIBILITY` và hữu hạn:
 $$d_k = \sqrt{\big((x_k^{(t)} - x_k^{(t-1)}) W\big)^2 + \big((y_k^{(t)} - y_k^{(t-1)}) H\big)^2}$$
 $$\text{motionScore} = \frac{\operatorname{median}(d_k)}{\text{baseline\_scale\_px} \cdot \Delta t}$$
 
@@ -175,8 +175,8 @@ Khi kiểm tra giữa `config.py` và `.env`, cần giải thích rõ cho hội 
 
 1. **`FALL_MOTION_SPEED_THRESHOLD`: `0.05` (`config.py`) $\rightarrow$ `0.20` (`.env`)**
    - _Nguyên nhân:_ Qua quan sát log thực nghiệm trực tiếp với `pose_landmarker_lite.task` ở 5 FPS, khi người nằm bất động hoàn toàn trên sàn, tọa độ khớp dự đoán bởi MediaPipe Lite vẫn dao động tự nhiên (landmark jitter) tạo ra `motionScore` phổ biến trong khoảng $0.05 - 0.15$. Ngưỡng `0.05` làm bộ đếm bất động liên tục bị reset về $0$. Nâng lên `0.20` khắc phục nhiễu jitter này.
-2. **`FALL_IMMOBILITY_SECONDS`: `3.0s` (`config.py`) $\rightarrow$ `15s` (`.env`)**
-   - _Nguyên nhân:_ `3.0s` phù hợp cho kịch bản kiểm thử nhanh (demo/unit test), còn `15s` phù hợp vận hành thực tế để tránh báo giả khi người dùng cúi xuống lau sàn hoặc tìm đồ trong vài giây.
+2. **`FALL_IMMOBILITY_SECONDS`: `3` (`int >= 1`, `config.py`) $\rightarrow$ `15` (`.env`)**
+   - _Nguyên nhân:_ `3` giây phù hợp cho kịch bản kiểm thử nhanh (demo/unit test), còn `15` giây phù hợp vận hành thực tế để tránh báo giả khi người dùng cúi xuống lau sàn hoặc tìm đồ trong vài giây.
 3. **`FALL_MAX_VALID_FRAME_GAP_SECONDS`: `0.60s` (`config.py`) $\rightarrow$ `5.00s` (`.env`)**
    - _Nguyên nhân:_ `0.60s` chỉ cho phép trễ tối đa 3 frame ở 5 FPS; trong môi trường thực tế qua MQTT + CPU inference, đôi khi có độ trễ mạng/hàng đợi $> 0.6\text{s}$ nên cần nới lên `5.00s` để không ngắt quãng tính `motionScore`.
 
@@ -221,27 +221,33 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 
 ---
 
-## 6. Kết quả thực nghiệm đã kiểm chứng (Số liệu thực tế trên 603 video)
+## 6. Kết quả thực nghiệm đã kiểm chứng (Số liệu thực tế sau PR #107 — cache `v2`, 26/12/2026)
+
+> **Cập nhật sau PR #107:** Đã trích xuất lại toàn bộ cache `v2` (`crop_w / img_w` cho trục `z`, giữ `NaN` fallback 2D, `has_valid_torso_visibility`, `min_valid_pairs = 4`, `FALL_IMMOBILITY_SECONDS` kiểu số nguyên dương) và chạy lại 3 bộ dataset (`cache_le2i_103_v2`, `cache_500_v2`, `cache_multicam_192_v2`).
 
 ### 6.1. Độ tin cậy thống kê (Bootstrap 95% CI, $n = 1000$)
 
 | Tập dữ liệu                                   |        Giai đoạn đánh giá         |      Precision (95% CI)      |       Recall (95% CI)        |      F1-Score (95% CI)       |
 | :-------------------------------------------- | :-------------------------------: | :--------------------------: | :--------------------------: | :--------------------------: |
-| **Le2i (`Dataset_Classified`, 103 clip)**     |            `CANDIDATE`            | **82.05%** (74.03% – 90.41%) | **88.89%** (80.77% – 95.89%) | **85.33%** (78.87% – 91.03%) |
-| **Le2i (`Dataset_Classified`, 103 clip)**     | `CONFIRMED` (`3s`, `motion=0.20`) | **100.0%** (100.0% – 100.0%) | **25.0%** (15.19% – 34.67%)  | **40.0%** (26.37% – 51.49%)  |
-| **Test 500 (`Test_Dataset_70_30`, 500 clip)** |            `CANDIDATE`            | **96.31%** (93.98% – 98.33%) | **82.00%** (77.81% – 85.76%) | **88.58%** (85.85% – 91.05%) |
+| **Le2i (`Dataset_Classified`, 103 clip)**     |            `CANDIDATE`            | **91.67%** (85.29% – 97.3%)  | **91.67%** (85.07% – 97.3%)  | **91.67%** (86.71% – 96.15%) |
+| **Le2i (`Dataset_Classified`, 103 clip)**     | `CONFIRMED` (`3s`, `motion=0.20`) | **95.0%** (83.33% – 100.0%)  | **26.39%** (16.0% – 36.49%)  | **41.3%** (27.27% – 53.06%)  |
+| **Test 500 (`Test_Dataset_70_30`, 500 clip)** |            `CANDIDATE`            | **94.87%** (92.33% – 97.29%) | **84.57%** (80.81% – 88.15%) | **89.43%** (86.73% – 91.76%) |
+| **Test 500 (`Test_Dataset_70_30`, 500 clip)** | `CONFIRMED` (`3s`, `motion=0.20`) |  **100.0%** (0.0% – 100.0%)  |   **0.29%** (0.0% – 0.88%)   |   **0.57%** (0.0% – 1.74%)   |
+
+> **Lưu ý so với trước PR #107:** Trên Le2i `CANDIDATE`, việc quy đổi đúng trục `z` theo `crop_w / img_w` giúp **Precision tăng +9.62 điểm %** (`82.05% → 91.67%`, giảm FP từ `14 → 6`) và F1 tăng `+6.34` điểm %. Trên Test 500 `CANDIDATE`, Recall tăng `+2.57` điểm % (`82.00% → 84.57%`) và F1 tăng `+0.85` điểm %. Ở Pha 2 (`CONFIRMED`), Le2i tăng 1 TP (`18 → 19`) nhưng phát sinh 1 FP (`0 → 1`); Test 500 chỉ có `TP=1/350` do video ngắn không chứa đoạn nằm bất động đủ `3s`.
 
 ### 6.2. Kết quả Ablation Study (Chứng minh đóng góp từng tầng thuật toán)
 
 | Tập dữ liệu    | Cấu hình thuật toán                          | TP  | FP  | FN  | TN  | Precision (%) | Recall (%) | F1-Score (%) |
 | :------------- | :------------------------------------------- | :-: | :-: | :-: | :-: | :-----------: | :--------: | :----------: |
-| **Le2i (103)** | 1. Chỉ 2D Angle (`< 30° & drop >= 0.20`)     | 48  |  0  | 24  | 31  |     100.0     |   66.67    |  **80.00**   |
-| **Le2i (103)** | 2. + 3D Angle & Foreshortening (`CANDIDATE`) | 64  | 14  |  8  | 17  |     82.05     | **88.89**  |  **85.33**   |
-| **Le2i (103)** | 3. Full Pipeline (`+ Immobility FSM 3.0s`)   | 18  |  0  | 54  | 31  |   **100.0**   |   25.00    |  **40.00**   |
-| **Test 500**   | 1. Chỉ 2D Angle (`< 30° & drop >= 0.20`)     | 233 |  4  | 117 | 146 |     98.31     |   66.57    |  **79.39**   |
-| **Test 500**   | 2. + 3D Angle & Foreshortening (`CANDIDATE`) | 287 | 11  | 63  | 139 |     96.31     | **82.00**  |  **88.58**   |
+| **Le2i (103)** | 1. Chỉ 2D Angle (`< 30° & drop >= 0.20`)     | 49  |  0  | 23  | 31  |     100.0     |   68.06    |  **80.99**   |
+| **Le2i (103)** | 2. + 3D Angle & Foreshortening (`CANDIDATE`) | 66  |  6  |  6  | 25  |     91.67     | **91.67**  |  **91.67**   |
+| **Le2i (103)** | 3. Full Pipeline (`+ Immobility FSM 3s`)     | 19  |  1  | 53  | 30  |     95.0      |   26.39    |   **41.3**   |
+| **Test 500**   | 1. Chỉ 2D Angle (`< 30° & drop >= 0.20`)     | 240 |  6  | 110 | 144 |     97.56     |   68.57    |  **80.54**   |
+| **Test 500**   | 2. + 3D Angle & Foreshortening (`CANDIDATE`) | 296 | 16  | 54  | 134 |     94.87     | **84.57**  |  **89.43**   |
+| **Test 500**   | 3. Full Pipeline (`+ Immobility FSM 3s`)     |  1  |  0  | 349 | 150 |     100.0     |    0.29    |   **0.57**   |
 
-> **Kết luận Ablation:** Tầng 3D Angle & Foreshortening giúp tăng mạnh Recall thêm **+22.22%** trên Le2i (từ $66.67\% \rightarrow 88.89\%$) và **+15.43%** trên tập 500 video (từ $66.57\% \rightarrow 82.00\%$). Khi qua tầng `Immobility FSM 3.0s` trên Le2i, toàn bộ $14$ ca báo nhầm ở `CANDIDATE` bị loại bỏ hoàn toàn (`FP = 0`, Precision = $100\%$).
+> **Kết luận Ablation:** Tầng 3D Angle & Foreshortening giúp tăng mạnh Recall thêm **+23.61%** trên Le2i (từ $68.06\% \rightarrow 91.67\%$) và **+16.00%** trên tập 500 video (từ $68.57\% \rightarrow 84.57\%$). Khi qua tầng `Immobility FSM 3s` trên Le2i, FP giảm từ $6 \rightarrow 1$ (Precision đạt **$95.0\%$**); tuy nhiên cả Le2i và Test 500 đều là clip ngắn nên cần bổ sung đo thực tế trên video nằm bất động dài (`3s–15s`) trước khi deploy production.
 
 ### 6.3. Kết quả Sensitivity Analysis (Quét lưới từng ngưỡng trên tập 500 video)
 
@@ -249,58 +255,58 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 
 |  Ngưỡng góc ($\theta$)   |   TP    |   FP   |   FN   |   TN    | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                                   |
 | :----------------------: | :-----: | :----: | :----: | :-----: | :-----------: | :--------: | :----------: | :---------------------------------------- |
-|        $20^\circ$        |   287   |   10   |   63   |   140   |     96.63     |   82.00    |  **88.72**   | Chặt hơn $1$ FP                           |
-|        $25^\circ$        |   287   |   11   |   63   |   139   |     96.31     |   82.00    |  **88.58**   |                                           |
-| **$30^\circ$ (Đã chọn)** | **287** | **11** | **63** | **139** |   **96.31**   | **82.00**  |  **88.58**   | **Ổn định, dung sai góc camera trên cao** |
-|        $35^\circ$        |   287   |   11   |   63   |   139   |     96.31     |   82.00    |  **88.58**   | Bão hòa                                   |
-|        $40^\circ$        |   287   |   12   |   63   |   138   |     95.99     |   82.00    |  **88.44**   | Báo giả tăng                              |
+|        $20^\circ$        |   295   |   15   |   55   |   135   |     95.16     |   84.29    |  **89.39**   | Chặt hơn $1$ FP                           |
+|        $25^\circ$        |   295   |   16   |   55   |   134   |     94.86     |   84.29    |  **89.26**   |                                           |
+| **$30^\circ$ (Đã chọn)** | **296** | **16** | **54** | **134** |   **94.87**   | **84.57**  |  **89.43**   | **Ổn định, dung sai góc camera trên cao** |
+|        $35^\circ$        |   298   |   16   |   52   |   134   |     94.9      |   85.14    |  **89.76**   | Tăng thêm $2$ TP, không tăng FP           |
+|        $40^\circ$        |   298   |   17   |   52   |   133   |     94.6      |   85.14    |  **89.62**   | Báo giả tăng                              |
 
 #### B. `FALL_CENTER_DROP_RATIO` (`CANDIDATE`, tập 500 video)
 
 |    Ngưỡng `drop`     |   TP    |   FP   |   FN   |   TN    | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                              |
 | :------------------: | :-----: | :----: | :----: | :-----: | :-----------: | :--------: | :----------: | :----------------------------------- |
-|        `0.10`        |   298   |   21   |   52   |   129   |     93.42     |   85.14    |  **89.09**   | Báo giả tăng gấp đôi (`FP = 21`)     |
-|        `0.15`        |   292   |   16   |   58   |   134   |     94.81     |   83.43    |  **88.75**   | `FP = 16`                            |
-| **`0.20` (Đã chọn)** | **287** | **11** | **63** | **139** |   **96.31**   | **82.00**  |  **88.58**   | **Điểm cân bằng tối ưu (`FP = 11`)** |
-|        `0.25`        |   274   |   8    |   76   |   142   |     97.16     |   78.29    |  **86.71**   | Recall giảm mạnh                     |
-|        `0.30`        |   257   |   8    |   93   |   142   |     96.98     |   73.43    |  **83.58**   | Bỏ sót nhiều ca ngã                  |
+|        `0.10`        |   311   |   28   |   39   |   122   |     91.74     |   88.86    |  **90.28**   | Báo giả tăng mạnh (`FP = 28`)        |
+|        `0.15`        |   304   |   21   |   46   |   129   |     93.54     |   86.86    |  **90.07**   | `FP = 21`                            |
+| **`0.20` (Đã chọn)** | **296** | **16** | **54** | **134** |   **94.87**   | **84.57**  |  **89.43**   | **Điểm cân bằng tối ưu (`FP = 16`)** |
+|        `0.25`        |   284   |   14   |   66   |   136   |     95.3      |   81.14    |  **87.65**   | Recall giảm mạnh                     |
+|        `0.30`        |   271   |   14   |   79   |   136   |     95.09     |   77.43    |  **85.35**   | Bỏ sót nhiều ca ngã                  |
 
 #### C. `FALL_TORSO_SHRINK_RATIO` & `FALL_ASPECT_RATIO_THRESHOLD` (`CANDIDATE`, tập 500 video)
 
-- `FALL_TORSO_SHRINK_RATIO = 0.55`: Đạt TP = 287, FP = 11, Precision = **96.31%**, Recall = **82.00%**, F1 = **88.58%** (ổn định trong dải `0.45 – 0.55`).
-- `FALL_ASPECT_RATIO_THRESHOLD = 0.90`: Đạt TP = 287, FP = 11, Precision = **96.31%**, Recall = **82.00%**, F1 = **88.58%** (tăng lên `1.00 – 1.10` làm FP tăng từ 11 lên 12).
+- `FALL_TORSO_SHRINK_RATIO = 0.55`: Đạt TP = 296, FP = 16, Precision = **94.87%**, Recall = **84.57%**, F1 = **89.43%** (ổn định trong dải `0.45 – 0.55`; lên `0.60 – 0.65` đạt TP = 297, FP = 16, F1 = **89.59%**).
+- `FALL_ASPECT_RATIO_THRESHOLD = 0.90`: Đạt TP = 296, FP = 16, Precision = **94.87%**, Recall = **84.57%**, F1 = **89.43%** (tăng lên `1.00 – 1.10` đạt TP = 298, FP = 17, F1 = **89.62%**).
 
-#### D. `FALL_MOTION_SPEED_THRESHOLD` (Đánh giá tại `CONFIRMED 3.0s` trên Le2i 103 video)
+#### D. `FALL_MOTION_SPEED_THRESHOLD` (Đánh giá tại `CONFIRMED 3s` trên Le2i 103 video)
 
-|   Ngưỡng `motion`    |   TP   |  FP   |   FN   |   TN   | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                                |
-| :------------------: | :----: | :---: | :----: | :----: | :-----------: | :--------: | :----------: | :------------------------------------- |
-| `0.05` (`config.py`) |   5    |   0   |   67   |   31   |     100.0     |    6.94    |  **12.99**   | Quá nhạy với jitter của MediaPipe Lite |
-|        `0.10`        |   13   |   0   |   59   |   31   |     100.0     |   18.06    |  **30.59**   |                                        |
-|        `0.15`        |   15   |   0   |   57   |   31   |     100.0     |   20.83    |  **34.48**   |                                        |
-| **`0.20` (`.env`)**  | **18** | **0** | **54** | **31** |   **100.0**   | **25.00**  |  **40.00**   | **Tăng 3.6x Recall mà vẫn giữ FP = 0** |
-|        `0.25`        |   20   |   0   |   52   |   31   |     100.0     |   27.78    |  **43.48**   |                                        |
-|        `0.30`        |   21   |   0   |   51   |   31   |     100.0     |   29.17    |  **45.16**   |                                        |
+|   Ngưỡng `motion`    |   TP   |  FP   |   FN   |   TN   | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                                        |
+| :------------------: | :----: | :---: | :----: | :----: | :-----------: | :--------: | :----------: | :--------------------------------------------- |
+| `0.05` (`config.py`) |   6    |   0   |   66   |   31   |     100.0     |    8.33    |  **15.38**   | Quá nhạy với jitter của MediaPipe Lite         |
+|        `0.10`        |   14   |   1   |   58   |   30   |     93.33     |   19.44    |  **32.18**   | Phát sinh $1$ FP sau nới visibility            |
+|        `0.15`        |   16   |   1   |   56   |   30   |     94.12     |   22.22    |  **35.96**   |                                                |
+| **`0.20` (`.env`)**  | **19** | **1** | **53** | **30** |   **95.0**    | **26.39**  |   **41.3**   | **Tăng >3.1x Recall so với `0.05` (`FP = 1`)** |
+|        `0.25`        |   21   |   1   |   51   |   30   |     95.45     |   29.17    |  **44.68**   |                                                |
+|        `0.30`        |   24   |   1   |   48   |   30   |     96.0      |   33.33    |  **49.48**   |                                                |
 
 ### 6.4. Kết quả thực nghiệm ngưỡng hồi phục `FALL_RECOVERY_ANGLE_DEG` (Multiple Cameras Fall Dataset — 192 clip)
 
-Thực nghiệm trên bộ **Multiple Cameras Fall Dataset** (24 kịch bản × 8 góc camera = 192 video `.avi`, trong đó nhiều kịch bản có chuỗi _ngã $\rightarrow$ tự đứng dậy_):
+Thực nghiệm trên bộ **Multiple Cameras Fall Dataset** (24 kịch bản × 8 góc camera = 192 video `.avi`, `FALL_IMMOBILITY_SECONDS = 3s`, cache `multicam-pose-cache-v2`):
 
 | `FALL_RECOVERY_ANGLE_DEG` | Vào `CANDIDATE` | Hủy (`RECOVERED`) | Tỷ lệ hồi phục (%) | Vào `CONFIRMED` | Trung vị thời gian đứng dậy (s) | Góc thân TB lúc hủy ($^\circ$) | Nhận xét                                                                |
 | :-----------------------: | :-------------: | :---------------: | :----------------: | :-------------: | :-----------------------------: | :----------------------------: | :---------------------------------------------------------------------- |
-|          `40.0°`          |       149       |        120        |     **80.54%**     |        1        |               1.1               |             53.20              | Hủy quá sớm khi mới chống tay/ngẩng đầu                                 |
-|          `45.0°`          |       149       |        113        |     **75.84%**     |        1        |               1.2               |             57.14              | Góc TB $< 60^\circ$, chưa đứng thẳng hẳn                                |
-|          `50.0°`          |       149       |        105        |     **70.47%**     |        1        |               1.2               |             60.18              |                                                                         |
-|          `55.0°`          |       149       |        89         |     **59.73%**     |        1        |               1.4               |             64.78              |                                                                         |
-|   **`60.0°` (Đã chọn)**   |     **149**     |      **68**       |     **45.64%**     |      **1**      |             **1.7**             |           **69.47**            | **Đứng/ngồi thẳng an toàn ($\approx 69.5^\circ$), vùng đệm $30^\circ$** |
-|          `65.0°`          |       149       |        55         |     **36.91%**     |        1        |               1.8               |             73.68              |                                                                         |
-|          `70.0°`          |       149       |        45         |     **30.20%**     |        1        |               2.2               |             77.29              | Bỏ sót nhiều ca đã đứng dậy hơi khom                                    |
-|          `75.0°`          |       149       |        35         |     **23.49%**     |        1        |               2.6               |             80.46              | Quá khắt khe, giữ `CANDIDATE` quá lâu                                   |
+|          `40.0°`          |       150       |        78         |     **52.0%**      |        1        |               1.7               |             54.36              | Hủy quá sớm khi mới chống tay/ngẩng đầu                                 |
+|          `45.0°`          |       150       |        70         |     **46.67%**     |        1        |               1.6               |             57.84              | Góc TB $< 60^\circ$, chưa đứng thẳng hẳn                                |
+|          `50.0°`          |       150       |        66         |     **44.0%**      |        1        |               1.7               |              61.4              |                                                                         |
+|          `55.0°`          |       150       |        58         |     **38.67%**     |        1        |               1.6               |             64.47              |                                                                         |
+|   **`60.0°` (Đã chọn)**   |     **150**     |      **40**       |     **26.67%**     |      **1**      |             **2.2**             |           **71.17**            | **Đứng/ngồi thẳng an toàn ($\approx 71.2^\circ$), vùng đệm $30^\circ$** |
+|          `65.0°`          |       150       |        36         |     **24.0%**      |        1        |               2.2               |             73.87              |                                                                         |
+|          `70.0°`          |       150       |        29         |     **19.33%**     |        1        |               2.8               |             77.08              | Bỏ sót nhiều ca đã đứng dậy hơi khom                                    |
+|          `75.0°`          |       150       |        25         |     **16.67%**     |        1        |               3.0               |             80.51              | Quá khắt khe, giữ `CANDIDATE` quá lâu                                   |
 
 > **Kết luận cho `FALL_RECOVERY_ANGLE_DEG = 60°`:**
 >
-> - Nếu đặt thấp (`40° – 45°`), hệ thống hủy `CANDIDATE` chỉ sau `1.1 – 1.2s` khi góc thân trung bình mới đạt `53° – 57°` (người mới chỉ chống tay hoặc gượng dậy một nửa — dễ bỏ sót nếu nạn nhân ngã gục lại).
-> - Nếu đặt quá cao (`70° – 75°`), tỷ lệ nhận diện tự đứng dậy giảm sâu xuống `23% – 30%` vì người cao tuổi đứng dậy thường hơi khom lưng (`60° – 70°`).
-> - Tại **`60.0°`**, góc thân trung bình lúc hủy đạt **`69.47°`** (tư thế ngồi thẳng/đứng an toàn), thời gian phản hồi trung vị chỉ **`1.7s`**, đồng thời giữ được vùng đệm trễ $30^\circ$ so với ngưỡng ngã (`30°`).
+> - Nếu đặt thấp (`40° – 45°`), góc thân trung bình lúc hủy mới đạt `54.36° – 57.84°` (dễ hủy sớm khi người mới chống tay/ngẩng đầu).
+> - Nếu đặt quá cao (`70° – 75°`), tỷ lệ nhận diện tự đứng dậy giảm còn `16.67% – 19.33%` và trung vị thời gian đứng dậy tăng lên `2.8 – 3.0s`.
+> - Tại **`60.0°`**, góc thân trung bình lúc hủy đạt **`71.17°`** (tư thế ngồi/đứng thẳng an toàn), thời gian phản hồi trung vị **`2.2s`**, giữ vùng đệm trễ $30^\circ$ so với ngưỡng ngã (`30°`).
 
 ### 6.5. Phân phối nhiễu chuyển động (`motionScore`) khi nằm bất động vs cử động thật (Thực nghiệm hiện trường)
 
