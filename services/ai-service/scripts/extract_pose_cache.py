@@ -18,6 +18,7 @@ import gzip
 import hashlib
 import json
 import logging
+import math
 import sys
 import time
 from datetime import UTC, datetime
@@ -35,6 +36,7 @@ from app.config import get_settings  # noqa: E402
 from app.services.pose_estimator import PoseEstimator  # noqa: E402
 
 VIDEO_EXTENSIONS = (".mp4", ".avi", ".mov", ".mkv")
+CACHE_SCHEMA_VERSION = "pose-cache-v2"
 
 
 def load_le2i_annotations(path: Path) -> dict[int, tuple[int, int, int, int]]:
@@ -183,7 +185,12 @@ def extract_clip(
 
             kp_compact = (
                 [
-                    [round(kp.x, 5), round(kp.y, 5), round(kp.z, 5), round(kp.visibility, 4)]
+                    [
+                        round(kp.x, 5),
+                        round(kp.y, 5),
+                        round(kp.z, 5) if math.isfinite(kp.z) else None,
+                        round(kp.visibility, 4),
+                    ]
                     for kp in keypoints
                 ]
                 if keypoints is not None
@@ -267,7 +274,7 @@ def main() -> None:
 
     settings = get_settings()
     payload = {
-        "schemaVersion": "pose-cache-v1",
+        "schemaVersion": CACHE_SCHEMA_VERSION,
         "createdAt": datetime.now(UTC).isoformat(),
         "datasetDir": str(args.dataset),
         "sampleFps": args.sample_fps,
@@ -280,7 +287,7 @@ def main() -> None:
     }
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if args.output.suffix == ".gz":
         with gzip.open(args.output, "wt", encoding="utf-8") as gz:
             gz.write(raw_json)
