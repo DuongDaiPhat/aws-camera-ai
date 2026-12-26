@@ -829,7 +829,7 @@ class SenderTests(unittest.TestCase):
             {"Error": {"Code": "MessageRejected", "Message": "sandbox"}}, "SendEmail"
         )
         context = MagicMock()
-        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 18_000, 5_000]
+        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 5_000]
         with (
             patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
             patch.object(handler, "_fetch_evidence_image", return_value=None),
