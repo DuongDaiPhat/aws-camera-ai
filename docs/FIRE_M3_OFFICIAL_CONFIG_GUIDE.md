@@ -1,6 +1,6 @@
 # Cấu hình chính thức Model Lửa (M3) & Hướng dẫn điều chỉnh (EC2 Orchestrator & EC2 Edge)
 
-> **Cập nhật:** 22/12/2026 · **Phạm vi:** Module phát hiện lửa (`M3` — `FIRE_SMOKE_DETECTED`, mức `P0`) trên **EC2 Edge** (`frigate` + `ai-service`) và **EC2 Cloud** (`orchestrator`).  
+> **Cập nhật:** 26/12/2026 · **Phạm vi:** Module phát hiện lửa (`M3` — `FIRE_SMOKE_DETECTED`, mức `P0`) trên **EC2 Edge** (`frigate` + `ai-service`) và **EC2 Cloud** (`orchestrator`).  
 > **Bảo mật:** Tài liệu này chỉ chứa thông số kỹ thuật và checksum model công khai, **không** chứa mật khẩu, token hay nội dung secret.  
 > **Nguồn chân lý mã nguồn:**
 >
@@ -32,11 +32,11 @@ Edge Frigate (YUV → JPEG mới nhất)
 
 ### A. Model chính thức (đặt tại `/opt/camerai-edge/services/ai-service/models/`)
 
-| Vai trò                                | Tên file                                             | `modelVersion`                         | `sha256sum`                                                        |        Kích thước | Input / Output                       | Ghi chú                                                                                                                               |
-| -------------------------------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ | ----------------: | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Stage-1 Detector (Bắt buộc)**        | `fire-smoke-yolo26n-checkpoint-nms-v2.onnx`          | `fire-smoke-yolo26n-checkpoint-nms-v2` | `2d21e8c8278c2887f3a8e1c0eca4b78218781b9124ce0c5969f5107eab77959c` | `9,779,409` bytes | `[1,3,640,640]` → `[1,300,6]` (FP32) | `one-to-many-embedded-nms`, `outputConfidenceFloor: 0.1`, `nmsIou: 0.7`, class `{0: "fire", 1: "smoke"}` (runtime chỉ expose `fire`). |
-| **Sidecar Contract (Bắt buộc)**        | `fire-smoke-yolo26n-checkpoint-nms-v2.contract.json` | _(đi kèm Stage-1)_                     | _(phải khớp `model_sha256` bên trong file)_                        |                 — | JSON                                 | Bắt buộc phải nằm cùng thư mục với file `.onnx` khi `end2end=False`.                                                                  |
-| **Stage-2 Verifier (Khuyến nghị bật)** | `fire-verifier-mobilenetv3-v1.onnx`                  | `fire-verifier-mobilenetv3-v1`         | `b9d4c2f5c506cbf083e144595c1898677fd05d870f0ea8a213d26dd407905202` | `6,089,234` bytes | `[1,3,224,224]` → `[1,2]` (FP32)     | Logits `[false_alarm, real_fire]`, `softmax[1]` là `P(real_fire)`. Context scale mặc định `2.5`, ngưỡng khuyến nghị `0.55`.           |
+| Vai trò                                        | Tên file                                             | `modelVersion`                         | `sha256sum`                                                        |        Kích thước | Input / Output                       | Ghi chú                                                                                                                                                                                                                                           |
+| ---------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ | ----------------: | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Stage-1 Detector (Bắt buộc)**                | `fire-smoke-yolo26n-checkpoint-nms-v2.onnx`          | `fire-smoke-yolo26n-checkpoint-nms-v2` | `2d21e8c8278c2887f3a8e1c0eca4b78218781b9124ce0c5969f5107eab77959c` | `9,779,409` bytes | `[1,3,640,640]` → `[1,300,6]` (FP32) | `one-to-many-embedded-nms`, `outputConfidenceFloor: 0.1`, `nmsIou: 0.7`, class `{0: "fire", 1: "smoke"}` (runtime chỉ expose `fire`).                                                                                                             |
+| **Sidecar Contract (Bắt buộc)**                | `fire-smoke-yolo26n-checkpoint-nms-v2.contract.json` | _(đi kèm Stage-1)_                     | _(phải khớp `model_sha256` bên trong file)_                        |                 — | JSON                                 | Bắt buộc phải nằm cùng thư mục với file `.onnx` khi `end2end=False`.                                                                                                                                                                              |
+| **Stage-2 Verifier (Tùy chọn — mặc định tắt)** | `fire-verifier-mobilenetv3-v1.onnx`                  | `fire-verifier-mobilenetv3-v1`         | `b9d4c2f5c506cbf083e144595c1898677fd05d870f0ea8a213d26dd407905202` | `6,089,234` bytes | `[1,3,224,224]` → `[1,2]` (FP32)     | Trạng thái `OPTIONAL_STAGE2`, tắt mặc định (`FIRE_VERIFIER_ENABLED=false`); bật `true` khi cần lọc đèn/chói/màn hình. Logits `[false_alarm, real_fire]`, `softmax[1]` là `P(real_fire)`. Context scale mặc định `2.5`, ngưỡng khuyến nghị `0.55`. |
 
 ### B. Model cũ dùng cho rollback (`previousArtifacts`)
 
@@ -80,7 +80,7 @@ _(Ngoài ra `M3_ENABLED`, `MQTT_TOPIC_FIRE_FRAMES`, `FIRE_FRAME_MAX_AGE_SECONDS`
 
 ## 3. Block cấu hình chính thức (Copy-Paste Ready)
 
-> Đây là **Preset A (Chuẩn vận hành — khuyến nghị cho Staging ổn định & Production)**. Các tham số chống báo giả (`FIRE_STATIC_SUPPRESSION_ENABLED`, `FIRE_PEAK_CONFIDENCE_THRESHOLD`, `FIRE_VERIFIER_CONFIDENCE_THRESHOLD`) được đặt về mức chuẩn thay vì giá trị nới lỏng từng dùng lúc debug.
+> Đây là **Preset A (Chuẩn vận hành — khuyến nghị cho Staging ổn định & Production)**. Các tham số chống báo giả (`FIRE_STATIC_SUPPRESSION_ENABLED`, `FIRE_PEAK_CONFIDENCE_THRESHOLD`) được đặt về mức chuẩn thay vì giá trị nới lỏng từng dùng lúc debug; Stage-2 Verifier (`FIRE_VERIFIER_ENABLED`) giữ mặc định `false` khớp repo và `model-manifest.json` (chỉ bật `true` khi môi trường có đèn/chói/màn hình gây báo giả — xem Preset B).
 
 ### A. EC2 Edge — `ai-service` (`/opt/camerai-edge/edge-runtime.override.yml`)
 
@@ -112,8 +112,8 @@ services:
       FIRE_MIN_TEMPORAL_MOTION: '0.015'
       FIRE_STATIC_BYPASS_CONFIDENCE: '0.85'
 
-      # --- Stage-2 Context Verifier (chỉ Edge AI) ---
-      FIRE_VERIFIER_ENABLED: 'true'
+      # --- Stage-2 Context Verifier (tùy chọn — chỉ Edge AI; mặc định false khớp repo/manifest) ---
+      FIRE_VERIFIER_ENABLED: 'false' # đổi 'true' khi cần lọc đèn/chói/màn hình (Preset B)
       FIRE_VERIFIER_MODEL_PATH: /app/models/fire-verifier-mobilenetv3-v1.onnx
       FIRE_VERIFIER_MODEL_SHA256: b9d4c2f5c506cbf083e144595c1898677fd05d870f0ea8a213d26dd407905202
       FIRE_VERIFIER_CONFIDENCE_THRESHOLD: '0.55'
@@ -187,7 +187,7 @@ FIRE_HEALTH_STALE_SECONDS=5
 FIRE_HEALTH_TIMEOUT_MS=1000
 ```
 
-> **Lưu ý SSM:** **Không** thêm các biến chỉ dành cho Edge AI (`FIRE_MODEL_PATH`, `FIRE_MODEL_SHA256`, `FIRE_OUTPUT_CONFIDENCE_FLOOR`, `FIRE_PEAK_*`, `FIRE_MIN_ASSOCIATION_*`, `FIRE_ASSOCIATION_*`, `FIRE_STATIC_*`, `FIRE_MIN_TEMPORAL_MOTION`, `FIRE_VERIFIER_*`, `FIRE_CPU_THREADS`, `FIRE_STATE_SWEEP_INTERVAL_MS`) vào SSM Cloud. `FireConfig` trên Orchestrator không đọc các biến đó, giữ SSM gọn giúp tránh chạm trần 8 KB của `Advanced` tier và tránh gây hiểu nhầm khi Lead chỉnh ngưỡng chống báo giả.
+> **Lưu ý SSM:** **Không** thêm các biến chỉ dành cho Edge AI hoặc Frigate (`FRIGATE_FIRE_FRAMES_ENABLED`, `FIRE_MODEL_PATH`, `FIRE_MODEL_SHA256`, `FIRE_OUTPUT_CONFIDENCE_FLOOR`, `FIRE_PEAK_*`, `FIRE_MIN_ASSOCIATION_*`, `FIRE_ASSOCIATION_*`, `FIRE_STATIC_*`, `FIRE_MIN_TEMPORAL_MOTION`, `FIRE_VERIFIER_*`, `FIRE_CPU_THREADS`, `FIRE_STATE_SWEEP_INTERVAL_MS`) vào SSM Cloud. `FireConfig` trên Orchestrator không đọc các biến đó, giữ SSM gọn giúp tránh chạm trần 8 KB của `Advanced` tier và tránh gây hiểu nhầm khi Lead chỉnh ngưỡng chống báo giả. _(Ngoài 20 biến của `FireConfig`, 8 biến phụ về media/clip và ghi hình `FIRE_MEDIA_*`, `FIRE_CLIP_*`, `FIRE_CONTINUOUS_RECORDING_DAYS` đã có giá trị mặc định ổn định trong code nên không bắt buộc thêm vào SSM.)_
 
 ---
 
@@ -228,14 +228,14 @@ FIRE_HEALTH_TIMEOUT_MS=1000
 
 ### Nhóm 4 — Stage-2 Context Verifier (Lọc đèn/chói/màn hình — chỉ Edge AI)
 
-| Biến                                 | Nơi áp dụng | Chính thức                                      | Miền hợp lệ      | Đồng bộ Orches? | Ý nghĩa & Hướng dẫn điều chỉnh                                                                                                                                                             |
-| ------------------------------------ | ----------- | ----------------------------------------------- | ---------------- | :-------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FIRE_VERIFIER_ENABLED`              | Edge AI     | `true`                                          | `true` / `false` |      Không      | Bật model phân loại bối cảnh `MobileNetV3` chạy trên crop mở rộng quanh box lửa có `confidence >= FIRE_CONFIDENCE_THRESHOLD`.                                                              |
-| `FIRE_VERIFIER_MODEL_PATH`           | Edge AI     | `/app/models/fire-verifier-mobilenetv3-v1.onnx` | đường dẫn file   |      Không      | Đường dẫn file ONNX Stage-2 Verifier bên trong container `ai-service`.                                                                                                                     |
-| `FIRE_VERIFIER_MODEL_SHA256`         | Edge AI     | `b9d4c2f5...5202` _(đầy đủ ở mục 1A)_           | 64 hex           |      Không      | Checksum SHA-256 bắt buộc khi `FIRE_VERIFIER_ENABLED=true`.                                                                                                                                |
-| `FIRE_VERIFIER_CONFIDENCE_THRESHOLD` | Edge AI     | `0.55`                                          | `(0, 1]`         |      Không      | Ngưỡng xác suất `P(real_fire)` tối thiểu để giữ detection Stage-1. **Tăng** (`0.65–0.75`) → lọc gắt hơn đèn/ảnh nghi ngờ. **Giảm** (`0.45`) → ưu tiên recall nhưng dễ lọt báo giả lơ lửng. |
-| `FIRE_VERIFIER_CONTEXT_SCALE`        | Edge AI     | `2.5`                                           | `[1.0, 6.0]`     |      Không      | Hệ số phóng vùng crop vuông quanh box lửa để nhìn thấy bối cảnh (viền điện thoại, tay cầm, trần nhà, chao đèn). Mặc định train `2.5` — không nên đổi nếu không train lại model.            |
-| `FIRE_VERIFIER_FAIL_OPEN`            | Edge AI     | `true`                                          | `true` / `false` |      Không      | Khi Verifier lỗi load/inference: `true` giữ detection Stage-1 (ưu tiên an toàn cháy nổ, tránh bỏ sót); `false` reject frame với lỗi (ưu tiên tránh báo giả).                               |
+| Biến                                 | Nơi áp dụng | Chính thức                                      | Miền hợp lệ      | Đồng bộ Orches? | Ý nghĩa & Hướng dẫn điều chỉnh                                                                                                                                                                                                                                     |
+| ------------------------------------ | ----------- | ----------------------------------------------- | ---------------- | :-------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FIRE_VERIFIER_ENABLED`              | Edge AI     | `false`                                         | `true` / `false` |      Không      | Tắt mặc định (`OPTIONAL_STAGE2` trong manifest & repo) để ưu tiên recall và tiết kiệm CPU trên Edge 2 vCPU. Đặt `true` để bật model `MobileNetV3` chạy trên crop mở rộng quanh box lửa có `confidence >= FIRE_CONFIDENCE_THRESHOLD` khi cần lọc đèn/chói/màn hình. |
+| `FIRE_VERIFIER_MODEL_PATH`           | Edge AI     | `/app/models/fire-verifier-mobilenetv3-v1.onnx` | đường dẫn file   |      Không      | Đường dẫn file ONNX Stage-2 Verifier bên trong container `ai-service`.                                                                                                                                                                                             |
+| `FIRE_VERIFIER_MODEL_SHA256`         | Edge AI     | `b9d4c2f5...5202` _(đầy đủ ở mục 1A)_           | 64 hex           |      Không      | Checksum SHA-256 bắt buộc khi `FIRE_VERIFIER_ENABLED=true`.                                                                                                                                                                                                        |
+| `FIRE_VERIFIER_CONFIDENCE_THRESHOLD` | Edge AI     | `0.55`                                          | `(0, 1]`         |      Không      | Ngưỡng xác suất `P(real_fire)` tối thiểu để giữ detection Stage-1. **Tăng** (`0.65–0.75`) → lọc gắt hơn đèn/ảnh nghi ngờ. **Giảm** (`0.45`) → ưu tiên recall nhưng dễ lọt báo giả lơ lửng.                                                                         |
+| `FIRE_VERIFIER_CONTEXT_SCALE`        | Edge AI     | `2.5`                                           | `[1.0, 6.0]`     |      Không      | Hệ số phóng vùng crop vuông quanh box lửa để nhìn thấy bối cảnh (viền điện thoại, tay cầm, trần nhà, chao đèn). Mặc định train `2.5` — không nên đổi nếu không train lại model.                                                                                    |
+| `FIRE_VERIFIER_FAIL_OPEN`            | Edge AI     | `true`                                          | `true` / `false` |      Không      | Khi Verifier lỗi load/inference: `true` giữ detection Stage-1 (ưu tiên an toàn cháy nổ, tránh bỏ sót); `false` reject frame với lỗi (ưu tiên tránh báo giả).                                                                                                       |
 
 ### Nhóm 5 — Lấy mẫu khung hình, Độ tươi & Giới hạn tài nguyên
 
@@ -280,16 +280,16 @@ FIRE_HEALTH_TIMEOUT_MS=1000
 | `FIRE_STATIC_SUPPRESSION_ENABLED`    |                        `true`                         |                               `true`                               |                   `false` _(cảnh báo: lọt ảnh tĩnh)_                   |    Chỉ Edge AI     |
 | `FIRE_MIN_TEMPORAL_MOTION`           |                        `0.015`                        |                              `0.025`                               |                                `0.015`                                 |    Chỉ Edge AI     |
 | `FIRE_STATIC_BYPASS_CONFIDENCE`      |                        `0.85`                         |                               `0.95`                               |                                 `0.85`                                 |    Chỉ Edge AI     |
-| `FIRE_VERIFIER_ENABLED`              |                        `true`                         |                               `true`                               |                          `false` hoặc `true`                           |    Chỉ Edge AI     |
-| `FIRE_VERIFIER_CONFIDENCE_THRESHOLD` |                        `0.55`                         |                               `0.70`                               |                  `0.45` _(cảnh báo: lọt ca lơ lửng)_                   |    Chỉ Edge AI     |
+| `FIRE_VERIFIER_ENABLED`              |    `false` _(bật `true` nếu cần lọc đèn/màn hình)_    |                               `true`                               |                                `false`                                 |    Chỉ Edge AI     |
+| `FIRE_VERIFIER_CONFIDENCE_THRESHOLD` |          `0.55` _(áp dụng khi bật Verifier)_          |                               `0.70`                               |           `0.45` _(chỉ khi bật Verifier; dễ lọt ca lơ lửng)_           |    Chỉ Edge AI     |
 
 ### B. Ma trận chẩn đoán theo triệu chứng
 
 | Triệu chứng gặp phải                                                                             | Nguyên nhân thường gặp                                                                               | Thông số cần kiểm tra / điều chỉnh                                                                                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bắt **ảnh tĩnh, đèn ngủ, bảng hiệu đứng yên** thành lửa                                          | `FIRE_STATIC_SUPPRESSION_ENABLED=false` hoặc `PEAK`/`VERIFIER` bị hạ thấp                            | Đặt lại **Preset A** (`STATIC=true`, `PEAK=0.65`, `VERIFIER=0.55`). Nếu còn lọt, tăng `FIRE_MIN_TEMPORAL_MOTION=0.025` và `FIRE_STATIC_BYPASS_CONFIDENCE=0.95`.                                                                                                                                                |
+| Bắt **ảnh tĩnh, đèn ngủ, bảng hiệu đứng yên** thành lửa                                          | `FIRE_STATIC_SUPPRESSION_ENABLED=false` hoặc `PEAK` bị hạ thấp / chưa bật Verifier                   | Đặt lại **Preset A** (`STATIC=true`, `PEAK=0.65`). Nếu vẫn còn báo giả do đèn/ánh chói/bảng hiệu, bật `FIRE_VERIFIER_ENABLED=true` (`FIRE_VERIFIER_CONFIDENCE_THRESHOLD=0.55`–`0.70`) hoặc chuyển **Preset B** (`FIRE_MIN_TEMPORAL_MOTION=0.025`, `FIRE_STATIC_BYPASS_CONFIDENCE=0.95`).                       |
 | Bắt **màn hình điện thoại hiển thị ảnh/video lửa rõ nét** (`stage1 >= 0.80`, `verifier >= 0.99`) | Giới hạn dữ liệu huấn luyện của `fire-verifier-mobilenetv3-v1` (crop `2.5×` vẫn có kết cấu ngọn lửa) | Tinh chỉnh ngưỡng chỉ giảm được một phần; cách xử lý triệt để là thu thập các snapshot/video báo nhầm thực tế vào `custom-neg` và **train lại Stage-2 Verifier / mine hard negatives** theo [`services/ai-service/training/fire_verifier/README.md`](../services/ai-service/training/fire_verifier/README.md). |
-| Bỏ sót lửa nhỏ hoặc lửa ở xa                                                                     | `CONFIDENCE`/`PEAK`/`VERIFIER` quá cao, hoặc lửa tĩnh ít rung bị chặn                                | Kiểm tra log/score thực tế; có thể chỉnh dần `PEAK=0.60`, `VERIFIER=0.50` (tránh tắt hoàn toàn `STATIC_SUPPRESSION` trên Production).                                                                                                                                                                          |
+| Bỏ sót lửa nhỏ hoặc lửa ở xa                                                                     | `CONFIDENCE`/`PEAK`/`VERIFIER` quá cao, hoặc lửa tĩnh ít rung bị chặn                                | Kiểm tra log/score thực tế; có thể chỉnh dần `PEAK=0.60`, hạ `FIRE_VERIFIER_CONFIDENCE_THRESHOLD=0.50` hoặc tắt `FIRE_VERIFIER_ENABLED=false` nếu đang bật Verifier (tránh tắt hoàn toàn `STATIC_SUPPRESSION` trên Production).                                                                                |
 | Log Orchestrator báo `Fire rule/model snapshot mismatch`                                         | Lệch 1 trong 5 biến bắt buộc giữa Edge AI và Cloud SSM                                               | Đối chiếu lại 5 biến ở mục 2A giữa `edge-runtime.override.yml` và SSM `/camerai/<env>/runtime-env`, sau đó recreate container bị lệch.                                                                                                                                                                         |
 | Health báo `DEGRADED`, nhiều `STALE_FRAME`                                                       | Trễ mạng Cloud↔Edge, lệch đồng hồ NTP hoặc Edge 2 vCPU quá tải                                       | Kiểm tra `timedatectl status` (`< 200 ms`), hạ `FIRE_SAMPLE_FPS=2` hoặc `FIRE_CPU_THREADS=1`, đảm bảo `FIRE_FRAME_MAX_AGE_SECONDS=2` và `FIRE_HEALTH_STALE_SECONDS=5`.                                                                                                                                         |
 | Verifier đang bật nhưng không lọc được gì                                                        | Sai `FIRE_VERIFIER_MODEL_SHA256` hoặc thiếu file `.onnx` trong khi `FIRE_VERIFIER_FAIL_OPEN=true`    | Kiểm tra log `ai-service` tìm `Fire verifier unavailable` / `fail-open enabled`, đối chiếu `sha256sum /app/models/fire-verifier-mobilenetv3-v1.onnx`.                                                                                                                                                          |
@@ -308,25 +308,27 @@ FIRE_HEALTH_TIMEOUT_MS=1000
    ./compose.sh config --quiet
    ./compose.sh up -d --no-deps ai-service frigate
    ```
-4. Đối chiếu checksum model & trạng thái health tại Edge (kèm header `X-Internal-Token`):
+4. Đối chiếu checksum model & trạng thái health tại Edge (dùng **`AI_INTERNAL_TOKEN`** trong `/opt/camerai-edge/.edge.env`):
    ```sh
    docker exec "$(docker ps -q --filter name=ai-service | head -n1)" \
-     sha256sum /app/models/fire-smoke-yolo26n-checkpoint-nms-v2.onnx /app/models/fire-verifier-mobilenetv3-v1.onnx
-   curl -s -H "X-Internal-Token: <TOKEN>" http://127.0.0.1:8000/fire/health
+     sha256sum /app/models/fire-smoke-yolo26n-checkpoint-nms-v2.onnx
+   # Nếu bật FIRE_VERIFIER_ENABLED=true, đối chiếu thêm file Stage-2 Verifier:
+   # docker exec "$(docker ps -q --filter name=ai-service | head -n1)" sha256sum /app/models/fire-verifier-mobilenetv3-v1.onnx
+   curl -s -H "X-Internal-Token: <AI_INTERNAL_TOKEN>" http://127.0.0.1:8000/fire/health
    ```
-   _(Xác nhận `modelVersion` là `fire-smoke-yolo26n-checkpoint-nms-v2` và không có log `Fire verifier unavailable`.)_
+   _(Xác nhận `modelVersion` là `fire-smoke-yolo26n-checkpoint-nms-v2`. Lưu ý: `ai-service` chỉ lazy-load model khi nhận frame đầu tiên, nên ngay sau restart khi chưa có camera stream thì `status` là `STARTING` và `modelLoaded: false` — sẽ chuyển sang `READY` + `modelLoaded: true` sau khi có ít nhất 1 frame đi qua thành công. Nếu bật `FIRE_VERIFIER_ENABLED=true`, kiểm tra không có log `Fire verifier unavailable`.)_
 
 ### B. Áp dụng trên EC2 Cloud Orchestrator
 
-_(Chỉ cần thực hiện bước này nếu có sửa **bất kỳ biến nào trong mục 3C**, đặc biệt là 5 biến bắt buộc đồng bộ ở mục 2A. Nếu chỉ chỉnh `STATIC_*`, `PEAK_*`, `VERIFIER_*`, `SAMPLE_FPS`, `CPU_THREADS` trên Edge thì **không** cần đụng Cloud Orchestrator.)_
+_(Chỉ cần thực hiện bước này nếu có sửa **bất kỳ biến nào trong mục 3C**, đặc biệt là 5 biến bắt buộc đồng bộ ở mục 2A. Nếu chỉ chỉnh `STATIC_*`, `PEAK_*`, `VERIFIER_*`, `SAMPLE_FPS`, `CPU_THREADS` trên Edge thì **không** cần đụng Cloud Orchestrator. Lưu ý: GitHub CD không triển khai lên Edge EC2.)_
 
 1. Cập nhật SSM Parameter Store `/camerai/staging/runtime-env` (hoặc `/camerai/production/runtime-env`), kiểu `SecureString`, tier **`Advanced`** (tối đa 8 KB).
-2. Deploy/recreate container `orchestrator` để nạp file runtime env mới.
-3. Kiểm tra trạng thái chéo từ Cloud (kèm header `X-Internal-Token`):
+2. Chạy lại CD deploy (hoặc kéo SSM mới đè vào `/opt/camerai/current/runtime.env`) rồi mới recreate container `orchestrator` — sửa SSM riêng lẻ sẽ chưa đổi file `runtime.env` đang gắn vào container. _(Đảm bảo trong DB đã bật `household_ai_module_settings.m3_fire_enabled = true` cho household cần theo dõi.)_
+3. Kiểm tra trạng thái chéo từ Cloud (dùng **`INTERNAL_SERVICE_TOKEN`** trong Cloud SSM — khác với `AI_INTERNAL_TOKEN` của Edge):
    ```sh
-   curl -s -H "X-Internal-Token: <TOKEN>" https://<APP_DOMAIN>/api/v1/internal/fire/health
+   curl -s -H "X-Internal-Token: <INTERNAL_SERVICE_TOKEN>" https://<APP_DOMAIN>/api/v1/internal/fire/health
    ```
-   _(Camera đang stream phải đạt **`READY`**, `staleFrames: 0`, `processingErrors: 0`.)_
+   _(Khi chưa có camera nào phát stream, endpoint sẽ báo `DEGRADED` kèm `NO_FRAMES`; khi có camera đang stream phải đạt **`READY`**, `ai.modelLoaded: true`, `staleFrames: 0`, `processingErrors: 0`.)_
 
 ### C. Nghiệm thu nhanh sau khi chỉnh thông số
 
@@ -336,4 +338,14 @@ _(Chỉ cần thực hiện bước này nếu có sửa **bất kỳ biến nà
 ### D. Rollback khẩn cấp
 
 - **Tắt nhanh M3 (không ảnh hưởng M1/M2a hay DB):** đặt `M3_ENABLED=false` (Edge AI + Cloud SSM) và `FRIGATE_FIRE_FRAMES_ENABLED=false` (Edge Frigate), sau đó recreate `frigate`, `ai-service`, `orchestrator`.
-- **Quay về Stage-1 `checkpoint-nms-v1`:** dùng thông số `sha256` và `modelVersion` trong bảng mục 1B cho **cả** Edge AI và Cloud SSM.
+- **Quay về Stage-1 `checkpoint-nms-v1` (theo đúng bảng mục 1B — thiếu `FIRE_MODEL_PATH` hoặc file `.contract.json` sẽ gây lệch checksum / `MODEL_NOT_LOADED` và mất phát hiện lửa):**
+  1. **Kiểm tra đủ 2 file model trên EC2 Edge (`/opt/camerai-edge/services/ai-service/models/`):**
+     - `fire-smoke-yolo26n-checkpoint-nms.onnx` (`sha256`: `773e23d1896d82787819f665694bfbc33825081f7f7a0f5fa5b1c6a22cb54650`)
+     - `fire-smoke-yolo26n-checkpoint-nms.contract.json` (bắt buộc phải nằm cùng thư mục vì `checkpoint-nms-v1` có `end2end=False`, và `model_sha256` bên trong phải khớp mã `sha256` trên; có thể stage/xác thực bằng `prepare_fire_model.py --source <onnx> --artifact-version fire-smoke-yolo26n-checkpoint-nms-v1`).
+  2. **Cập nhật EC2 Edge (`edge-runtime.override.yml` → `ai-service`):** đổi đồng thời **cả 3 biến**:
+     - `FIRE_MODEL_PATH: /app/models/fire-smoke-yolo26n-checkpoint-nms.onnx`
+     - `FIRE_MODEL_VERSION: fire-smoke-yolo26n-checkpoint-nms-v1`
+     - `FIRE_MODEL_SHA256: 773e23d1896d82787819f665694bfbc33825081f7f7a0f5fa5b1c6a22cb54650`
+  3. **Cập nhật EC2 Cloud Orchestrator (SSM `/camerai/<env>/runtime-env`):** chỉ đổi `FIRE_MODEL_VERSION=fire-smoke-yolo26n-checkpoint-nms-v1` _(không thêm `FIRE_MODEL_PATH` hay `FIRE_MODEL_SHA256` vào Cloud SSM)_.
+  4. **Recreate & kiểm tra 2 đầu:** recreate `ai-service` trên Edge và nạp lại `runtime.env` + recreate `orchestrator` trên Cloud. Sau đó đảm bảo có ít nhất 1 frame từ camera chạy qua (vì `ai-service` chỉ lazy-load và kiểm tra checksum/`.contract.json` ở frame đầu tiên; trước đó `/fire/health` chỉ báo `STARTING` với `modelLoaded: false`), rồi gọi `GET /fire/health` (Edge, dùng `AI_INTERNAL_TOKEN`) và `GET /api/v1/internal/fire/health` (Cloud, dùng `INTERNAL_SERVICE_TOKEN`) xác nhận `modelVersion` là `fire-smoke-yolo26n-checkpoint-nms-v1`, `modelLoaded: true`, trạng thái **`READY`**, không có lỗi `MODEL_NOT_LOADED` hay `Fire rule/model snapshot mismatch`.
+  - _(Nếu rollback về bản cũ hơn `fire-smoke-yolo26n-v1` ở mục 1B, làm tương tự với `FIRE_MODEL_PATH: /app/models/fire-smoke-yolo26n.onnx`, `FIRE_MODEL_VERSION: fire-smoke-yolo26n-v1`, `FIRE_MODEL_SHA256: 1bd4ef98ef14f714b60474dd0bd87696bd0e4118efe1ae36c1a55c26bc92d6ed`; bản `nms-free-one-to-one` này không bắt buộc `.contract.json`.)_
