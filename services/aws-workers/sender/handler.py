@@ -1,20 +1,24 @@
 """Send only notifications authorized by the internal notification API."""
 
 import html
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
 from datetime import UTC, datetime
+from email import policy as email_policy
 from email.header import Header
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr, parseaddr
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import boto3
@@ -59,12 +63,15 @@ DEFINITE_REJECTIONS = {
     "InvalidRequestException",
     "InvalidSecurity",
     "KMSAccessDenied",
+    "LimitExceededException",
     "MailFromDomainNotVerifiedException",
     "MessageRejected",
     "NotFound",
+    "NotFoundException",
     "OutboundContactNotPermittedException",
     "ResourceNotFoundException",
     "SendingPausedException",
+    "TooManyRequestsException",
     "UnsupportedOperationException",
     "ValidationException",
 }
@@ -153,21 +160,78 @@ def sole_confirmed_email(sns, topic, destination):
     )
 
 
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
 IMAGE_CHUNK_BYTES = 65536
-IMAGE_FETCH_TIMEOUT = 3
+IMAGE_FETCH_TIMEOUT = 2
 IMAGE_SUBTYPES = {"jpeg": "jpeg", "jpg": "jpeg", "png": "png", "webp": "webp"}
-EMAIL_RE = re.compile(r"^[^@\s\x00-\x1f]+@[^@\s\x00-\x1f]+\.[^@\s\x00-\x1f]+$")
+STRICT_EMAIL_RE = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$"
+)
+
+
+def _valid_email_addr(value):
+    return isinstance(value, str) and len(value) <= 254 and bool(STRICT_EMAIL_RE.fullmatch(value))
+
+
+def _parse_ses_sender(raw_value):
+    if not isinstance(raw_value, str):
+        return None
+    cleaned = raw_value.strip()
+    if (
+        not cleaned
+        or "," in cleaned
+        or ";" in cleaned
+        or any(ord(char) < 32 or ord(char) == 127 for char in cleaned)
+    ):
+        return None
+    display_name, addr = parseaddr(cleaned)
+    if not _valid_email_addr(addr):
+        return None
+    if display_name:
+        header_from = formataddr((str(Header(display_name, "utf-8")), addr))
+    else:
+        header_from = addr
+    return addr, header_from
+
+
+def _safe_http_url(url, env):
+    if not url:
+        return None
+    parsed = urlsplit(url)
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or (parsed.scheme != "https" and not (env == "dev" and parsed.scheme == "http"))
+    ):
+        return None
+    return parsed
+
+
+def _is_global_host(hostname):
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+        return bool(infos) and all(
+            ipaddress.ip_address(info[4][0]).is_global for info in infos
+        )
+    except (OSError, ValueError):
+        return False
 
 
 def _parse_incident_message(message, subject, env):
     lines = [line.strip() for line in message.splitlines() if line.strip()]
-    title = subject or f"[ArgusAI][{env.upper()}] Cảnh báo an toàn"
+    prefix = f"[ArgusAI][{env.upper()}]"
+    fallback_title = (
+        subject[len(prefix) :].strip()
+        if isinstance(subject, str) and subject.startswith(prefix)
+        else ""
+    )
+    title = fallback_title or "Cảnh báo an toàn"
     fields = {}
     evidence_url = None
     app_url = None
     for idx, line in enumerate(lines):
-        if "CẢNH BÁO:" in line:
+        if idx == 0 and "CẢNH BÁO:" in line:
             title = line.split("CẢNH BÁO:", 1)[1].strip() or title
             continue
         cleaned = line.lstrip("- ").strip()
@@ -182,7 +246,7 @@ def _parse_incident_message(message, subject, env):
             if cleaned.startswith(f"{key}:"):
                 fields[key] = cleaned.split(":", 1)[1].strip()
                 break
-        if line.startswith(("https://", "http://")):
+        if _safe_http_url(line, env) is not None:
             prev = lines[idx - 1] if idx > 0 else ""
             if "Ảnh bằng chứng" in prev or "signed=" in line or "X-Amz-" in line:
                 evidence_url = evidence_url or line
@@ -192,30 +256,33 @@ def _parse_incident_message(message, subject, env):
 
 
 def _fetch_evidence_image(url, env):
-    if not url:
-        return None
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" and not (env == "dev" and parsed.scheme == "http"):
+    parsed = _safe_http_url(url, env)
+    if parsed is None:
         return None
     deadline = time.monotonic() + IMAGE_FETCH_TIMEOUT
+    cancel_event = threading.Event()
     result = [None]
 
     def _download():
         try:
+            if not _is_global_host(parsed.hostname):
+                return
             req = Request(url, headers={"User-Agent": "ArgusAI-Sender/1.0"})
-            socket_timeout = max(0.1, min(1.5, deadline - time.monotonic()))
-            with urlopen(req, timeout=socket_timeout) as resp:  # noqa: S310 -- scheme validated above
+            socket_timeout = max(0.1, min(IMAGE_FETCH_TIMEOUT, deadline - time.monotonic()))
+            with BACKEND_OPENER.open(req, timeout=socket_timeout) as resp:
                 content_type = (
-                    resp.headers.get("Content-Type", "image/jpeg")
+                    resp.headers.get("Content-Type", "")
                     .split(";")[0]
                     .strip()
                     .lower()
                 )
                 if not content_type.startswith("image/"):
                     return
-                subtype = IMAGE_SUBTYPES.get(content_type.split("/", 1)[1], "jpeg")
+                subtype = IMAGE_SUBTYPES.get(content_type.split("/", 1)[1])
+                if subtype is None:
+                    return
                 chunks = bytearray()
-                while time.monotonic() < deadline:
+                while not cancel_event.is_set() and time.monotonic() < deadline:
                     chunk = resp.read(IMAGE_CHUNK_BYTES)
                     if not chunk:
                         if chunks:
@@ -230,6 +297,7 @@ def _fetch_evidence_image(url, env):
     worker = threading.Thread(target=_download, daemon=True)
     worker.start()
     worker.join(timeout=max(0.01, deadline - time.monotonic()))
+    cancel_event.set()
     return None if worker.is_alive() else result[0]
 
 
@@ -240,24 +308,25 @@ def _priority_badge(priority_text):
     if "P1" in upper:
         return "#c2410c", "#fff7ed", "#fed7aa", "P1 · NGUY CƠ CAO"
     if "P2" in upper:
-        return "#1d4ed8", "#eff6ff", "#bfdbfe", "P2 · CẦN CHÚ Ý"
+        return "#b45309", "#fffbeb", "#fde68a", "P2 · CẦN CHÚ Ý"
+    if "P3" in upper:
+        return "#087ea4", "#ecfeff", "#a5f3fc", "P3 · GHI NHẬN"
     return "#087ea4", "#ecfeff", "#a5f3fc", "THÔNG BÁO"
 
 
-def _build_ses_raw_email(ses_from, destination, subject, message, env, *, allow_image=True):
+def _build_ses_raw_email(header_from, destination, subject, message, env, *, allow_image=True):
     title, fields, evidence_url, app_url = _parse_incident_message(message, subject, env)
     badge_bg, banner_bg, banner_border, badge_label = _priority_badge(fields.get("Mức độ", ""))
     image_data = _fetch_evidence_image(evidence_url, env) if allow_image else None
 
-    msg = MIMEMultipart("related")
+    msg = MIMEMultipart("related", policy=email_policy.SMTP)
     msg["Subject"] = Header(subject or f"[ArgusAI][{env.upper()}] {title}", "utf-8")
-    msg["From"] = ses_from
+    msg["From"] = header_from
     msg["To"] = destination
 
-    alt = MIMEMultipart("alternative")
+    alt = MIMEMultipart("alternative", policy=email_policy.SMTP)
     alt.attach(MIMEText(message, "plain", "utf-8"))
 
-    image_block = ""
     if image_data is not None:
         image_block = """
           <tr>
@@ -267,6 +336,17 @@ def _build_ses_raw_email(ses_from, destination, subject, message, env, *, allow_
               </div>
               <div style="font-size:12px;color:#797086;margin-top:8px;">
                 Ảnh chụp tại thời điểm phát hiện · Đính kèm trực tiếp trong email
+              </div>
+            </td>
+          </tr>"""
+    elif evidence_url:
+        image_block = f"""
+          <tr>
+            <td style="padding:16px 24px 4px 24px;">
+              <div style="padding:12px 16px;border-radius:12px;background-color:#f3f0f8;border:1px solid #e6e1ee;font-size:13px;color:#5d556e;">
+                Không thể nhúng trực tiếp ảnh vào email.
+                <a href="{html.escape(evidence_url, quote=True)}" target="_blank" rel="noopener noreferrer" style="color:#8754e8;font-weight:600;">Xem ảnh bằng chứng tạm thời</a>
+                hoặc mở Argus AI.
               </div>
             </td>
           </tr>"""
@@ -399,14 +479,18 @@ def provider_request(delivery, notice_id):
             or any(ord(char) < 32 or ord(char) == 127 for char in subject)
         ):
             raise BlockedProviderError
-        ses_from = os.environ.get("SES_FROM_EMAIL", "").strip()
+        parsed_sender = _parse_ses_sender(os.environ.get("SES_FROM_EMAIL", ""))
         destination = delivery.get("destination")
-        if ses_from and isinstance(destination, str) and EMAIL_RE.fullmatch(destination):
+        if (
+            parsed_sender is not None
+            and personal_email_topic(topic)
+            and _valid_email_addr(destination)
+        ):
             return (
                 "sesv2",
                 "send_email",
                 {
-                    "FromEmailAddress": ses_from,
+                    "FromEmailAddress": parsed_sender[0],
                     "Destination": {"ToAddresses": [destination]},
                 },
                 "MessageId",
@@ -486,28 +570,45 @@ def deliver(claim, job, context):
     if lease <= datetime.now(UTC):
         return "FAILED", False, None, "LEASE_EXPIRED"
 
+    sns_client = None
+    sns_fallback_fields = None
     try:
         service, operation, fields, id_key = provider_request(
             delivery, job["notificationId"]
         )
-        provider = client(service)
         topic = delivery.get("topicArn") if delivery["channel"] == "SNS_EMAIL" else None
         if personal_email_topic(topic):
+            sns_client = client("sns")
             if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
                 return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
-            if not sole_confirmed_email(client("sns"), topic, delivery.get("destination")):
+            if not sole_confirmed_email(sns_client, topic, delivery.get("destination")):
                 raise BlockedProviderError
+            sns_fallback_fields = {"TopicArn": topic, "Message": delivery["message"]}
+            if delivery.get("subject") is not None:
+                sns_fallback_fields["Subject"] = delivery["subject"]
         if service == "sesv2":
-            allow_image = has_budget(context, DELIVERY_BUDGET + IMAGE_FETCH_TIMEOUT)
-            raw_bytes = _build_ses_raw_email(
-                fields["FromEmailAddress"],
-                delivery["destination"],
-                delivery.get("subject"),
-                delivery["message"],
-                os.environ["APP_ENV"],
-                allow_image=allow_image,
+            parsed_sender = _parse_ses_sender(os.environ.get("SES_FROM_EMAIL", ""))
+            allow_image = has_budget(
+                context, DELIVERY_BUDGET + SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
             )
-            fields["Content"] = {"Raw": {"Data": raw_bytes}}
+            try:
+                provider = client("sesv2")
+                raw_bytes = _build_ses_raw_email(
+                    parsed_sender[1],
+                    delivery["destination"],
+                    delivery.get("subject"),
+                    delivery["message"],
+                    os.environ["APP_ENV"],
+                    allow_image=allow_image,
+                )
+                fields["Content"] = {"Raw": {"Data": raw_bytes}}
+            except Exception:  # noqa: BLE001 -- Fall back cleanly to confirmed SNS topic
+                service = "sns"
+                operation = "publish"
+                fields = sns_fallback_fields
+                provider = sns_client
+        else:
+            provider = sns_client if service == "sns" and sns_client is not None else client(service)
         send = getattr(provider, operation)
     except (BlockedProviderError, BotoCoreError, ClientError, KeyError):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
@@ -523,14 +624,15 @@ def deliver(claim, job, context):
         service == "sesv2"
         and outcome[0] == "FAILED"
         and outcome[3] == "BLOCKED_PROVIDER"
-        and topic
+        and sns_client is not None
+        and sns_fallback_fields is not None
         and lease > datetime.now(UTC)
         and has_budget(context, DELIVERY_BUDGET)
     ):
-        sns_fields = {"TopicArn": topic, "Message": delivery["message"]}
-        if delivery.get("subject") is not None:
-            sns_fields["Subject"] = delivery["subject"]
-        return invoke_provider(client("sns").publish, sns_fields, "MessageId")
+        fb_status, fb_called, fb_id, fb_reason = invoke_provider(
+            sns_client.publish, sns_fallback_fields, "MessageId"
+        )
+        return fb_status, (outcome[1] or fb_called), fb_id, fb_reason
     return outcome
 
 
