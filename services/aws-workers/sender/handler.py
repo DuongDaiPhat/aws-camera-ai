@@ -25,6 +25,8 @@ from botocore.config import Config
 from botocore.exceptions import (
     BotoCoreError,
     ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
     NoCredentialsError,
     ParamValidationError,
     PartialCredentialsError,
@@ -56,6 +58,7 @@ DEFINITE_REJECTIONS = {
     "AuthorizationError",
     "BadRequestException",
     "EndpointDisabled",
+    "ExpiredTokenException",
     "InvalidParameter",
     "InvalidParameterException",
     "InvalidParameterValue",
@@ -70,7 +73,9 @@ DEFINITE_REJECTIONS = {
     "OutboundContactNotPermittedException",
     "ResourceNotFoundException",
     "SendingPausedException",
+    "ThrottlingException",
     "TooManyRequestsException",
+    "UnrecognizedClientException",
     "UnsupportedOperationException",
     "ValidationException",
 }
@@ -251,9 +256,40 @@ def _parse_incident_message(message, subject, env):
     return title, fields, evidence_url, app_url
 
 
+def _allowed_evidence_host(hostname):
+    host = hostname.lower().rstrip(".")
+    configured = [
+        item.strip().lower().rstrip(".")
+        for item in os.environ.get("EVIDENCE_IMAGE_ALLOWED_HOSTS", "").split(",")
+        if item.strip()
+    ]
+    if configured:
+        return host in configured
+    region = os.environ.get("AWS_REGION", "").lower()
+    if not region:
+        return False
+    s3_exact = {f"s3.{region}.amazonaws.com", "s3.amazonaws.com"}
+    s3_suffixes = (
+        f".s3.{region}.amazonaws.com",
+        f".s3.dualstack.{region}.amazonaws.com",
+        ".s3.amazonaws.com",
+    )
+    return host in s3_exact or host.endswith(s3_suffixes)
+
+
+def _is_ses_suppressed(ses_client, destination):
+    try:
+        ses_client.get_suppressed_destination(EmailAddress=destination)
+        return True
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "NotFoundException":
+            return False
+        raise
+
+
 def _fetch_evidence_image(url, env):
     parsed = _safe_http_url(url, env)
-    if parsed is None:
+    if parsed is None or not _allowed_evidence_host(parsed.hostname):
         return None
     deadline = time.monotonic() + IMAGE_FETCH_TIMEOUT
     cancel_event = threading.Event()
@@ -388,6 +424,14 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
             </td>
           </tr>"""
 
+    settings_footer = (
+        f' · <a href="{html.escape(app_url, quote=True)}" target="_blank" '
+        'rel="noopener noreferrer" style="color:#8754e8;text-decoration:underline;">'
+        "Quản lý hoặc tắt thông báo email trong Cài đặt Argus AI</a>"
+        if app_url
+        else ""
+    )
+
     html_body = f"""<!DOCTYPE html>
 <html lang="vi">
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
@@ -428,7 +472,7 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
           {cta_html}
           <tr>
             <td style="background-color:#f3f0f8;border-top:1px solid #e6e1ee;padding:14px 24px;text-align:center;font-size:11px;color:#797086;">
-              Argus AI · Hệ thống giám sát an toàn tại nhà thông minh · Đây là email cảnh báo tự động.
+              Argus AI · Hệ thống giám sát an toàn tại nhà thông minh · Đây là email cảnh báo tự động{settings_footer}.
             </td>
           </tr>
         </table>
@@ -587,11 +631,15 @@ def deliver(claim, job, context):
             inline_image_enabled = (
                 os.environ.get("SES_INLINE_IMAGE_ENABLED", "false").strip().lower() == "true"
             )
-            allow_image = inline_image_enabled and has_budget(
-                context, DELIVERY_BUDGET + SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
-            )
             try:
+                if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
+                    raise BlockedProviderError
                 provider = client("sesv2")
+                if _is_ses_suppressed(provider, delivery["destination"]):
+                    raise BlockedProviderError
+                allow_image = inline_image_enabled and has_budget(
+                    context, DELIVERY_BUDGET + SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
+                )
                 raw_bytes = _build_ses_raw_email(
                     parsed_sender[1],
                     delivery["destination"],
@@ -640,7 +688,13 @@ def invoke_provider(send, fields, id_key):
         provider_id = send(**fields)[id_key]
         if isinstance(provider_id, str) and provider_id:
             return "PROVIDER_ACCEPTED", True, provider_id, None
-    except (NoCredentialsError, PartialCredentialsError, ParamValidationError):
+    except (
+        NoCredentialsError,
+        PartialCredentialsError,
+        ParamValidationError,
+        ConnectTimeoutError,
+        EndpointConnectionError,
+    ):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") in DEFINITE_REJECTIONS:

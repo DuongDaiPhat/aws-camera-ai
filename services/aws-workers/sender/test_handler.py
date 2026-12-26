@@ -8,7 +8,13 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 import handler
-from botocore.exceptions import ClientError, NoCredentialsError
+from botocore.exceptions import (
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    NoCredentialsError,
+    ReadTimeoutError,
+)
 
 FIXTURES = Path(__file__).resolve().parents[3] / "aws/sprint4/contracts/fixtures"
 JOB = json.loads((FIXTURES / "notification-job.valid.json").read_text())
@@ -49,6 +55,10 @@ class SenderTests(unittest.TestCase):
         self.sqs.send_message.side_effect = self.send
         self.sns.publish.return_value = {"MessageId": "provider-42"}
         self.sesv2.send_email.return_value = {"MessageId": "ses-42"}
+        self.sesv2.get_suppressed_destination.side_effect = ClientError(
+            {"Error": {"Code": "NotFoundException", "Message": "not suppressed"}},
+            "GetSuppressedDestination",
+        )
         self.connect.start_outbound_voice_contact.return_value = {
             "ContactId": "call-42"
         }
@@ -652,6 +662,7 @@ class SenderTests(unittest.TestCase):
         self.assertIn("Phòng khách - CẢNH BÁO: Khu vực bếp", html_parts[0])
         self.assertIn("P0 · KHẨN CẤP", html_parts[0])
         self.assertIn("https://argusai-staging.duckdns.org", html_parts[0])
+        self.assertIn("Quản lý hoặc tắt thông báo email trong Cài đặt Argus AI", html_parts[0])
 
     def test_ses_shared_topic_never_bypasses_opt_in_even_with_destination(self):
         self.delivery["destination"] = "unverified@example.test"
@@ -715,8 +726,9 @@ class SenderTests(unittest.TestCase):
         )
         del self.delivery["subject"]
         context = MagicMock()
-        # Enough for personal_email check (23s) and send (17s), but below full image+fallback headroom (26s)
-        context.get_remaining_time_in_millis.side_effect = [24_000, 20_000, 18_000]
+        # Enough for personal check (23s), suppression check (23s), and send (17s),
+        # but below full inline-image + fallback headroom (26s).
+        context.get_remaining_time_in_millis.side_effect = [24_000, 24_000, 20_000, 18_000]
         with (
             patch.dict(
                 os.environ,
@@ -782,9 +794,12 @@ class SenderTests(unittest.TestCase):
         for code in (
             "MessageRejected",
             "AccessDeniedException",
+            "ExpiredTokenException",
             "MailFromDomainNotVerifiedException",
+            "ThrottlingException",
             "TooManyRequestsException",
             "LimitExceededException",
+            "UnrecognizedClientException",
         ):
             with self.subTest(code=code):
                 self.sns.publish.reset_mock()
@@ -829,7 +844,7 @@ class SenderTests(unittest.TestCase):
             {"Error": {"Code": "MessageRejected", "Message": "sandbox"}}, "SendEmail"
         )
         context = MagicMock()
-        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 5_000]
+        context.get_remaining_time_in_millis.side_effect = [24_000, 24_000, 18_000, 5_000]
         with (
             patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
             patch.object(handler, "_fetch_evidence_image", return_value=None),
@@ -842,6 +857,91 @@ class SenderTests(unittest.TestCase):
             ("FAILED", True, None, "BLOCKED_PROVIDER"),
         )
         self.sns.publish.assert_not_called()
+
+    def test_ses_connection_errors_fall_back_to_sns_while_read_timeout_stays_uncertain(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        for err in (
+            EndpointConnectionError(endpoint_url="https://email.ap-southeast-1.amazonaws.com"),
+            ConnectTimeoutError(endpoint_url="https://email.ap-southeast-1.amazonaws.com"),
+        ):
+            with self.subTest(err=type(err).__name__):
+                self.sns.publish.reset_mock()
+                self.sesv2.send_email.side_effect = err
+                with patch.dict(
+                    os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}
+                ):
+                    status, called, provider_id, reason = handler.deliver(
+                        self.claim, self.job["payload"], None
+                    )
+                self.assertEqual(
+                    (status, called, provider_id, reason),
+                    ("PROVIDER_ACCEPTED", True, "provider-42", None),
+                )
+                self.sns.publish.assert_called_once()
+
+        self.sns.publish.reset_mock()
+        self.sesv2.send_email.side_effect = ReadTimeoutError(
+            endpoint_url="https://email.ap-southeast-1.amazonaws.com"
+        )
+        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN"),
+        )
+        self.sns.publish.assert_not_called()
+
+    def test_ses_suppressed_destination_skips_ses_and_falls_back_to_sns(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        self.sesv2.get_suppressed_destination.side_effect = None
+        self.sesv2.get_suppressed_destination.return_value = {
+            "SuppressedDestination": {"EmailAddress": "caregiver@example.test", "Reason": "BOUNCE"}
+        }
+        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "provider-42", None),
+        )
+        self.sesv2.send_email.assert_not_called()
+        self.sns.publish.assert_called_once()
+
+    def test_ses_suppression_check_tight_budget_or_error_falls_back_to_sns(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        context = MagicMock()
+        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 18_000]
+        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], context
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "provider-42", None),
+        )
+        self.sesv2.send_email.assert_not_called()
+        self.sns.publish.assert_called_once()
+
+        self.sns.publish.reset_mock()
+        self.sesv2.get_suppressed_destination.side_effect = ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+            "GetSuppressedDestination",
+        )
+        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "provider-42", None),
+        )
+        self.sns.publish.assert_called_once()
 
     def test_ses_uncertain_error_does_not_fallback_to_sns(self):
         personal = self.personal_email()
@@ -922,6 +1022,20 @@ class SenderTests(unittest.TestCase):
         big_resp.read.side_effect = [b"x" * (handler.MAX_IMAGE_BYTES + 1)]
         big_resp.__enter__.return_value = big_resp
 
+        # Reject arbitrary / DNS-rebinding hosts before DNS or HTTP
+        self.assertFalse(handler._allowed_evidence_host("rebind.attacker.test"))
+        self.assertTrue(
+            handler._allowed_evidence_host(
+                "argusai-staging-media-399363133443.s3.ap-southeast-1.amazonaws.com"
+            )
+        )
+        with patch.dict(os.environ, {"EVIDENCE_IMAGE_ALLOWED_HOSTS": "cdn.example.test"}):
+            self.assertTrue(handler._allowed_evidence_host("cdn.example.test"))
+            self.assertFalse(handler._allowed_evidence_host("other.example.test"))
+        with patch.dict(os.environ, {"AWS_REGION": ""}):
+            self.assertFalse(handler._allowed_evidence_host("s3.ap-southeast-1.amazonaws.com"))
+
+        s3_host = "bucket.s3.ap-southeast-1.amazonaws.com"
         with (
             patch.object(handler, "_is_global_host", side_effect=[False, True, True, True, True, True]),
             patch.object(
@@ -930,15 +1044,16 @@ class SenderTests(unittest.TestCase):
                 side_effect=[ok_resp, no_ct_resp, svg_resp, big_resp, ValueError("redirect")],
             ),
         ):
-            self.assertIsNone(handler._fetch_evidence_image("https://127.0.0.1/a.png", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image("https://rebind.attacker.test/a.png", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/blocked.png", "staging"))
             self.assertEqual(
-                handler._fetch_evidence_image("https://ok.test/a.png", "staging"),
+                handler._fetch_evidence_image(f"https://{s3_host}/a.png", "staging"),
                 (b"\x89PNG", "png"),
             )
-            self.assertIsNone(handler._fetch_evidence_image("https://noct.test/a", "staging"))
-            self.assertIsNone(handler._fetch_evidence_image("https://svg.test/a.svg", "staging"))
-            self.assertIsNone(handler._fetch_evidence_image("https://big.test/a.jpg", "staging"))
-            self.assertIsNone(handler._fetch_evidence_image("https://redir.test/a.jpg", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/noct", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/a.svg", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/big.jpg", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/redir.jpg", "staging"))
 
     def test_image_fetch_enforces_total_wall_clock_deadline(self):
         import time as time_lib
@@ -953,7 +1068,9 @@ class SenderTests(unittest.TestCase):
             patch.object(handler.BACKEND_OPENER, "open", side_effect=slow_open),
         ):
             started = time_lib.monotonic()
-            result = handler._fetch_evidence_image("https://slow.test/snap.jpg", "staging")
+            result = handler._fetch_evidence_image(
+                "https://bucket.s3.ap-southeast-1.amazonaws.com/snap.jpg", "staging"
+            )
             elapsed = time_lib.monotonic() - started
         self.assertIsNone(result)
         self.assertLess(elapsed, 0.4)
