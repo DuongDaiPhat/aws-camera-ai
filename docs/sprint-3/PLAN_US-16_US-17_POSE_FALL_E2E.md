@@ -445,10 +445,10 @@ Tạo bộ clip có ground truth timestamp/track và checksum; phát qua MediaMT
 > **Trạng thái Precision/Recall (đã đo lại sau PR #107 trên cache `v2` ngày 26/12/2026):**
 >
 > - **Pha 1 (`CANDIDATE`):**
->   - `Dataset_Classified` (Le2i, 103 clip): Precision **91.67%** (95% CI: 85.29%–97.3%), Recall **91.67%** (95% CI: 85.07%–97.3%), F1 **91.67%** (TP=66, FP=6, FN=6, TN=25). So với trước PR #107: FP giảm từ 14 xuống 6 (+9.62 điểm % Precision).
+>   - `Dataset_Classified` (Le2i, 103 clip): Precision **91.67%** (95% CI: 85.29%–97.3%), Recall **91.67%** (95% CI: 85.07%–97.3%), F1 **91.67%** (TP=66, FP=6, FN=6, TN=25).
 >   - `Test_Dataset_70_30` (500 clip): Precision **94.87%** (95% CI: 92.33%–97.29%), Recall **84.57%** (95% CI: 80.81%–88.15%), F1 **89.43%** (TP=296, FP=16, FN=54, TN=134).
 >   - `Fall_dataset` (Multi-cam, 192 clip): 150 clip vào `CANDIDATE`; tại `FALL_RECOVERY_ANGLE_DEG=60°`, hủy `RECOVERED` 40/150 (**26.67%**, trung vị 2.2s, góc TB 71.17°).
-> - **Pha 2 (`CONFIRMED`, `3s`, `motion=0.20`):** **`Pending / Chưa đủ dữ liệu để nghiệm thu production`** — Le2i ghi nhận Precision **95.0%** / Recall **26.39%** (TP=19, FP=1, FN=53, TN=30; phát sinh 1 FP so với trước PR #107); Test 500 chỉ có TP=1/350 (Recall 0.29%) và Multi-cam chỉ có 1 clip `CONFIRMED` do các bộ clip chuẩn đều ngắn, thiếu đoạn nằm bất động đủ dài (`3s–15s`). Cần bổ sung đánh giá clip dài/camera thực tế trước khi deploy production.
+> - **Pha 2 (`CONFIRMED`, `3s`, `motion=0.20`):** **`Pending / Chưa đủ dữ liệu để nghiệm thu production`** — Le2i ghi nhận Precision **95.0%** / Recall **26.39%** (TP=19, FP=1, FN=53, TN=30); Test 500 chỉ có TP=1/350 (Recall 0.29%) và Multi-cam chỉ có 1 clip `CONFIRMED` do các bộ clip chuẩn đều ngắn, thiếu đoạn nằm bất động đủ dài (`3s–15s`). Cần bổ sung đánh giá clip dài/camera thực tế trước khi deploy production.
 
 Ngân sách hiệu năng ban đầu: xử lý duy trì 5 sample/s trên camera nghiệm thu, queue age p95 ≤1s và không vượt gap liên tục. Nếu không đạt, giảm model/resize theo thiết kế đã chốt hoặc báo cấu hình giới hạn; không cộng frame bị rớt để che hiệu năng. Chốt số camera/người được hỗ trợ bằng số đo trước release.
 

@@ -85,7 +85,7 @@ Khi ĐỨNG THẲNG:                  Khi NGÃ NẰM NGANG:
 
 ### Tại sao cần công thức này?
 
-Khi người **ngã thẳng đầu về phía camera** (hoặc ngã ngửa ra sau dọc theo hướng nhìn ống kính), trên ảnh 2D phẳng ta vẫn thấy vai nằm ngay phía trên hông, nên $\theta_{2D}$ vẫn rất lớn ($\sim 85^\circ$), thuật toán 2D sẽ bị **mù hoàn toàn**.
+Khi người **ngã thẳng đầu về phía camera** (hoặc ngã ngửa ra sau dọc theo hướng nhìn ống kính), trên ảnh 2D phẳng ta vẫn thấy vai nằm ngay phía trên hông, nên $\theta_{2D}$ vẫn rất lớn ($\sim 85^\circ$), thuật toán chỉ dùng góc 2D rất dễ **bỏ sót ca ngã dọc**.
 
 ### Ý nghĩa trực quan
 
@@ -98,6 +98,7 @@ Tận dụng **trục chiều sâu $Z$** do MediaPipe ước lượng (độ g�
 $$v_z = |z_S - z_H| \cdot W$$
 $$v_{\text{horiz\_3d}} = \sqrt{|v_x|^2 + v_z^2}$$
 $$\theta_{3D} = \operatorname{atan2}\big(|v_y|,\; \max(1.0,\; v_{\text{horiz\_3d}})\big) \times \frac{180}{\pi}$$
+_(Lưu ý kỹ thuật: Khi chạy trên vùng crop ROI, `pose_estimator.py` quy đổi $z$ từ tỷ lệ crop về ảnh gốc bằng cách nhân `crop_w / img_w` và giữ nguyên `NaN` nếu không hữu hạn để `pose_geometry.py` fallback về $\theta_{2D}$; $z_S$ và $z_H$ cũng lọc theo `min_visibility` đồng nhất với $S$ và $H$.)_
 
 Sau đó lấy góc nhỏ hơn giữa 2D và 3D để xét ngã:
 $$\theta_{\text{eff}} = \min(\theta_{2D}, \theta_{3D})$$
@@ -156,7 +157,7 @@ So sánh 2 tình huống ở frame hiện tại:
 Đây là **lớp bảo vệ thứ hai** cho các ca ngã dọc hoặc bị che khuất chiều sâu $Z$:
 
 1. **`torso_shrink_ratio` (Co ngắn thân do phối cảnh):** Khi nhìn thẳng từ trước, thân người lúc đứng dài $300\text{ px}$; nhưng khi ngã gập/ngã chúi về phía camera, độ dài đoạn vai–hông chiếu lên ảnh 2D bị **co ngắn lại rõ rệt**.
-2. **`aspect_ratio` (Độ bẹp của khung bao):** Người đứng luôn **cao hơn rộng** ($H_{\text{bbox}} / W_{\text{bbox}} > 1.5$); khi ngã nằm ra sàn, khung bao **bẹp xuống, rộng hơn cao** ($H_{\text{bbox}} / W_{\text{bbox}} < 0.90$).
+2. **`aspect_ratio` (Độ bẹp của khung bao):** Người đứng thường **cao hơn rộng** ($H_{\text{bbox}} / W_{\text{bbox}} > 1.5$); khi ngã nằm ra sàn, khung bao thường **bẹp xuống, rộng hơn cao** ($H_{\text{bbox}} / W_{\text{bbox}} < 0.90$).
 
 ### Công thức
 
@@ -192,7 +193,7 @@ Sau khi đã nghi ngờ ngã (`CANDIDATE`), hệ thống không báo động nga
 
 ### Công thức
 
-Với mỗi cặp khớp $k$ cùng nhìn rõ ở cả frame $t-1$ và frame $t$ (yêu cầu $\ge 6/10$ cặp):
+Với mỗi cặp khớp $k$ cùng nhìn rõ và hữu hạn ở cả frame $t-1$ và frame $t$ (yêu cầu cả 2 frame thỏa `has_valid_torso_visibility`, có ít nhất `1` khớp thân trên chung trong `11/12/23/24`, và tối thiểu $\ge 4/10$ cặp khớp hợp lệ theo `min_valid_pairs = 4`):
 $$d_k = \sqrt{\big((x_k^{(t)} - x_k^{(t-1)}) \cdot W\big)^2 + \big((y_k^{(t)} - y_k^{(t-1)}) \cdot H\big)^2}$$
 $$\text{motionScore} = \frac{\operatorname{median}(d_k)}{\text{baseline\_scale\_px} \cdot \Delta t}$$
 _(Trong đó $\text{baseline\_scale\_px}$ là chiều cao bbox lúc đứng được đóng băng khi bắt đầu `CANDIDATE`; ở `5 FPS` thì $\Delta t = 0.2\text{ giây}$. Ngưỡng bất động trong `.env`: **`motionScore < 0.20`**.)_
@@ -224,7 +225,7 @@ flowchart TD
     D -- "Đúng VÀ centerDropRatio >= 0.20" --> E["Chuyển sang CANDIDATE<br/>Đóng băng baseline_scale_px"]
     D -- "Sai" --> F["Giữ MONITORING (Bình thường)"]
 
-    C -- "CANDIDATE" --> G{"min(θ_2D, θ_3D) >= 60° ?"}
+    C -- "CANDIDATE" --> G{"min(θ_2D, θ_3D) >= 60°<br/>VÀ frozen_drop < 0.20 ?"}
     G -- "Đúng (Đã đứng dậy)" --> H["CANCELLED (RECOVERED)<br/>Hủy cảnh báo"]
     G -- "Sai (Vẫn đang nằm)" --> I{"motionScore < 0.20 ?"}
     I -- "Đúng (Nằm yên)" --> J["immobile_seconds += Δt"]

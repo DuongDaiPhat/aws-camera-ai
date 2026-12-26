@@ -65,7 +65,7 @@ sha256sum services/ai-service/models/pose_landmarker_lite.task
 | :----------------------- | :---------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Edge Frame Bridge**    | `infra/frigate/frame-metadata/bridge.py`                    | Lấy frame + bbox `person` + `track_id` từ Frigate ở `5 FPS`, publish lên MQTT `frigate/camerai/pose/frames`.                                                                     |
 | **API Endpoint**         | `services/ai-service/app/routers/pose.py`                   | Nhận `POST /pose/fall` (multipart ảnh + metadata), giới hạn đồng thời & timeout.                                                                                                 |
-| **Pose Estimator**       | `services/ai-service/app/services/pose_estimator.py`        | Chạy `PoseLandmarker` (`num_poses=2`, `min_pose_detection_confidence=0.3`), có fallback quét toàn khung hình nếu crop ROI trượt.                                                 |
+| **Pose Estimator**       | `services/ai-service/app/services/pose_estimator.py`        | Chạy `PoseLandmarker` (`num_poses=1` cho crop ROI, `num_poses=3` cho fallback toàn khung hình, `min_pose_detection_confidence=0.3`), quy đổi trục `z` theo `crop_w/img_w`.       |
 | **Hình học & Động học**  | `services/ai-service/app/services/pose_geometry.py`         | Tính $\theta_{2D}$, $\theta_{3D}$, `centerDropRatio`, `torso_shrink_ratio`, `aspect_ratio`, `motionScore`.                                                                       |
 | **Máy trạng thái (FSM)** | `services/ai-service/app/services/fall_tracker.py`          | Quản lý vòng đời `MONITORING` $\rightarrow$ `CANDIDATE` $\rightarrow$ `CONFIRMED` / `CANCELLED`, sinh `episodeId` chuẩn UUIDv5.                                                  |
 | **Registry & Sweeper**   | `services/ai-service/app/services/fall_tracker_registry.py` | Quản lý bộ nhớ tối đa `128` track, quét timeout/TTL mỗi `250ms`.                                                                                                                 |
@@ -88,25 +88,25 @@ sha256sum services/ai-service/models/pose_landmarker_lite.task
 
 ### 3.2. Cấu hình Model & Ngưỡng thuật toán AI (`ai-service`)
 
-| Biến môi trường                    |           Giá trị Production            |         Giá trị mặc định `config.py`         | Ý nghĩa                                               |
-| :--------------------------------- | :-------------------------------------: | :------------------------------------------: | :---------------------------------------------------- |
-| `POSE_MODEL_PATH`                  | `/app/models/pose_landmarker_lite.task` | `artifacts/models/pose_landmarker_lite.task` | Đường dẫn file model trong container                  |
-| `POSE_MODEL_VERSION`               |        `pose-landmarker-lite-v1`        |          `pose-landmarker-lite-v1`           | Nhãn phiên bản model lưu vào DB/event                 |
-| `POSE_MIN_VISIBILITY`              |                 `0.30`                  |           `0.30` (cap $\le 0.30$)            | Ngưỡng visibility tối thiểu của landmark              |
-| `POSE_MIN_ASSOCIATION_IOU`         |                 `0.30`                  |                    `0.30`                    | IoU tối thiểu ghép pose với bbox Frigate              |
-| `POSE_ROI_PADDING_RATIO`           |                 `0.20`                  |                    `0.10`                    | Mở rộng vùng crop $20\%$ tránh cắt khớp               |
-| `FALL_HISTORY_FRAME_COUNT`         |                   `5`                   |                     `10`                     | Số frame tối thiểu trong bộ đệm baseline              |
-| `FALL_HISTORY_MAX_SECONDS`         |                  `4.0`                  |                    `3.0`                     | Cửa sổ thời gian tối đa của baseline                  |
-| `FALL_TORSO_ANGLE_THRESHOLD_DEG`   |                  `30`                   |                    `30.0`                    | Ngưỡng góc thân 2D/3D để vào `CANDIDATE`              |
-| `FALL_CENTER_DROP_RATIO`           |                 `0.20`                  |                    `0.20`                    | Tỷ lệ hạ trọng tâm tối thiểu ($\ge 20\%$)             |
-| `FALL_TORSO_SHRINK_RATIO`          |                 `0.55`                  |                    `0.55`                    | Co ngắn thân phối cảnh ($< 55\%$) cho ngã dọc         |
-| `FALL_ASPECT_RATIO_THRESHOLD`      |                 `0.90`                  |                    `0.90`                    | Tỷ lệ $H/W < 0.90$ cho tư thế nằm bẹp                 |
-| `FALL_IMMOBILITY_SECONDS`          |                  `15`                   |                    `3.0`                     | Thời gian nằm bất động để xác nhận `CONFIRMED`        |
-| `FALL_MOTION_SPEED_THRESHOLD`      |                 `0.20`                  |                    `0.05`                    | Ngưỡng chuyển động dưới `0.20` coi là bất động        |
-| `FALL_RECOVERY_ANGLE_DEG`          |                  `60`                   |                    `60.0`                    | Góc thân $\ge 60^\circ$ hủy `CANDIDATE` (`RECOVERED`) |
-| `FALL_MAX_VALID_FRAME_GAP_SECONDS` |                 `5.00`                  |                    `0.60`                    | Khoảng trống tối đa trước khi reset bộ đếm            |
-| `FALL_MISSING_POSE_GRACE_SECONDS`  |                  `10`                   |                    `5.0`                     | Thời gian chờ tối đa khi mất pose trong `CANDIDATE`   |
-| `FALL_CANDIDATE_MAX_SECONDS`       |                  `60`                   |                    `60.0`                    | Thời gian tối đa giữ `CANDIDATE`                      |
+| Biến môi trường                    |           Giá trị Production            |         Giá trị mặc định `config.py`         | Ý nghĩa                                                                                 |
+| :--------------------------------- | :-------------------------------------: | :------------------------------------------: | :-------------------------------------------------------------------------------------- |
+| `POSE_MODEL_PATH`                  | `/app/models/pose_landmarker_lite.task` | `artifacts/models/pose_landmarker_lite.task` | Đường dẫn file model trong container                                                    |
+| `POSE_MODEL_VERSION`               |        `pose-landmarker-lite-v1`        |          `pose-landmarker-lite-v1`           | Nhãn phiên bản model lưu vào DB/event                                                   |
+| `POSE_MIN_VISIBILITY`              |                 `0.30`                  |           `0.30` (cap $\le 0.30$)            | Ngưỡng visibility tối thiểu của landmark                                                |
+| `POSE_MIN_ASSOCIATION_IOU`         |                 `0.30`                  |                    `0.30`                    | IoU tối thiểu ghép pose với bbox Frigate                                                |
+| `POSE_ROI_PADDING_RATIO`           |                 `0.20`                  |                    `0.10`                    | Mở rộng vùng crop $20\%$ tránh cắt khớp                                                 |
+| `FALL_HISTORY_FRAME_COUNT`         |                   `5`                   |                     `10`                     | Số frame tối thiểu trong bộ đệm baseline                                                |
+| `FALL_HISTORY_MAX_SECONDS`         |                  `4.0`                  |                    `3.0`                     | Cửa sổ thời gian tối đa của baseline                                                    |
+| `FALL_TORSO_ANGLE_THRESHOLD_DEG`   |                  `30`                   |                    `30.0`                    | Ngưỡng góc thân 2D/3D để vào `CANDIDATE`                                                |
+| `FALL_CENTER_DROP_RATIO`           |                 `0.20`                  |                    `0.20`                    | Tỷ lệ hạ trọng tâm tối thiểu ($\ge 20\%$)                                               |
+| `FALL_TORSO_SHRINK_RATIO`          |                 `0.55`                  |                    `0.55`                    | Co ngắn thân phối cảnh ($< 55\%$) cho ngã dọc                                           |
+| `FALL_ASPECT_RATIO_THRESHOLD`      |                 `0.90`                  |                    `0.90`                    | Tỷ lệ $H/W < 0.90$ cho tư thế nằm bẹp                                                   |
+| `FALL_IMMOBILITY_SECONDS`          |                  `15`                   |               `3` (`int >= 1`)               | Thời gian nằm bất động để xác nhận `CONFIRMED` (`int`, bắt buộc khớp AI & Orchestrator) |
+| `FALL_MOTION_SPEED_THRESHOLD`      |                 `0.20`                  |                    `0.05`                    | Ngưỡng chuyển động dưới `0.20` coi là bất động                                          |
+| `FALL_RECOVERY_ANGLE_DEG`          |                  `60`                   |                    `60.0`                    | Góc thân $\ge 60^\circ$ hủy `CANDIDATE` (`RECOVERED`)                                   |
+| `FALL_MAX_VALID_FRAME_GAP_SECONDS` |                 `5.00`                  |                    `0.60`                    | Khoảng trống tối đa trước khi reset bộ đếm                                              |
+| `FALL_MISSING_POSE_GRACE_SECONDS`  |                  `10`                   |                    `5.0`                     | Thời gian chờ tối đa khi mất pose trong `CANDIDATE`                                     |
+| `FALL_CANDIDATE_MAX_SECONDS`       |                  `60`                   |                    `60.0`                    | Thời gian tối đa giữ `CANDIDATE`                                                        |
 
 ### 3.3. Giới hạn tài nguyên & An toàn hệ thống
 
@@ -124,22 +124,23 @@ sha256sum services/ai-service/models/pose_landmarker_lite.task
 
 ## 4. Tóm tắt hiệu năng & Độ tin cậy đã kiểm chứng
 
-### 4.1. Độ chính xác trên 3 bộ dữ liệu chuẩn (795 video tổng cộng)
+### 4.1. Độ chính xác trên 3 bộ dữ liệu chuẩn (795 video tổng cộng — đo lại trên cache `v2`, 26/12/2026)
 
 - **Tập Test quy mô lớn (`Test_Dataset_70_30` — 500 video, pha `CANDIDATE`):**
-  - Precision = **96.31%** (95% CI: `93.98% – 98.33%`)
-  - Recall = **82.00%** (95% CI: `77.81% – 85.76%`)
-  - F1-Score = **88.58%** (95% CI: `85.85% – 91.05%`)
+  - Precision = **94.87%** (95% CI: `92.33% – 97.29%`)
+  - Recall = **84.57%** (95% CI: `80.81% – 88.15%`)
+  - F1-Score = **89.43%** (95% CI: `86.73% – 91.76%`)
+  - _(Pha `CONFIRMED` `3s`, `motion=0.20` chỉ ghi nhận `TP=1/350`, `FP=0` do đặc thù video ngắn không có đoạn nằm bất động đủ `3s`.)_
 - **Tập Le2i (`Dataset_Classified` — 103 video):**
-  - Pha `CANDIDATE`: Precision = **82.05%**, Recall = **88.89%**, F1 = **85.33%**.
-  - Pha `CONFIRMED` (`3.0s`, `motion=0.20`): Precision = **100.0% (`FP = 0`)**.
+  - Pha `CANDIDATE`: Precision = **91.67%** (95% CI: `85.29% – 97.3%`), Recall = **91.67%** (95% CI: `85.07% – 97.3%`), F1 = **91.67%** (`TP=66, FP=6, FN=6, TN=25`).
+  - Pha `CONFIRMED` (`3s`, `motion=0.20`): Precision = **95.0%** (`TP=19, FP=1`), Recall = **26.39%**, F1 = **41.3%** _(cần kiểm chứng thêm trên video nằm bất động dài `3s–15s` / camera thực tế trước khi bật production)_.
 - **Tập Multiple Cameras (`Fall_dataset` — 192 video, kiểm chứng `FALL_RECOVERY_ANGLE_DEG = 60°`):**
-  - **68/149** ca vào `CANDIDATE` tự hủy về `RECOVERED` với thời gian đứng dậy trung vị **`1.7s`** và góc thân trung bình **`69.47°`**.
+  - **40/150** ca vào `CANDIDATE` (**26.67%**) tự hủy về `RECOVERED` với thời gian đứng dậy trung vị **`2.2s`** và góc thân trung bình **`71.17°`** (`1` clip vào `CONFIRMED`).
 
 ### 4.2. Hiệu năng phần cứng (CPU only, không cần GPU)
 
-- Độ trễ suy luận trung vị (`p50`): **`50.61 ms`**; tối đa (`p95`): **`110.65 ms`** (nằm gọn trong chu kỳ `200 ms` của `5 FPS`).
-- Thông lượng: **`16.77 samples/sec`** (đủ tải đồng thời 3 camera `5 FPS` trên 1 nhân CPU).
+- Độ trễ suy luận trung vị (`p50`): **`50.61 ms`**; phân vị thứ 95 (`p95`): **`110.65 ms`** (nằm trong chu kỳ `200 ms` của `5 FPS`).
+- Thông lượng inference đơn lẻ trên môi trường đo: **`16.77 samples/sec`** _(tương đương khoảng 3 luồng `5 FPS` về mặt suy luận thuần; cần đo tải tổng thể cùng Frigate/MQTT trên hạ tầng thực tế trước khi mở rộng số camera)_.
 
 ---
 
