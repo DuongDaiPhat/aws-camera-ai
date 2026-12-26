@@ -35,13 +35,36 @@ from app.services.pose_geometry import (  # noqa: E402
     calculate_pose_geometry,
 )
 
+EXPECTED_CACHE_SCHEMA_VERSION = "pose-cache-v2"
+
+
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid positive integer value: {raw!r} (must be an integer >= 1)"
+        ) from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"value must be >= 1, got {value}")
+    return value
+
 
 def load_cache(path: Path) -> dict:
-    """Load .json or .json.gz pose cache."""
+    """Load .json or .json.gz pose cache and verify schemaVersion."""
     if path.suffix == ".gz":
         with gzip.open(path, "rt", encoding="utf-8") as gz:
-            return json.load(gz)
-    return json.loads(path.read_text(encoding="utf-8"))
+            data = json.load(gz)
+    else:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    schema_version = data.get("schemaVersion")
+    if schema_version != EXPECTED_CACHE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Incompatible cache schemaVersion={schema_version!r} in {path} "
+            f"(expected {EXPECTED_CACHE_SCHEMA_VERSION!r}). "
+            "Re-extract the pose cache with scripts/extract_pose_cache.py so z uses crop-width scaling."
+        )
+    return data
 
 
 @contextmanager
@@ -165,7 +188,12 @@ def evaluate_cache(
                     res = tracker.evaluate_frame(ts, frame_id, None, None, False, s["reason"])
                 else:
                     kps = [
-                        NormalizedKeypoint(x=kp[0], y=kp[1], z=kp[2], visibility=kp[3])
+                        NormalizedKeypoint(
+                            x=kp[0],
+                            y=kp[1],
+                            z=float("nan") if kp[2] is None else kp[2],
+                            visibility=kp[3],
+                        )
                         for kp in raw_kps
                     ]
                     if has_ann_bbox:
@@ -264,7 +292,7 @@ def build_markdown_report(
     ci_confirmed: dict,
     ablation_rows: list[dict],
     sweeps: dict[str, list[dict]],
-    immobility_seconds: float = 3.0,
+    immobility_seconds: int = 3,
 ) -> str:
     """Format benchmark results into Markdown tables ready for the thesis report."""
     lines = [
@@ -334,9 +362,9 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True, help="Directory for report/plots")
     parser.add_argument(
         "--immobility-seconds",
-        type=float,
-        default=3.0,
-        help="Immobility seconds for CONFIRMED benchmark on short clips (default: 3.0)",
+        type=_positive_int,
+        default=3,
+        help="Integer immobility seconds >= 1 for CONFIRMED benchmark on short clips (default: 3)",
     )
     args = parser.parse_args()
 
