@@ -261,7 +261,9 @@ def test_pose_estimator_select_and_estimate_geometry_branches() -> None:
 
 
 def test_select_pose_scales_z_by_crop_width_and_guards_nonfinite() -> None:
-    """Bug 1a: z duoc quy doi theo crop_w/img_w, full-frame giu 1.0, non-finite z -> 0.0."""
+    """Bug 1a: z duoc quy doi theo crop_w/img_w, full-frame giu 1.0, non-finite z giu NaN de fallback 2D."""
+    import math
+
     from app.services.pose_geometry import calculate_pose_geometry
 
     estimator = PoseEstimator.__new__(PoseEstimator)
@@ -323,13 +325,25 @@ def test_select_pose_scales_z_by_crop_width_and_guards_nonfinite() -> None:
     assert kps_full is not None and reason_full == "NORMAL_POSTURE"
     assert kps_full[11].z == pytest.approx(-0.35)
 
-    # 3. Non-finite lm.z becomes 0.0 without rejecting pose
+    # 3. Non-finite lm.z stays NaN so calculate_pose_geometry falls back to 2D torso angle
     for bad_z in (float("nan"), float("inf"), float("-inf")):
-        pose_bad_z = make_standing_pose(shoulder_z=bad_z, hip_z=0.0)
+        pose_bad_z = make_standing_pose(shoulder_z=bad_z, hip_z=-0.35)
         pose_bad_z[12].z = bad_z
         kps_bad, reason_bad = estimator._select_pose(
-            [pose_bad_z], bbox, img_w, img_h, crop_w, crop_h, x_min, y_min
+            [pose_bad_z], full_bbox, img_w, img_h, img_w, img_h, 0, 0
         )
         assert kps_bad is not None and reason_bad == "NORMAL_POSTURE"
-        assert kps_bad[11].z == 0.0
-        assert kps_bad[12].z == 0.0
+        assert math.isnan(kps_bad[11].z)
+        assert math.isnan(kps_bad[12].z)
+
+        geom_bad = calculate_pose_geometry(
+            keypoints=kps_bad,
+            image_width=img_w,
+            image_height=img_h,
+            bbox_width=full_bbox["width"],
+            bbox_height=full_bbox["height"],
+            min_visibility=0.3,
+        )
+        assert geom_bad is not None
+        assert geom_bad.torso_angle_3d_deg == pytest.approx(round(geom_bad.torso_angle_deg, 2))
+        assert geom_bad.torso_angle_3d_deg > 80.0
