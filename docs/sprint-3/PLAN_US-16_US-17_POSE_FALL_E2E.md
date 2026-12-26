@@ -442,7 +442,13 @@ Tạo bộ clip có ground truth timestamp/track và checksum; phát qua MediaMT
 
 Đo event-level precision/recall, false alarms theo giờ clip âm tính, số TP/FP/FN, độ trễ từ immobileSince đến confirmed/notification, FPS thực tế, p95 inference/queue, CPU/RAM. Tách tập calibration và nghiệm thu; không tuning trên tập nghiệm thu rồi báo là độc lập. Ghi cả hạn chế camera view, occlusion và REST anchor. Không bịa số đo hoặc ngưỡng precision/recall cam kết khi chưa có dữ liệu/US-22 yêu cầu cụ thể.
 
-> **Trạng thái Precision/Recall (cập nhật sau PR #107):** `Pending / Chưa đo (Cần chạy lại bộ đánh giá trước khi deploy production)`. Lý do: PR #107 hạ ngưỡng `min_valid_pairs` trong `calculate_motion_score` từ `6` xuống `4` và nới điều kiện visibility sang `has_valid_torso_visibility` (cho phép chỉ thấy một bên vai/hông), ảnh hưởng trực tiếp đến độ nhạy (sensitivity / false positive / recall) của thuật toán phát hiện té ngã.
+> **Trạng thái Precision/Recall (đã đo lại sau PR #107 trên cache `v2` ngày 26/12/2026):**
+>
+> - **Pha 1 (`CANDIDATE`):**
+>   - `Dataset_Classified` (Le2i, 103 clip): Precision **91.67%** (95% CI: 85.29%–97.3%), Recall **91.67%** (95% CI: 85.07%–97.3%), F1 **91.67%** (TP=66, FP=6, FN=6, TN=25). So với trước PR #107: FP giảm từ 14 xuống 6 (+9.62 điểm % Precision).
+>   - `Test_Dataset_70_30` (500 clip): Precision **94.87%** (95% CI: 92.33%–97.29%), Recall **84.57%** (95% CI: 80.81%–88.15%), F1 **89.43%** (TP=296, FP=16, FN=54, TN=134).
+>   - `Fall_dataset` (Multi-cam, 192 clip): 150 clip vào `CANDIDATE`; tại `FALL_RECOVERY_ANGLE_DEG=60°`, hủy `RECOVERED` 40/150 (**26.67%**, trung vị 2.2s, góc TB 71.17°).
+> - **Pha 2 (`CONFIRMED`, `3s`, `motion=0.20`):** **`Pending / Chưa đủ dữ liệu để nghiệm thu production`** — Le2i ghi nhận Precision **95.0%** / Recall **26.39%** (TP=19, FP=1, FN=53, TN=30; phát sinh 1 FP so với trước PR #107); Test 500 chỉ có TP=1/350 (Recall 0.29%) và Multi-cam chỉ có 1 clip `CONFIRMED` do các bộ clip chuẩn đều ngắn, thiếu đoạn nằm bất động đủ dài (`3s–15s`). Cần bổ sung đánh giá clip dài/camera thực tế trước khi deploy production.
 
 Ngân sách hiệu năng ban đầu: xử lý duy trì 5 sample/s trên camera nghiệm thu, queue age p95 ≤1s và không vượt gap liên tục. Nếu không đạt, giảm model/resize theo thiết kế đã chốt hoặc báo cấu hình giới hạn; không cộng frame bị rớt để che hiệu năng. Chốt số camera/người được hỗ trợ bằng số đo trước release.
 
@@ -497,7 +503,7 @@ Rollback code bằng image/commit trước; schema mới additive giữ để kh
 - [ ] Event M1/M4 đã alert/terminal không chặn FALL riêng; trạng thái/deadline/confirmation cũ giữ đúng hành vi.
 - [ ] Dashboard/SSE/media/Telegram/IM_OK/NEED_HELP đi qua luồng cũ, có bằng chứng E2E thật.
 - [ ] Code/Git/PR theo convention; core coverage ≥60%, CI và checks phù hợp đạt, reviewer độc lập nghiệm thu.
-- [ ] Metrics/runbook/rollback/config/docs đầy đủ; giới hạn state RAM và cấu hình hỗ trợ được ghi rõ. _(Precision/Recall sau PR #107: `Pending / Chưa đo (Cần chạy lại bộ đánh giá trước khi deploy production)` do thay đổi ngưỡng cặp khớp từ 6 xuống 4 và cho phép thấy một bên vai/hông ảnh hưởng trực tiếp đến độ nhạy)._
+- [ ] Metrics/runbook/rollback/config/docs đầy đủ; giới hạn state RAM và cấu hình hỗ trợ được ghi rõ. _(Đã đo lại Pha 1 `CANDIDATE` sau PR #107: Le2i F1 91.67% / Test 500 F1 89.43%; Pha 2 `CONFIRMED` vẫn `Pending / Chưa đủ dữ liệu clip nằm bất động dài` để nghiệm thu production — xem Mục 11.3)._
 
 ## 14. Prompt bàn giao cho AI Agent triển khai
 
