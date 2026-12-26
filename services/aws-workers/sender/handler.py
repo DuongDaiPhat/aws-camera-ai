@@ -383,7 +383,7 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
                 Xem chi tiết &amp; Xác nhận trên Argus AI →
               </a>
               <div style="font-size:12px;color:#797086;margin-top:12px;line-height:1.5;">
-                Vui lòng kiểm tra tình huống và bấm <strong>Tôi ổn</strong> hoặc <strong>Cần giúp đỡ</strong> trên hệ thống.
+                Vui lòng mở Argus AI để kiểm tra tình huống và xử lý cảnh báo.
               </div>
             </td>
           </tr>"""

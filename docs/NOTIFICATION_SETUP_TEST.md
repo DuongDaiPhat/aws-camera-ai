@@ -44,9 +44,11 @@ aws @awsArgs sts get-caller-identity
 ```
 
 Dùng lại tài nguyên đã có; chỉ tạo phần thiếu sau khi đối chiếu môi trường. Cần Jobs,
-Results và DLQ cho từng queue; DLQ redrive phù hợp, Lambda/SQS cùng Region. Với timeout
-Lambda 30 giây, Jobs visibility tối thiểu theo khuyến nghị là 180 giây cộng batching window;
-batch size 1, batching window 0, `ReportBatchItemFailures`. Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
+Results và DLQ cho từng queue; DLQ redrive phù hợp, Lambda/SQS cùng Region. Với timeout Lambda 30 giây, Jobs visibility tối thiểu theo khuyến nghị là 180 giây cộng batching window;
+batch size 1, batching window 0, `ReportBatchItemFailures`. Khi bật gửi email HTML qua Amazon SES
+(`SES_FROM_EMAIL`), nâng timeout Lambda lên **45 giây**, memory **>= 256 MB**, Jobs visibility lên
+**270 giây** (`6 × 45s`), cấp thêm `ses:SendEmail` / `ses:SendRawEmail`, và dùng **domain đã xác minh
+DKIM/DMARC** (không dùng địa chỉ `@gmail.com` vì lệch DMARC dễ vào spam). Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
 
 Role Lambda cần ReceiveMessage/DeleteMessage/GetQueueAttributes trên đúng Jobs,
 SendMessage trên đúng Results, Publish trên đúng SNS topic và Logs đúng function.
