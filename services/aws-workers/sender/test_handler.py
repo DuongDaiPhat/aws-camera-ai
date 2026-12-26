@@ -663,11 +663,12 @@ class SenderTests(unittest.TestCase):
         )
         fetch_mock.assert_not_called()
 
-    def test_ses_definite_rejection_marks_blocked_provider_not_uncertain(self):
+    def test_ses_definite_rejection_falls_back_to_confirmed_sns_topic(self):
         personal = self.personal_email()
         self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
-        for code in ("MessageRejected", "MailFromDomainNotVerifiedException"):
+        for code in ("MessageRejected", "AccessDeniedException", "MailFromDomainNotVerifiedException"):
             with self.subTest(code=code):
+                self.sns.publish.reset_mock()
                 self.sesv2.send_email.side_effect = ClientError(
                     {"Error": {"Code": code, "Message": "rejected"}}, "SendEmail"
                 )
@@ -679,8 +680,48 @@ class SenderTests(unittest.TestCase):
                     )
                 self.assertEqual(
                     (status, called, provider_id, reason),
-                    ("FAILED", True, None, "BLOCKED_PROVIDER"),
+                    ("PROVIDER_ACCEPTED", True, "provider-42", None),
                 )
+                self.sns.publish.assert_called_once()
+
+    def test_ses_rejection_without_fallback_budget_returns_blocked_provider(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        self.sesv2.send_email.side_effect = ClientError(
+            {"Error": {"Code": "MessageRejected", "Message": "sandbox"}}, "SendEmail"
+        )
+        context = MagicMock()
+        # Enough for personal check + SES send, then insufficient for SNS fallback
+        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 18_000, 5_000]
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(handler, "_fetch_evidence_image", return_value=None),
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], context
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("FAILED", True, None, "BLOCKED_PROVIDER"),
+        )
+        self.sns.publish.assert_not_called()
+
+    def test_ses_uncertain_error_does_not_fallback_to_sns(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        self.sesv2.send_email.side_effect = TimeoutError("read timed out")
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(handler, "_fetch_evidence_image", return_value=None),
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN"),
+        )
+        self.sns.publish.assert_not_called()
 
     def test_ses_html_email_without_image_still_sends(self):
         personal = self.personal_email()
@@ -709,19 +750,45 @@ class SenderTests(unittest.TestCase):
 
         ok_resp = MagicMock()
         ok_resp.headers = {"Content-Type": "image/png"}
-        ok_resp.read.return_value = b"\x89PNG"
+        ok_resp.read.side_effect = [b"\x89PNG", b""]
         ok_resp.__enter__.return_value = ok_resp
+
         bad_resp = MagicMock()
         bad_resp.headers = {"Content-Type": "text/html"}
         bad_resp.__enter__.return_value = bad_resp
 
-        with patch.object(handler, "urlopen", side_effect=[ok_resp, bad_resp, OSError("down")]):
+        big_resp = MagicMock()
+        big_resp.headers = {"Content-Type": "image/jpeg"}
+        big_resp.read.side_effect = [b"x" * (handler.MAX_IMAGE_BYTES + 1)]
+        big_resp.__enter__.return_value = big_resp
+
+        with patch.object(
+            handler, "urlopen", side_effect=[ok_resp, bad_resp, big_resp, OSError("down")]
+        ):
             self.assertEqual(
                 handler._fetch_evidence_image("https://ok.test/a.png", "staging"),
                 (b"\x89PNG", "png"),
             )
             self.assertIsNone(handler._fetch_evidence_image("https://bad.test/a.html", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image("https://big.test/a.jpg", "staging"))
             self.assertIsNone(handler._fetch_evidence_image("https://err.test/a.jpg", "staging"))
+
+    def test_image_fetch_enforces_total_wall_clock_deadline(self):
+        import time as time_lib
+
+        def slow_open(*_args, **_kwargs):
+            time_lib.sleep(0.5)
+            return MagicMock()
+
+        with (
+            patch.object(handler, "IMAGE_FETCH_TIMEOUT", 0.05),
+            patch.object(handler, "urlopen", side_effect=slow_open),
+        ):
+            started = time_lib.monotonic()
+            result = handler._fetch_evidence_image("https://slow.test/snap.jpg", "staging")
+            elapsed = time_lib.monotonic() - started
+        self.assertIsNone(result)
+        self.assertLess(elapsed, 0.4)
 
 
 class TransportTests(unittest.TestCase):

@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 from datetime import UTC, datetime
 from email.header import Header
 from email.mime.image import MIMEImage
@@ -152,7 +154,9 @@ def sole_confirmed_email(sns, topic, destination):
 
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+IMAGE_CHUNK_BYTES = 65536
 IMAGE_FETCH_TIMEOUT = 3
+IMAGE_SUBTYPES = {"jpeg": "jpeg", "jpg": "jpeg", "png": "png", "webp": "webp"}
 EMAIL_RE = re.compile(r"^[^@\s\x00-\x1f]+@[^@\s\x00-\x1f]+\.[^@\s\x00-\x1f]+$")
 
 
@@ -193,21 +197,40 @@ def _fetch_evidence_image(url, env):
     parsed = urlsplit(url)
     if parsed.scheme != "https" and not (env == "dev" and parsed.scheme == "http"):
         return None
-    try:
-        req = Request(url, headers={"User-Agent": "ArgusAI-Sender/1.0"})
-        with urlopen(req, timeout=IMAGE_FETCH_TIMEOUT) as resp:  # noqa: S310 -- scheme validated above
-            content_type = resp.headers.get("Content-Type", "image/jpeg").split(";")[0].strip().lower()
-            if not content_type.startswith("image/"):
-                return None
-            subtype = content_type.split("/", 1)[1]
-            if subtype not in {"jpeg", "jpg", "png", "webp"}:
-                subtype = "jpeg"
-            data = resp.read(MAX_IMAGE_BYTES + 1)
-            if not data or len(data) > MAX_IMAGE_BYTES:
-                return None
-            return data, ("jpeg" if subtype == "jpg" else subtype)
-    except Exception:  # noqa: BLE001 -- Evidence fetch failure must never drop the incident alert
-        return None
+    deadline = time.monotonic() + IMAGE_FETCH_TIMEOUT
+    result = [None]
+
+    def _download():
+        try:
+            req = Request(url, headers={"User-Agent": "ArgusAI-Sender/1.0"})
+            socket_timeout = max(0.1, min(1.5, deadline - time.monotonic()))
+            with urlopen(req, timeout=socket_timeout) as resp:  # noqa: S310 -- scheme validated above
+                content_type = (
+                    resp.headers.get("Content-Type", "image/jpeg")
+                    .split(";")[0]
+                    .strip()
+                    .lower()
+                )
+                if not content_type.startswith("image/"):
+                    return
+                subtype = IMAGE_SUBTYPES.get(content_type.split("/", 1)[1], "jpeg")
+                chunks = bytearray()
+                while time.monotonic() < deadline:
+                    chunk = resp.read(IMAGE_CHUNK_BYTES)
+                    if not chunk:
+                        if chunks:
+                            result[0] = (bytes(chunks), subtype)
+                        return
+                    chunks.extend(chunk)
+                    if len(chunks) > MAX_IMAGE_BYTES:
+                        return
+        except Exception:  # noqa: BLE001 -- Evidence fetch failure must never drop the incident alert
+            return
+
+    worker = threading.Thread(target=_download, daemon=True)
+    worker.start()
+    worker.join(timeout=max(0.01, deadline - time.monotonic()))
+    return None if worker.is_alive() else result[0]
 
 
 def _priority_badge(priority_text):
@@ -495,7 +518,20 @@ def deliver(claim, job, context):
     if not has_budget(context, DELIVERY_BUDGET):
         return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
 
-    return invoke_provider(send, fields, id_key)
+    outcome = invoke_provider(send, fields, id_key)
+    if (
+        service == "sesv2"
+        and outcome[0] == "FAILED"
+        and outcome[3] == "BLOCKED_PROVIDER"
+        and topic
+        and lease > datetime.now(UTC)
+        and has_budget(context, DELIVERY_BUDGET)
+    ):
+        sns_fields = {"TopicArn": topic, "Message": delivery["message"]}
+        if delivery.get("subject") is not None:
+            sns_fields["Subject"] = delivery["subject"]
+        return invoke_provider(client("sns").publish, sns_fields, "MessageId")
+    return outcome
 
 
 def invoke_provider(send, fields, id_key):
