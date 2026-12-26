@@ -47,7 +47,9 @@ REGISTRATION_ID = re.compile(
 DEFINITE_REJECTIONS = {
     "AccessDenied",
     "AccessDeniedException",
+    "AccountSuspendedException",
     "AuthorizationError",
+    "BadRequestException",
     "EndpointDisabled",
     "InvalidParameter",
     "InvalidParameterException",
@@ -55,9 +57,12 @@ DEFINITE_REJECTIONS = {
     "InvalidRequestException",
     "InvalidSecurity",
     "KMSAccessDenied",
+    "MailFromDomainNotVerifiedException",
+    "MessageRejected",
     "NotFound",
     "OutboundContactNotPermittedException",
     "ResourceNotFoundException",
+    "SendingPausedException",
     "UnsupportedOperationException",
     "ValidationException",
 }
@@ -216,10 +221,10 @@ def _priority_badge(priority_text):
     return "#087ea4", "#ecfeff", "#a5f3fc", "THÔNG BÁO"
 
 
-def _build_ses_raw_email(ses_from, destination, subject, message, env):
+def _build_ses_raw_email(ses_from, destination, subject, message, env, *, allow_image=True):
     title, fields, evidence_url, app_url = _parse_incident_message(message, subject, env)
     badge_bg, banner_bg, banner_border, badge_label = _priority_badge(fields.get("Mức độ", ""))
-    image_data = _fetch_evidence_image(evidence_url, env)
+    image_data = _fetch_evidence_image(evidence_url, env) if allow_image else None
 
     msg = MIMEMultipart("related")
     msg["Subject"] = Header(subject or f"[ArgusAI][{env.upper()}] {title}", "utf-8")
@@ -374,14 +379,12 @@ def provider_request(delivery, notice_id):
         ses_from = os.environ.get("SES_FROM_EMAIL", "").strip()
         destination = delivery.get("destination")
         if ses_from and isinstance(destination, str) and EMAIL_RE.fullmatch(destination):
-            raw_bytes = _build_ses_raw_email(ses_from, destination, subject, message, env)
             return (
                 "sesv2",
                 "send_email",
                 {
                     "FromEmailAddress": ses_from,
                     "Destination": {"ToAddresses": [destination]},
-                    "Content": {"Raw": {"Data": raw_bytes}},
                 },
                 "MessageId",
             )
@@ -471,6 +474,17 @@ def deliver(claim, job, context):
                 return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
             if not sole_confirmed_email(client("sns"), topic, delivery.get("destination")):
                 raise BlockedProviderError
+        if service == "sesv2":
+            allow_image = has_budget(context, DELIVERY_BUDGET + IMAGE_FETCH_TIMEOUT)
+            raw_bytes = _build_ses_raw_email(
+                fields["FromEmailAddress"],
+                delivery["destination"],
+                delivery.get("subject"),
+                delivery["message"],
+                os.environ["APP_ENV"],
+                allow_image=allow_image,
+            )
+            fields["Content"] = {"Raw": {"Data": raw_bytes}}
         send = getattr(provider, operation)
     except (BlockedProviderError, BotoCoreError, ClientError, KeyError):
         return "FAILED", False, None, "BLOCKED_PROVIDER"

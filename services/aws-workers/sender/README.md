@@ -30,6 +30,7 @@ needs the handler setting updated when this ZIP is deployed.
 | `APP_ENV`                                                                       | `dev`, `staging`, or `production`. The worker checks the matching `[ArgusAI][ENV]` prefix before a provider call. |
 | `SENDER_DRY_RUN`                                                                | Defaults to `true`. Set to `false` for a deployment authorized for real sends by the backend.                     |
 | `SNS_TOPIC_ARN`                                                                 | Exact email topic authorized by the backend.                                                                      |
+| `SES_FROM_EMAIL`                                                                | Optional verified Amazon SES sender address (e.g. `Argus AI <noreply@example.com>`). When set, personal email deliveries with a verified `destination` send HTML + inline snapshot via `sesv2:SendEmail` (shared topics without `destination` continue using SNS). Requires `ses:SendEmail` and `ses:SendRawEmail` IAM permissions on the Lambda role. |
 | `CONNECT_INSTANCE_ID`, `CONNECT_CONTACT_FLOW_ID`, `CONNECT_SOURCE_PHONE_NUMBER` | Required for real Connect calls. Values must match the claim. The source phone number uses E.164 format.          |
 
 SNS SMS uses the E.164 destination issued by the backend. Connect provides the

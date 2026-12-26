@@ -592,9 +592,10 @@ class SenderTests(unittest.TestCase):
         self.client.assert_not_called()
 
     def test_ses_html_email_with_inline_image(self):
-        self.delivery["destination"] = "caregiver@example.test"
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
         self.delivery["message"] = (
-            f"{PREFIX} CẢNH BÁO: Phát hiện lửa/khói\n"
+            f"{PREFIX} CẢNH BÁO: Phát hiện lửa/khói 🔥\n"
             "- Mức độ: 🔴 Khẩn cấp (P0)\n"
             "- Camera: Phòng khách\n"
             "Ảnh bằng chứng của sự kiện:\n"
@@ -614,6 +615,7 @@ class SenderTests(unittest.TestCase):
             (status, called, provider_id, reason),
             ("PROVIDER_ACCEPTED", True, "ses-42", None),
         )
+        self.sns.list_subscriptions_by_topic.assert_called_once()
         self.sns.publish.assert_not_called()
         raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
         import email as email_lib
@@ -628,6 +630,57 @@ class SenderTests(unittest.TestCase):
         self.assertIn("cid:incident-snapshot", html_parts[0])
         self.assertIn("Argus AI", html_parts[0])
         self.assertIn("P0", html_parts[0])
+
+    def test_ses_shared_topic_without_destination_falls_back_to_sns(self):
+        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "provider-42", None),
+        )
+        self.sns.publish.assert_called_once()
+        self.sesv2.send_email.assert_not_called()
+
+    def test_ses_skips_image_fetch_when_lambda_budget_is_tight(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        context = MagicMock()
+        # Enough for personal_email check (DELIVERY_BUDGET + SDK_BUDGET + 1 = 23s) and send,
+        # but after personal_email check only DELIVERY_BUDGET + 1s (17s) remains (< +3s image fetch).
+        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 18_000]
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
+            patch.object(handler, "_fetch_evidence_image") as fetch_mock,
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], context
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "ses-42", None),
+        )
+        fetch_mock.assert_not_called()
+
+    def test_ses_definite_rejection_marks_blocked_provider_not_uncertain(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        for code in ("MessageRejected", "MailFromDomainNotVerifiedException"):
+            with self.subTest(code=code):
+                self.sesv2.send_email.side_effect = ClientError(
+                    {"Error": {"Code": code, "Message": "rejected"}}, "SendEmail"
+                )
+                with patch.dict(
+                    os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}
+                ):
+                    status, called, provider_id, reason = handler.deliver(
+                        self.claim, self.job["payload"], None
+                    )
+                self.assertEqual(
+                    (status, called, provider_id, reason),
+                    ("FAILED", True, None, "BLOCKED_PROVIDER"),
+                )
 
     def test_ses_html_email_without_image_still_sends(self):
         personal = self.personal_email()
