@@ -11,7 +11,6 @@ import threading
 import time
 from datetime import UTC, datetime
 from email import policy as email_policy
-from email.header import Header
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -187,10 +186,7 @@ def _parse_ses_sender(raw_value):
     display_name, addr = parseaddr(cleaned)
     if not _valid_email_addr(addr):
         return None
-    if display_name:
-        header_from = formataddr((str(Header(display_name, "utf-8")), addr))
-    else:
-        header_from = addr
+    header_from = formataddr((display_name, addr)) if display_name else addr
     return addr, header_from
 
 
@@ -320,7 +316,7 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
     image_data = _fetch_evidence_image(evidence_url, env) if allow_image else None
 
     msg = MIMEMultipart("related", policy=email_policy.SMTP)
-    msg["Subject"] = Header(subject or f"[ArgusAI][{env.upper()}] {title}", "utf-8")
+    msg["Subject"] = subject or f"[ArgusAI][{env.upper()}] {title}"
     msg["From"] = header_from
     msg["To"] = destination
 
