@@ -148,8 +148,7 @@ export function formatIncidentEmail(
       : 'Chưa xác định';
   const divider = '========================================';
   const lines = [
-    divider,
-    `${eventIcon} ${prefix} CẢNH BÁO: ${label}`,
+    `${prefix} CẢNH BÁO: ${label} ${eventIcon}`,
     divider,
     '',
     '[THÔNG TIN SỰ CỐ]',
