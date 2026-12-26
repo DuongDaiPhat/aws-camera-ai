@@ -1,10 +1,20 @@
 """Send only notifications authorized by the internal notification API."""
 
+import html
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
+import threading
+import time
 from datetime import UTC, datetime
+from email import policy as email_policy
+from email.mime.image import MIMEImage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.utils import formataddr, parseaddr
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -15,6 +25,8 @@ from botocore.config import Config
 from botocore.exceptions import (
     BotoCoreError,
     ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
     NoCredentialsError,
     ParamValidationError,
     PartialCredentialsError,
@@ -42,17 +54,28 @@ REGISTRATION_ID = re.compile(
 DEFINITE_REJECTIONS = {
     "AccessDenied",
     "AccessDeniedException",
+    "AccountSuspendedException",
     "AuthorizationError",
+    "BadRequestException",
     "EndpointDisabled",
+    "ExpiredTokenException",
     "InvalidParameter",
     "InvalidParameterException",
     "InvalidParameterValue",
     "InvalidRequestException",
     "InvalidSecurity",
     "KMSAccessDenied",
+    "LimitExceededException",
+    "MailFromDomainNotVerifiedException",
+    "MessageRejected",
     "NotFound",
+    "NotFoundException",
     "OutboundContactNotPermittedException",
     "ResourceNotFoundException",
+    "SendingPausedException",
+    "ThrottlingException",
+    "TooManyRequestsException",
+    "UnrecognizedClientException",
     "UnsupportedOperationException",
     "ValidationException",
 }
@@ -141,6 +164,337 @@ def sole_confirmed_email(sns, topic, destination):
     )
 
 
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+IMAGE_CHUNK_BYTES = 65536
+IMAGE_FETCH_TIMEOUT = 2
+IMAGE_SUBTYPES = {"jpeg": "jpeg", "jpg": "jpeg", "png": "png", "webp": "webp"}
+STRICT_EMAIL_RE = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$"
+)
+
+
+def _valid_email_addr(value):
+    return isinstance(value, str) and len(value) <= 254 and bool(STRICT_EMAIL_RE.fullmatch(value))
+
+
+def _parse_ses_sender(raw_value):
+    if not isinstance(raw_value, str):
+        return None
+    cleaned = raw_value.strip()
+    if (
+        not cleaned
+        or "," in cleaned
+        or ";" in cleaned
+        or any(ord(char) < 32 or ord(char) == 127 for char in cleaned)
+    ):
+        return None
+    display_name, addr = parseaddr(cleaned)
+    if not _valid_email_addr(addr):
+        return None
+    header_from = formataddr((display_name, addr)) if display_name else addr
+    return addr, header_from
+
+
+def _safe_http_url(url, env):
+    if not url:
+        return None
+    parsed = urlsplit(url)
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or (parsed.scheme != "https" and not (env == "dev" and parsed.scheme == "http"))
+    ):
+        return None
+    return parsed
+
+
+def _is_global_host(hostname):
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+        return bool(infos) and all(
+            ipaddress.ip_address(info[4][0]).is_global for info in infos
+        )
+    except (OSError, ValueError):
+        return False
+
+
+def _parse_incident_message(message, subject, env):
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    prefix = f"[ArgusAI][{env.upper()}]"
+    fallback_title = (
+        subject[len(prefix) :].strip()
+        if isinstance(subject, str) and subject.startswith(prefix)
+        else ""
+    )
+    title = fallback_title or "Cảnh báo an toàn"
+    fields = {}
+    evidence_url = None
+    app_url = None
+    for idx, line in enumerate(lines):
+        if idx == 0 and "CẢNH BÁO:" in line:
+            title = line.split("CẢNH BÁO:", 1)[1].strip() or title
+            continue
+        cleaned = line.lstrip("- ").strip()
+        for key in (
+            "Mức độ",
+            "Thời gian phát hiện",
+            "Camera",
+            "Khu vực",
+            "Độ tin cậy nhận diện",
+            "Mã sự kiện",
+        ):
+            if cleaned.startswith(f"{key}:"):
+                fields[key] = cleaned.split(":", 1)[1].strip()
+                break
+        if _safe_http_url(line, env) is not None:
+            prev = lines[idx - 1] if idx > 0 else ""
+            if "Ảnh bằng chứng" in prev or "signed=" in line or "X-Amz-" in line:
+                evidence_url = evidence_url or line
+            else:
+                app_url = app_url or line
+    return title, fields, evidence_url, app_url
+
+
+def _allowed_evidence_host(hostname):
+    host = hostname.lower().rstrip(".")
+    configured = [
+        item.strip().lower().rstrip(".")
+        for item in os.environ.get("EVIDENCE_IMAGE_ALLOWED_HOSTS", "").split(",")
+        if item.strip()
+    ]
+    if configured:
+        return host in configured
+    region = os.environ.get("AWS_REGION", "").lower()
+    if not region:
+        return False
+    s3_exact = {f"s3.{region}.amazonaws.com", "s3.amazonaws.com"}
+    s3_suffixes = (
+        f".s3.{region}.amazonaws.com",
+        f".s3.dualstack.{region}.amazonaws.com",
+        ".s3.amazonaws.com",
+    )
+    return host in s3_exact or host.endswith(s3_suffixes)
+
+
+def _is_ses_suppressed(ses_client, destination):
+    try:
+        ses_client.get_suppressed_destination(EmailAddress=destination)
+        return True
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "NotFoundException":
+            return False
+        raise
+
+
+def _fetch_evidence_image(url, env):
+    parsed = _safe_http_url(url, env)
+    if parsed is None or not _allowed_evidence_host(parsed.hostname):
+        return None
+    deadline = time.monotonic() + IMAGE_FETCH_TIMEOUT
+    cancel_event = threading.Event()
+    result = [None]
+
+    def _download():
+        try:
+            if not _is_global_host(parsed.hostname):
+                return
+            req = Request(url, headers={"User-Agent": "ArgusAI-Sender/1.0"})
+            socket_timeout = max(0.1, min(IMAGE_FETCH_TIMEOUT, deadline - time.monotonic()))
+            with BACKEND_OPENER.open(req, timeout=socket_timeout) as resp:
+                content_type = (
+                    resp.headers.get("Content-Type", "")
+                    .split(";")[0]
+                    .strip()
+                    .lower()
+                )
+                if not content_type.startswith("image/"):
+                    return
+                subtype = IMAGE_SUBTYPES.get(content_type.split("/", 1)[1])
+                if subtype is None:
+                    return
+                chunks = bytearray()
+                while not cancel_event.is_set() and time.monotonic() < deadline:
+                    chunk = resp.read(IMAGE_CHUNK_BYTES)
+                    if not chunk:
+                        if chunks:
+                            result[0] = (bytes(chunks), subtype)
+                        return
+                    chunks.extend(chunk)
+                    if len(chunks) > MAX_IMAGE_BYTES:
+                        return
+        except Exception:  # noqa: BLE001 -- Evidence fetch failure must never drop the incident alert
+            return
+
+    worker = threading.Thread(target=_download, daemon=True)
+    worker.start()
+    worker.join(timeout=max(0.01, deadline - time.monotonic()))
+    cancel_event.set()
+    return None if worker.is_alive() else result[0]
+
+
+def _priority_badge(priority_text):
+    upper = (priority_text or "").upper()
+    if "P0" in upper:
+        return "#b83350", "#fff0f3", "#f5d0d9", "P0 · KHẨN CẤP"
+    if "P1" in upper:
+        return "#c2410c", "#fff7ed", "#fed7aa", "P1 · NGUY CƠ CAO"
+    if "P2" in upper:
+        return "#b45309", "#fffbeb", "#fde68a", "P2 · CẦN CHÚ Ý"
+    if "P3" in upper:
+        return "#087ea4", "#ecfeff", "#a5f3fc", "P3 · GHI NHẬN"
+    return "#087ea4", "#ecfeff", "#a5f3fc", "THÔNG BÁO"
+
+
+def _build_ses_raw_email(header_from, destination, subject, message, env, *, allow_image=True):
+    title, fields, evidence_url, app_url = _parse_incident_message(message, subject, env)
+    badge_bg, banner_bg, banner_border, badge_label = _priority_badge(fields.get("Mức độ", ""))
+    image_data = _fetch_evidence_image(evidence_url, env) if allow_image else None
+
+    msg = MIMEMultipart("related", policy=email_policy.SMTP)
+    msg["Subject"] = subject or f"[ArgusAI][{env.upper()}] {title}"
+    msg["From"] = header_from
+    msg["To"] = destination
+
+    alt = MIMEMultipart("alternative", policy=email_policy.SMTP)
+    alt.attach(MIMEText(message, "plain", "utf-8"))
+
+    if image_data is not None:
+        image_block = """
+          <tr>
+            <td style="padding:20px 24px 8px 24px;">
+              <div style="border-radius:14px;overflow:hidden;border:1px solid #e6e1ee;background-color:#f3f0f8;">
+                <img src="cid:incident-snapshot" alt="Ảnh bằng chứng sự cố" style="display:block;width:100%;max-height:320px;object-fit:cover;border:0;" />
+              </div>
+              <div style="font-size:12px;color:#797086;margin-top:8px;">
+                Ảnh chụp tại thời điểm phát hiện · Đính kèm trực tiếp trong email
+              </div>
+            </td>
+          </tr>"""
+    elif evidence_url:
+        image_block = f"""
+          <tr>
+            <td style="padding:16px 24px 4px 24px;">
+              <div style="padding:12px 16px;border-radius:12px;background-color:#f3f0f8;border:1px solid #e6e1ee;font-size:13px;color:#5d556e;">
+                Không thể nhúng trực tiếp ảnh vào email.
+                <a href="{html.escape(evidence_url, quote=True)}" target="_blank" rel="noopener noreferrer" style="color:#8754e8;font-weight:600;">Xem ảnh bằng chứng tạm thời</a>
+                hoặc mở Argus AI.
+              </div>
+            </td>
+          </tr>"""
+    else:
+        image_block = """
+          <tr>
+            <td style="padding:16px 24px 4px 24px;">
+              <div style="padding:12px 16px;border-radius:12px;background-color:#f3f0f8;border:1px solid #e6e1ee;font-size:13px;color:#5d556e;">
+                Ảnh bằng chứng chưa sẵn sàng tại thời điểm gửi. Vui lòng mở Argus AI để xem chi tiết.
+              </div>
+            </td>
+          </tr>"""
+
+    rows = [
+        ("Thời gian phát hiện", fields.get("Thời gian phát hiện", "Chưa xác định")),
+        ("Camera", fields.get("Camera", "Chưa xác định")),
+        ("Khu vực", fields.get("Khu vực", "Không gán khu vực")),
+        ("Độ tin cậy AI", fields.get("Độ tin cậy nhận diện", "Chưa xác định")),
+        ("Mã sự kiện", fields.get("Mã sự kiện", "N/A")),
+    ]
+    rows_html = ""
+    for idx, (label, val) in enumerate(rows):
+        border_css = "border-bottom:1px solid #e6e1ee;" if idx < len(rows) - 1 else ""
+        rows_html += (
+            f'<tr><td style="padding:10px 16px;font-size:13px;color:#5d556e;width:40%;{border_css}">'
+            f"{html.escape(label)}</td>"
+            f'<td style="padding:10px 16px;font-size:13px;font-weight:600;color:#241d36;{border_css}">'
+            f"{html.escape(val)}</td></tr>"
+        )
+
+    cta_html = ""
+    if app_url:
+        cta_html = f"""
+          <tr>
+            <td align="center" style="padding:20px 24px 24px 24px;">
+              <a href="{html.escape(app_url, quote=True)}" target="_blank" rel="noopener noreferrer"
+                 style="display:inline-block;background-color:#8754e8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:13px 28px;border-radius:11px;">
+                Xem chi tiết &amp; Xác nhận trên Argus AI →
+              </a>
+              <div style="font-size:12px;color:#797086;margin-top:12px;line-height:1.5;">
+                Vui lòng mở Argus AI để kiểm tra tình huống và xử lý cảnh báo.
+              </div>
+            </td>
+          </tr>"""
+
+    settings_footer = (
+        f' · <a href="{html.escape(app_url, quote=True)}" target="_blank" '
+        'rel="noopener noreferrer" style="color:#8754e8;text-decoration:underline;">'
+        "Quản lý hoặc tắt thông báo email trong Cài đặt Argus AI</a>"
+        if app_url
+        else ""
+    )
+
+    html_body = f"""<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background-color:#f6f5fb;font-family:Inter,'Helvetica Neue','Segoe UI',Arial,sans-serif;color:#241d36;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f5fb;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #e6e1ee;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#221832;padding:20px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <span style="display:inline-block;font-size:16px;font-weight:700;color:#ffffff;">Argus AI</span>
+                    <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background-color:#34264c;color:#ded0fa;font-size:11px;font-weight:600;">{html.escape(env.upper())}</span>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:{badge_bg};color:#ffffff;font-size:12px;font-weight:700;">{badge_label}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:{banner_bg};border-bottom:1px solid {banner_border};padding:16px 24px;">
+              <div style="font-size:12px;font-weight:700;color:{badge_bg};text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">Cảnh báo an toàn tức thời</div>
+              <div style="font-size:20px;font-weight:700;color:#241d36;line-height:1.3;">{html.escape(title)}</div>
+            </td>
+          </tr>
+          {image_block}
+          <tr>
+            <td style="padding:14px 24px 8px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f0f8;border:1px solid #e6e1ee;border-radius:14px;">
+                {rows_html}
+              </table>
+            </td>
+          </tr>
+          {cta_html}
+          <tr>
+            <td style="background-color:#f3f0f8;border-top:1px solid #e6e1ee;padding:14px 24px;text-align:center;font-size:11px;color:#797086;">
+              Argus AI · Hệ thống giám sát an toàn tại nhà thông minh · Đây là email cảnh báo tự động{settings_footer}.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
+    alt.attach(MIMEText(html_body, "html", "utf-8"))
+    msg.attach(alt)
+
+    if image_data is not None:
+        raw_img, subtype = image_data
+        img = MIMEImage(raw_img, _subtype=subtype)
+        img.add_header("Content-ID", "<incident-snapshot>")
+        img.add_header("Content-Disposition", "inline", filename=f"incident-snapshot.{subtype}")
+        msg.attach(img)
+
+    return msg.as_bytes()
+
+
 def provider_request(delivery, notice_id):
     env = os.environ.get("APP_ENV")
     if env not in {"dev", "staging", "production"}:
@@ -158,15 +512,31 @@ def provider_request(delivery, notice_id):
             topic != os.environ.get("SNS_TOPIC_ARN") and not personal_email_topic(topic)
         ):
             raise BlockedProviderError
+        if subject is not None and (
+            not isinstance(subject, str)
+            or not subject.startswith(prefix)
+            or len(subject) >= 100
+            or any(ord(char) < 32 or ord(char) == 127 for char in subject)
+        ):
+            raise BlockedProviderError
+        parsed_sender = _parse_ses_sender(os.environ.get("SES_FROM_EMAIL", ""))
+        destination = delivery.get("destination")
+        if (
+            parsed_sender is not None
+            and personal_email_topic(topic)
+            and _valid_email_addr(destination)
+        ):
+            return (
+                "sesv2",
+                "send_email",
+                {
+                    "FromEmailAddress": parsed_sender[0],
+                    "Destination": {"ToAddresses": [destination]},
+                },
+                "MessageId",
+            )
         fields = {"TopicArn": topic, "Message": message}
         if subject is not None:
-            if (
-                not isinstance(subject, str)
-                or not subject.startswith(prefix)
-                or len(subject) >= 100
-                or any(ord(char) < 32 or ord(char) == 127 for char in subject)
-            ):
-                raise BlockedProviderError
             fields["Subject"] = subject
         return "sns", "publish", fields, "MessageId"
 
@@ -240,17 +610,52 @@ def deliver(claim, job, context):
     if lease <= datetime.now(UTC):
         return "FAILED", False, None, "LEASE_EXPIRED"
 
+    sns_client = None
+    sns_fallback_fields = None
     try:
         service, operation, fields, id_key = provider_request(
             delivery, job["notificationId"]
         )
-        provider = client(service)
-        topic = fields.get("TopicArn")
+        topic = delivery.get("topicArn") if delivery["channel"] == "SNS_EMAIL" else None
         if personal_email_topic(topic):
+            sns_client = client("sns")
             if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
                 return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
-            if not sole_confirmed_email(provider, topic, delivery.get("destination")):
+            if not sole_confirmed_email(sns_client, topic, delivery.get("destination")):
                 raise BlockedProviderError
+            sns_fallback_fields = {"TopicArn": topic, "Message": delivery["message"]}
+            if delivery.get("subject") is not None:
+                sns_fallback_fields["Subject"] = delivery["subject"]
+        if service == "sesv2":
+            parsed_sender = _parse_ses_sender(os.environ.get("SES_FROM_EMAIL", ""))
+            inline_image_enabled = (
+                os.environ.get("SES_INLINE_IMAGE_ENABLED", "false").strip().lower() == "true"
+            )
+            try:
+                if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
+                    raise BlockedProviderError
+                provider = client("sesv2")
+                if _is_ses_suppressed(provider, delivery["destination"]):
+                    raise BlockedProviderError
+                allow_image = inline_image_enabled and has_budget(
+                    context, DELIVERY_BUDGET + SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
+                )
+                raw_bytes = _build_ses_raw_email(
+                    parsed_sender[1],
+                    delivery["destination"],
+                    delivery.get("subject"),
+                    delivery["message"],
+                    os.environ["APP_ENV"],
+                    allow_image=allow_image,
+                )
+                fields["Content"] = {"Raw": {"Data": raw_bytes}}
+            except Exception:  # noqa: BLE001 -- Fall back cleanly to confirmed SNS topic
+                service = "sns"
+                operation = "publish"
+                fields = sns_fallback_fields
+                provider = sns_client
+        else:
+            provider = sns_client if service == "sns" and sns_client is not None else client(service)
         send = getattr(provider, operation)
     except (BlockedProviderError, BotoCoreError, ClientError, KeyError):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
@@ -261,7 +666,21 @@ def deliver(claim, job, context):
     if not has_budget(context, DELIVERY_BUDGET):
         return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
 
-    return invoke_provider(send, fields, id_key)
+    outcome = invoke_provider(send, fields, id_key)
+    if (
+        service == "sesv2"
+        and outcome[0] == "FAILED"
+        and outcome[3] == "BLOCKED_PROVIDER"
+        and sns_client is not None
+        and sns_fallback_fields is not None
+        and lease > datetime.now(UTC)
+        and has_budget(context, DELIVERY_BUDGET)
+    ):
+        fb_status, fb_called, fb_id, fb_reason = invoke_provider(
+            sns_client.publish, sns_fallback_fields, "MessageId"
+        )
+        return fb_status, (outcome[1] or fb_called), fb_id, fb_reason
+    return outcome
 
 
 def invoke_provider(send, fields, id_key):
@@ -269,7 +688,13 @@ def invoke_provider(send, fields, id_key):
         provider_id = send(**fields)[id_key]
         if isinstance(provider_id, str) and provider_id:
             return "PROVIDER_ACCEPTED", True, provider_id, None
-    except (NoCredentialsError, PartialCredentialsError, ParamValidationError):
+    except (
+        NoCredentialsError,
+        PartialCredentialsError,
+        ParamValidationError,
+        ConnectTimeoutError,
+        EndpointConnectionError,
+    ):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") in DEFINITE_REJECTIONS:
