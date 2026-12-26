@@ -584,7 +584,10 @@ def deliver(claim, job, context):
                 sns_fallback_fields["Subject"] = delivery["subject"]
         if service == "sesv2":
             parsed_sender = _parse_ses_sender(os.environ.get("SES_FROM_EMAIL", ""))
-            allow_image = has_budget(
+            inline_image_enabled = (
+                os.environ.get("SES_INLINE_IMAGE_ENABLED", "false").strip().lower() == "true"
+            )
+            allow_image = inline_image_enabled and has_budget(
                 context, DELIVERY_BUDGET + SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
             )
             try:

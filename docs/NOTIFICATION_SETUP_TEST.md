@@ -48,7 +48,9 @@ Results và DLQ cho từng queue; DLQ redrive phù hợp, Lambda/SQS cùng Regio
 batch size 1, batching window 0, `ReportBatchItemFailures`. Khi bật gửi email HTML qua Amazon SES
 (`SES_FROM_EMAIL`), nâng timeout Lambda lên **45 giây**, memory **>= 256 MB**, Jobs visibility lên
 **270 giây** (`6 × 45s`), cấp thêm `ses:SendEmail` / `ses:SendRawEmail`, và dùng **domain đã xác minh
-DKIM/DMARC** (không dùng địa chỉ `@gmail.com` vì lệch DMARC dễ vào spam). Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
+DKIM/DMARC** (không dùng địa chỉ `@gmail.com` vì lệch DMARC dễ vào spam). Mặc định
+`SES_INLINE_IMAGE_ENABLED=false` (chỉ đặt link ảnh S3 tự hết hạn trong thẻ HTML để tuân thủ chính sách
+tự xóa media 7 ngày; chỉ bật `true` khi nhóm đồng ý nhúng ảnh trực tiếp). Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
 
 Role Lambda cần ReceiveMessage/DeleteMessage/GetQueueAttributes trên đúng Jobs,
 SendMessage trên đúng Results, Publish trên đúng SNS topic và Logs đúng function.

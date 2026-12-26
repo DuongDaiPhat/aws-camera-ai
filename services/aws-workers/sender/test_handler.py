@@ -614,7 +614,13 @@ class SenderTests(unittest.TestCase):
             "----------------------------------------"
         )
         with (
-            patch.dict(os.environ, {"SES_FROM_EMAIL": "Hệ thống Argus AI <noreply@example.test>"}),
+            patch.dict(
+                os.environ,
+                {
+                    "SES_FROM_EMAIL": "Hệ thống Argus AI <noreply@example.test>",
+                    "SES_INLINE_IMAGE_ENABLED": "true",
+                },
+            ),
             patch.object(
                 handler, "_fetch_evidence_image", return_value=(b"\xff\xd8\xff\xe0", "jpeg")
             ),
@@ -712,7 +718,10 @@ class SenderTests(unittest.TestCase):
         # Enough for personal_email check (23s) and send (17s), but below full image+fallback headroom (26s)
         context.get_remaining_time_in_millis.side_effect = [24_000, 20_000, 18_000]
         with (
-            patch.dict(os.environ, {"SES_FROM_EMAIL": "noreply@example.test"}),
+            patch.dict(
+                os.environ,
+                {"SES_FROM_EMAIL": "noreply@example.test", "SES_INLINE_IMAGE_ENABLED": "true"},
+            ),
             patch.object(handler, "_fetch_evidence_image") as fetch_mock,
         ):
             status, called, provider_id, reason = handler.deliver(
@@ -733,6 +742,38 @@ class SenderTests(unittest.TestCase):
             for p in parsed.walk()
             if p.get_content_type() == "text/html"
         )
+        self.assertIn("https://evidence.example.test/snap.jpg?signed=1", html_part)
+
+    def test_ses_inline_image_disabled_by_default_keeps_expiring_link(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        self.delivery["message"] = (
+            f"{PREFIX} CẢNH BÁO: Người lạ\n"
+            "Ảnh bằng chứng của sự kiện:\n"
+            "https://evidence.example.test/snap.jpg?signed=1"
+        )
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}),
+            patch.object(handler, "_fetch_evidence_image") as fetch_mock,
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("PROVIDER_ACCEPTED", True, "ses-42", None),
+        )
+        fetch_mock.assert_not_called()
+        raw_bytes = self.sesv2.send_email.call_args.kwargs["Content"]["Raw"]["Data"]
+        import email as email_lib
+
+        parsed = email_lib.message_from_bytes(raw_bytes)
+        html_part = next(
+            p.get_payload(decode=True).decode("utf-8")
+            for p in parsed.walk()
+            if p.get_content_type() == "text/html"
+        )
+        self.assertNotIn("cid:incident-snapshot", html_part)
         self.assertIn("https://evidence.example.test/snap.jpg?signed=1", html_part)
 
     def test_ses_definite_rejection_falls_back_to_confirmed_sns_topic(self):
