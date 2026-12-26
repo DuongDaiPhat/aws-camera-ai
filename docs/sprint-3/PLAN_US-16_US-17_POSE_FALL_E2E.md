@@ -222,45 +222,57 @@ Các giá trị ngoài 3 giây, 5 giây, 30° và history 10 frame là **baselin
 
 ### 6.1. Hệ tọa độ và công thức
 
-- Landmark vai: 11/12; hông: 23/24. `S` là trung điểm hai vai, `H` là trung điểm hai hông.
+- Landmark vai: 11/12 (`LEFT_SHOULDER`/`RIGHT_SHOULDER`); hông: 23/24 (`LEFT_HIP`/`RIGHT_HIP`). Khung thân trên đạt quality gate theo `has_valid_torso_visibility(keypoints, min_visibility)` (dùng chung tại `pose_estimator.py:_select_pose`, `pose_geometry.py:calculate_pose_geometry` và `calculate_motion_score`) khi thỏa ít nhất một điều kiện: đủ một bên cùng phía (trái `11 & 23` hoặc phải `12 & 24`), hoặc đủ cả hai vai kèm ít nhất một hông, hoặc đủ cả hai hông kèm ít nhất một vai. `S` và `H` ưu tiên lấy trung điểm hai bên nếu cả hai cùng đạt `min_visibility`, ngược lại fallback sang bên nhìn rõ (áp dụng đồng nhất cho tọa độ 2D và trục sâu `z` đã quy đổi theo tỉ lệ `crop_w / img_w`).
 - Đổi tọa độ chuẩn hóa sang pixel của ảnh đầy đủ trước tính góc/khoảng cách: `x_px=x*W`, `y_px=y*H_img`. Không tính góc trực tiếp trên x/y chuẩn hóa khi ảnh không vuông.
 - Trục thân `v=S-H`; `torsoAngleDeg=atan2(abs(v_y), abs(v_x))*180/pi`, trong `[0,90]`. Trục gần bằng 0 hoặc điểm không hữu hạn → pose không đủ.
 - `C=(S+H)/2` là trọng tâm đại diện phần thân trong ảnh 2D, không phải trọng tâm vật lý hoặc độ cao mét. `centerHeight=1-C_y/H_img`; y ảnh tăng hướng xuống nên ngã làm centerHeight giảm.
 - `aspectRatio=person_bbox_height_px/person_bbox_width_px`, bbox degenerate bị từ chối. Tính và lưu để phân tích; trong v1 không thêm điều kiện aspectRatio bắt buộc ngoài AC góc+hạ thấp.
 - Ring buffer chứa 10 pose hợp lệ **trước frame hiện tại** của đúng track. Baseline `C_prev` là median trọng tâm và `scale_prev` là median chiều cao bbox của 10 frame này; baseline không chứa frame đang xét.
 - `centerDropRatio=(C_y_now-median(C_y_prev10))/scale_prev`. Candidate khi `angle<30` và `centerDropRatio>=FALL_CENTER_DROP_RATIO`. Khi thiếu đủ 10 pose hoặc history quá cũ, chỉ MONITORING, không đoán một cú ngã.
-- Chuyển động: median Euclidean pixel displacement của landmark đủ quality ở cả hai frame, chia cho **scale_prev cố định lúc tạo candidate**. Dùng vai/hông/khuỷu/gối/cổ chân, tối thiểu 6 cặp và bắt buộc đủ vai/hông. Không loại mất global translation bằng cách align lại pose.
+- Chuyển động (`calculate_motion_score`): median Euclidean pixel displacement của landmark đạt `min_visibility` và hữu hạn ở cả hai frame, chia cho **scale_prev cố định lúc tạo candidate**. Dùng 10 khớp trong `KEY_LANDMARK_PAIRS` (vai `11/12`, khuỷu `13/14`, hông `23/24`, gối `25/26`, cổ chân `27/28`), yêu cầu cả hai frame đều thỏa `has_valid_torso_visibility(keypoints, min_visibility)`, có ít nhất 1 khớp thân trên chung (`shared_vital_count >= 1` trong `11/12/23/24`) visible ở cả hai frame, và tối thiểu `min_valid_pairs = 4` cặp landmark hợp lệ (cập nhật từ ngưỡng cũ 6 cặp và bỏ yêu cầu đủ 4/4 vai/hông). Không loại mất global translation bằng cách align lại pose.
+  - _Lý do thay đổi (PR #107):_ Đồng bộ điều kiện visibility của `calculate_motion_score` với `calculate_pose_geometry` cho trường hợp người nằm nghiêng hoặc bị che khuất một bên thân (chỉ lộ tối đa 5 khớp một bên trong `KEY_LANDMARK_PAIRS`); trước đó `calculate_motion_score` trả `None` khiến `FallTracker` liên tục reset `immobile_seconds = 0.0` và không thể `CONFIRMED`.
+  - _Tác động độ nhạy:_ Tăng độ nhạy (recall) cho các ca ngã nằm nghiêng/che khuất một bên, nhưng median tính trên tối thiểu 4 cặp có thể nhạy hơn với nhiễu landmark (jitter) và ảnh hưởng trực tiếp đến tỷ lệ false positive/recall — bắt buộc chạy lại bộ đánh giá Precision/Recall trước khi deploy production.
 - Với interval `dt`, `motionScore=median_displacement/scale_prev/dt` có đơn vị chiều cao người/giây. Việc chia dt tránh cùng chuyển động nhưng FPS khác bị đánh giá khác nhau. Không so hai frame có gap quá ngưỡng.
 - Continuation abnormal: góc vẫn `<30°` và trọng tâm vẫn thấp hơn baseline đã đóng băng khi tạo candidate theo ngưỡng hạ thấp. Không yêu cầu mỗi frame tiếp theo phải tiếp tục rơi so với 10 frame mới nhất.
 
 ### 6.2. Bảng cấu hình
 
-| Biến                                    | Baseline            | Ý nghĩa                                                        |
-| --------------------------------------- | ------------------- | -------------------------------------------------------------- |
-| `M2A_ENABLED`                           | false               | Kill switch backend/inference; bật trong môi trường nghiệm thu |
-| `FRIGATE_POSE_FRAMES_ENABLED`           | false               | Bật publisher ảnh M2a độc lập với metadata cũ                  |
-| `POSE_MODEL_PATH`, `POSE_MODEL_VERSION` | từ manifest đã chốt | Artifact bất biến, có checksum                                 |
-| `POSE_MIN_VISIBILITY`                   | 0,60                | Quality gate landmark trọng yếu                                |
-| `POSE_MIN_ASSOCIATION_IOU`              | 0,30                | Kiểm tra pose thuộc bbox track                                 |
-| `POSE_ROI_PADDING_RATIO`                | 0,10                | Padding crop; clamp trong ảnh                                  |
-| `FALL_HISTORY_FRAME_COUNT`              | 10                  | Số frame history cho drop                                      |
-| `FALL_HISTORY_MAX_SECONDS`              | 3,0                 | History không được kéo dài vô hạn khi FPS thấp                 |
-| `FALL_TORSO_ANGLE_THRESHOLD_DEG`        | 30                  | Điều kiện nghiêm ngặt `<`                                      |
-| `FALL_CENTER_DROP_RATIO`                | 0,20                | Drop tối thiểu tính theo chiều cao baseline                    |
-| `FALL_IMMOBILITY_SECONDS`               | 3                   | Điều kiện nghiêm ngặt `>`                                      |
-| `FALL_MOTION_SPEED_THRESHOLD`           | 0,05                | Bất động khi motionScore `<` ngưỡng                            |
-| `FALL_MAX_VALID_FRAME_GAP_SECONDS`      | 0,60                | Gap lớn hơn làm mất continuity                                 |
-| `FALL_MISSING_POSE_GRACE_SECONDS`       | 5                   | Grace giữ identity candidate, không giữ timer bất động         |
-| `FALL_RECOVERY_ANGLE_DEG`               | 60                  | Tư thế dựng thân trở lại; đứng quan sát hợp lệ hủy candidate   |
-| `FALL_CANDIDATE_MAX_SECONDS`            | 60                  | TTL candidate chưa xác nhận, tránh giữ vô hạn                  |
-| `POSE_TRACK_TTL_SECONDS`                | 60                  | Dọn track không còn quan sát; không thay grace 5 giây          |
-| `POSE_SAMPLE_FPS`                       | 5                   | Compose ánh xạ sang `FRIGATE_POSE_MAX_FPS` của publisher       |
-| `POSE_MAX_CONCURRENT_REQUESTS`          | 2                   | Semaphore inference riêng, không chiếm quota M1                |
-| `POSE_MAX_TRACKS`                       | 128                 | Giới hạn memory/history, eviction có metrics                   |
-| `POSE_MAX_IMAGE_BYTES`                  | 1048576             | Đồng bộ giới hạn transport/API                                 |
-| `POSE_MAX_IMAGE_PIXELS`                 | 2073600             | Giới hạn decode, baseline tối đa 1920×1080                     |
-| `POSE_REQUEST_TIMEOUT_MS`               | 2000                | Timeout HTTP; lỗi/gap làm mất continuity                       |
-| `POSE_TRACK_SWEEP_INTERVAL_MS`          | 250                 | Cleanup grace/TTL ngay cả khi hết frame                        |
+> **Phân biệt hai cột giá trị:** Cột **Baseline (Code / Unit Test)** là giá trị mặc định chặt trong `services/ai-service/app/config.py` và `.env.example` (giữ ổn định cho bộ unit test và AC gốc). Cột **Khuyến nghị (Calibrated / Staging-Prod)** là bộ ngưỡng đã tinh chỉnh thực nghiệm cho webcam/camera thực tế (chi tiết tại [THAY_DOI_THUAT_TOAN_VA_THONG_SO_FALL.md](THAY_DOI_THUAT_TOAN_VA_THONG_SO_FALL.md) và [BAO_CAO_NHANH_FIX_TE_NGA_M2A.md](BAO_CAO_NHANH_FIX_TE_NGA_M2A.md)); mọi triển khai thực tế cần khai báo tường minh trong `.env` / `.edge.env` / SSM thay vì để trống rơi về default.
+
+| Biến                                    | Baseline (Code / Unit Test)  | Khuyến nghị (Calibrated / Staging-Prod) | Ý nghĩa                                                                                             |
+| --------------------------------------- | ---------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `M2A_ENABLED`                           | `false`                      | `true`                                  | Kill switch backend/inference; bật trong môi trường nghiệm thu/vận hành                             |
+| `FRIGATE_POSE_FRAMES_ENABLED`           | `false`                      | `true`                                  | Bật publisher ảnh M2a độc lập với metadata cũ                                                       |
+| `POSE_MODEL_PATH`, `POSE_MODEL_VERSION` | từ manifest đã chốt          | `/app/models/pose_landmarker_lite.task` | Artifact bất biến, có checksum (`pose-landmarker-lite-v1`)                                          |
+| `POSE_MIN_VISIBILITY`                   | `0,60` _(code cap `<=0,30`)_ | `0,30`                                  | Quality gate landmark trọng yếu (`config.py` chặn trần `min(v, 0.30)` cho người nằm sát sàn)        |
+| `POSE_MIN_ASSOCIATION_IOU`              | `0,30`                       | `0,30`                                  | Kiểm tra pose thuộc bbox track                                                                      |
+| `POSE_ROI_PADDING_RATIO`                | `0,10`                       | `0,20`                                  | Padding crop; tăng lên `0,20` để tránh cắt đầu/chân khi nằm ngang                                   |
+| `FALL_HISTORY_FRAME_COUNT`              | `10`                         | `5`                                     | Số frame history xây baseline tư thế đứng; giảm xuống `5` để phản ứng nhanh hơn                     |
+| `FALL_HISTORY_MAX_SECONDS`              | `3,0`                        | `4,0`                                   | Cửa sổ thời gian history; nới lên `4,0` tránh mất baseline khi di chuyển chậm                       |
+| `FALL_TORSO_ANGLE_THRESHOLD_DEG`        | `30`                         | `30`                                    | Điều kiện nghiêm ngặt `<`                                                                           |
+| `FALL_TORSO_SHRINK_RATIO`               | `0,55`                       | `0,55`                                  | Tỷ lệ co ngắn chiều dài thân (hỗ trợ phát hiện ngã dọc trục camera)                                 |
+| `FALL_ASPECT_RATIO_THRESHOLD`           | `0,90`                       | `0,90`                                  | Ngưỡng aspect ratio bbox bổ trợ nhận diện tư thế nằm                                                |
+| `FALL_CENTER_DROP_RATIO`                | `0,20`                       | `0,20`                                  | Drop tối thiểu tính theo chiều cao baseline                                                         |
+| `FALL_IMMOBILITY_SECONDS`               | `3`                          | `5` (Staging UAT) / `15` (Prod)         | Điều kiện nghiêm ngặt `>`; số nguyên dương (`int >= 1`), **bắt buộc giống hệt** ở AI & Orchestrator |
+| `FALL_MOTION_SPEED_THRESHOLD`           | `0,05`                       | `0,20`                                  | Bất động khi `motionScore <` ngưỡng; nâng lên `0,20` để chống reset do landmark jitter              |
+| `FALL_MAX_VALID_FRAME_GAP_SECONDS`      | `0,60`                       | `5,0`                                   | Gap lớn hơn làm mất continuity; nới lên `5,0s` chịu độ trễ mạng/FPS thực tế                         |
+| `FALL_MISSING_POSE_GRACE_SECONDS`       | `5`                          | `10`                                    | Grace giữ identity candidate khi mất pose tạm thời trên sàn                                         |
+| `FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS` | `0,0`                        | `0,45`                                  | Đóng băng `immobileSeconds` tối đa `0,45s` (không cộng thời gian mù) khi rớt 1–2 frame nhiễu        |
+| `FALL_RECOVERY_ANGLE_DEG`               | `60`                         | `60`                                    | Tư thế dựng thân trở lại; **đồng bộ** ở cả AI Service và Orchestrator                               |
+| `FALL_CANDIDATE_MAX_SECONDS`            | `60`                         | `60`                                    | TTL candidate chưa xác nhận, tránh giữ vô hạn                                                       |
+| `POSE_TRACK_TTL_SECONDS`                | `60`                         | `60`                                    | Dọn track không còn quan sát; không thay missing grace                                              |
+| `POSE_SAMPLE_FPS`                       | `5`                          | `5`                                     | Compose ánh xạ sang `FRIGATE_POSE_MAX_FPS` của publisher                                            |
+| `POSE_JPEG_QUALITY`                     | `85`                         | `85`                                    | Chất lượng JPEG encode pose frame trong `bridge.py`                                                 |
+| `FRIGATE_FRAME_OBJECT_MAX_AGE_SECONDS`  | `0,25`                       | `2,0`                                   | Tuổi tối đa detection cached trong bridge _(không để quá cao như `25,0` ở Staging/Prod)_            |
+| `POSE_MAX_CONCURRENT_REQUESTS`          | `2`                          | `2`                                     | Semaphore inference riêng tại AI Service, không chiếm quota M1                                      |
+| `POSE_ACQUIRE_TIMEOUT_SECONDS`          | `0,5`                        | `0,5`                                   | Thời gian chờ slot inference trước khi trả `PROVIDER_UNAVAILABLE`                                   |
+| `POSE_MAX_CONCURRENT_CAMERAS`           | `2`                          | `2`                                     | Số camera gọi pose song song tối đa ở Orchestrator                                                  |
+| `POSE_MAX_STALE_FRAME_SECONDS`          | `1`                          | `3`                                     | Giới hạn độ tươi frame ở Orchestrator (nới lên `3s` cho kiến trúc Edge–Cloud, cần NTP `<200ms`)     |
+| `POSE_MAX_TRACKS`                       | `128`                        | `128`                                   | Giới hạn memory/history, eviction có metrics                                                        |
+| `POSE_MAX_IMAGE_BYTES`                  | `1048576`                    | `1048576`                               | Đồng bộ giới hạn transport/API (`1 MiB`)                                                            |
+| `POSE_MAX_IMAGE_PIXELS`                 | `2073600`                    | `2073600`                               | Giới hạn decode, baseline tối đa 1920×1080                                                          |
+| `POSE_REQUEST_TIMEOUT_MS`               | `2000`                       | `2000` (AI) / `2500` (Orchestrator)     | Timeout HTTP; Orchestrator lớn hơn AI Service để trừ RTT mạng                                       |
+| `POSE_TRACK_SWEEP_INTERVAL_MS`          | `250`                        | `250`                                   | Cleanup grace/TTL ngay cả khi hết frame                                                             |
 
 Validate ranges và quan hệ threshold lúc startup. Ngưỡng detector/pose và rule escalation là hai bộ cấu hình khác nhau; không dùng `tWaitSeconds` làm 3 giây xác nhận. Config đổi trong runtime cần tạo tracker mới/reset candidate, không nối hai khoảng bằng chứng dùng ngưỡng khác.
 
@@ -430,6 +442,8 @@ Tạo bộ clip có ground truth timestamp/track và checksum; phát qua MediaMT
 
 Đo event-level precision/recall, false alarms theo giờ clip âm tính, số TP/FP/FN, độ trễ từ immobileSince đến confirmed/notification, FPS thực tế, p95 inference/queue, CPU/RAM. Tách tập calibration và nghiệm thu; không tuning trên tập nghiệm thu rồi báo là độc lập. Ghi cả hạn chế camera view, occlusion và REST anchor. Không bịa số đo hoặc ngưỡng precision/recall cam kết khi chưa có dữ liệu/US-22 yêu cầu cụ thể.
 
+> **Trạng thái Precision/Recall (cập nhật sau PR #107):** `Pending / Chưa đo (Cần chạy lại bộ đánh giá trước khi deploy production)`. Lý do: PR #107 hạ ngưỡng `min_valid_pairs` trong `calculate_motion_score` từ `6` xuống `4` và nới điều kiện visibility sang `has_valid_torso_visibility` (cho phép chỉ thấy một bên vai/hông), ảnh hưởng trực tiếp đến độ nhạy (sensitivity / false positive / recall) của thuật toán phát hiện té ngã.
+
 Ngân sách hiệu năng ban đầu: xử lý duy trì 5 sample/s trên camera nghiệm thu, queue age p95 ≤1s và không vượt gap liên tục. Nếu không đạt, giảm model/resize theo thiết kế đã chốt hoặc báo cấu hình giới hạn; không cộng frame bị rớt để che hiệu năng. Chốt số camera/người được hỗ trợ bằng số đo trước release.
 
 ## 12. Lệnh kiểm tra và bằng chứng phải bàn giao
@@ -483,7 +497,7 @@ Rollback code bằng image/commit trước; schema mới additive giữ để kh
 - [ ] Event M1/M4 đã alert/terminal không chặn FALL riêng; trạng thái/deadline/confirmation cũ giữ đúng hành vi.
 - [ ] Dashboard/SSE/media/Telegram/IM_OK/NEED_HELP đi qua luồng cũ, có bằng chứng E2E thật.
 - [ ] Code/Git/PR theo convention; core coverage ≥60%, CI và checks phù hợp đạt, reviewer độc lập nghiệm thu.
-- [ ] Metrics/runbook/rollback/config/docs đầy đủ; giới hạn state RAM và cấu hình hỗ trợ được ghi rõ.
+- [ ] Metrics/runbook/rollback/config/docs đầy đủ; giới hạn state RAM và cấu hình hỗ trợ được ghi rõ. _(Precision/Recall sau PR #107: `Pending / Chưa đo (Cần chạy lại bộ đánh giá trước khi deploy production)` do thay đổi ngưỡng cặp khớp từ 6 xuống 4 và cho phép thấy một bên vai/hông ảnh hưởng trực tiếp đến độ nhạy)._
 
 ## 14. Prompt bàn giao cho AI Agent triển khai
 
