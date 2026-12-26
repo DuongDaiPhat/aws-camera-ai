@@ -39,6 +39,10 @@ VIDEO_EXTENSIONS = (".mp4", ".avi", ".mov", ".mkv")
 CACHE_SCHEMA_VERSION = "pose-cache-v2"
 
 
+def _safe_round(value: float, digits: int) -> float | None:
+    return round(value, digits) if math.isfinite(value) else None
+
+
 def load_le2i_annotations(path: Path) -> dict[int, tuple[int, int, int, int]]:
     """Parse Le2i per-frame xyxy pixel bounding boxes."""
     boxes: dict[int, tuple[int, int, int, int]] = {}
@@ -186,10 +190,10 @@ def extract_clip(
             kp_compact = (
                 [
                     [
-                        round(kp.x, 5),
-                        round(kp.y, 5),
-                        round(kp.z, 5) if math.isfinite(kp.z) else None,
-                        round(kp.visibility, 4),
+                        _safe_round(kp.x, 5),
+                        _safe_round(kp.y, 5),
+                        _safe_round(kp.z, 5),
+                        _safe_round(kp.visibility, 4),
                     ]
                     for kp in keypoints
                 ]
@@ -288,11 +292,13 @@ def main() -> None:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    tmp_path = args.output.with_name(f"{args.output.name}.tmp")
     if args.output.suffix == ".gz":
-        with gzip.open(args.output, "wt", encoding="utf-8") as gz:
+        with gzip.open(tmp_path, "wt", encoding="utf-8") as gz:
             gz.write(raw_json)
     else:
-        args.output.write_text(raw_json, encoding="utf-8")
+        tmp_path.write_text(raw_json, encoding="utf-8")
+    tmp_path.replace(args.output)
 
     size_mb = args.output.stat().st_size / (1024 * 1024)
     print(
