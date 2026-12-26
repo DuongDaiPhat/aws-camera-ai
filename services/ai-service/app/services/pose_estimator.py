@@ -211,7 +211,7 @@ class PoseEstimator:
                 NormalizedKeypoint(
                     x=(lm.x * crop_w + x_min) / img_w,
                     y=(lm.y * crop_h + y_min) / img_h,
-                    z=(float(lm.z) * (crop_w / img_w)) if math.isfinite(lm.z) else 0.0,
+                    z=(float(lm.z) * (crop_w / img_w)) if math.isfinite(lm.z) else float("nan"),
                     visibility=float(lm.visibility),
                 )
                 for lm in landmarks
