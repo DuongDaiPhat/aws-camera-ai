@@ -27,7 +27,7 @@
 Hệ thống sử dụng mô hình **MediaPipe Pose Landmarker Lite** của Google để trích xuất **33 điểm mốc cơ thể 3D** $(x, y, z, \text{visibility})$, sau đó đưa qua **thuật toán động học hình học kết hợp Máy trạng thái hữu hạn (Kinematic FSM)** để phát hiện té ngã qua 2 pha:
 
 - **Pha 1 — `CANDIDATE` (US-16):** Phát hiện khoảnh khắc chuyển tư thế ngã đột ngột (ưu tiên **Recall cao**, không bỏ sót ca ngã).
-- **Pha 2 — `CONFIRMED` (US-17):** Theo dõi bất động liên tục sau ngã để xác nhận cảnh báo khẩn cấp P1 (ưu tiên **Precision cao**, triệt tiêu báo giả).
+- **Pha 2 — `CONFIRMED` (US-17):** Theo dõi bất động liên tục sau ngã để xác nhận cảnh báo khẩn cấp P1 (ưu tiên **Precision cao**, giảm mạnh báo giả).
 
 Để bảo vệ đồ án cuối kỳ trước hội đồng, mỗi con số ngưỡng đều cần được chứng minh dựa trên **3 trụ cột**:
 
@@ -136,8 +136,8 @@ $$\text{aspect\_ratio} = \frac{H_{\text{bbox}}}{W_{\text{bbox}}}$$
 
 **Cơ sở chọn ngưỡng `0.55` và `0.90`:**
 
-- **Phép chiếu phối cảnh (`0.55`):** Nếu coi thân người là đoạn thẳng dài $L$ nghiêng góc $\alpha$ so với mặt phẳng ảnh, độ dài hình chiếu là $L \cos\alpha$. Khi thân co ngắn còn $< 55\%$ ($\cos\alpha < 0.55 \Rightarrow \alpha > 56.6^\circ$ ngả dọc theo trục nhìn), người đó chắc chắn đang nằm/gập dọc về phía camera.
-- **Tỷ lệ khung bao (`0.90`):** Người đứng bình thường luôn có $H_{\text{bbox}} > W_{\text{bbox}}$ (thường $\text{aspect\_ratio} \in [1.8, 3.5]$). Khi ngã nằm ngang hoặc bẹp xuống sàn, chiều rộng vượt chiều cao nên $H_{\text{bbox}} / W_{\text{bbox}} < 0.90$.
+- **Phép chiếu phối cảnh (`0.55`):** Nếu coi thân người là đoạn thẳng dài $L$ nghiêng góc $\alpha$ so với mặt phẳng ảnh, độ dài hình chiếu là $L \cos\alpha$. Khi thân co ngắn còn $< 55\%$ ($\cos\alpha < 0.55 \Rightarrow \alpha > 56.6^\circ$ ngả dọc theo trục nhìn), đây là dấu hiệu mạnh của tư thế nằm/gập dọc về phía camera (và chỉ kích hoạt khi đi kèm hạ trọng tâm `centerDropRatio >= 0.20`).
+- **Tỷ lệ khung bao (`0.90`):** Người đứng bình thường thường có $H_{\text{bbox}} > W_{\text{bbox}}$ (phổ biến $\text{aspect\_ratio} \in [1.8, 3.5]$). Khi ngã nằm ngang hoặc bẹp xuống sàn, chiều rộng thường vượt chiều cao nên $H_{\text{bbox}} / W_{\text{bbox}} < 0.90$.
 
 ---
 
@@ -161,11 +161,11 @@ $$\text{motionScore} = \frac{\operatorname{median}(d_k)}{\text{baseline\_scale\_
 
 - **`FALL_IMMOBILITY_SECONDS = 15s` (trên thực tế) vs `3s` (mặc định unit test):**
   - Hành vi sinh hoạt bình thường (cúi nhặt đồ, buộc dây giày, ngồi xổm) thường kết thúc hoặc có chuyển động đáng kể trong vòng $1 - 5\text{ giây}$.
-  - Đặt ngưỡng $15\text{ giây}$ giúp loại bỏ gần như $100\%$ báo động giả khi cúi người lâu, đồng thời vẫn kịp kích hoạt cảnh báo P1 khẩn cấp trong ngưỡng vàng y tế.
+  - Đặt ngưỡng $15\text{ giây}$ giúp giảm đáng kể báo động giả từ các hành vi cúi/ngồi ngắn, đồng thời vẫn kịp kích hoạt cảnh báo P1 khẩn cấp trong ngưỡng an toàn y tế.
 - **`FALL_MISSING_POSE_GRACE_SECONDS = 10s`:**
   - Khi người ngã sát mép tường hoặc bị bàn ghế che tạm thời trong vài giây, track được giữ lại tối đa $10\text{ giây}$ trước khi hủy (`MISSING_TIMEOUT`).
-- **Quy tắc quan trọng hiện tại trong `fall_tracker.py` (dòng 216):**
-  - Bất kỳ 1 frame nào mất pose (`pose=False`) đều reset `immobile_seconds = 0.0`. Điều này giúp chống xác nhận nhầm trên dữ liệu mù, nhưng đòi hỏi tỷ lệ bắt pose liên tục tại hiện trường phải đủ ổn định (xem mục 4 & 5 bên dưới).
+- **Quy tắc xử lý mất pose trong `fall_tracker.py`:**
+  - Với mặc định `FALL_IMMOBILITY_DROPOUT_GRACE_SECONDS = 0.0` (unit test / AC16-3), bất kỳ 1 frame nào mất pose (`pose=False`) đều reset `immobile_seconds = 0.0`. Khi triển khai thực tế có thể cấu hình `0.45s` để đóng băng `immobile_seconds` qua 1–2 frame nhiễu ngắn mà **không cộng thêm thời gian mù**; nếu vượt grace thì reset về `0.0`.
 
 ---
 
@@ -184,7 +184,7 @@ Khi kiểm tra giữa `config.py` và `.env`, cần giải thích rõ cho hội 
 
 ## 5. Phương pháp & Thực nghiệm chứng minh độ tin cậy cho báo cáo cuối kỳ
 
-Để chứng minh các con số trên **không phải đoán mò (arbitrary magic numbers)** mà có cơ sở khoa học, trên nhánh `test/us-17-fall-threshold-validation`, bạn nên thực hiện **4 thực nghiệm** sau:
+Để chứng minh các con số trên **không phải đoán mò (arbitrary magic numbers)** mà có cơ sở định lượng, quy trình đánh giá gồm **4 thực nghiệm** sau (kết quả của Thực nghiệm 1, 2, 4 đã ghi ở Mục 6; Thực nghiệm 3 hiện trường ghi biểu mẫu tại Mục 6.5):
 
 ### Thực nghiệm 1: Quét lưới tham số (Grid Search / Sensitivity Analysis) trên tập 500 video
 
@@ -194,7 +194,7 @@ Khi kiểm tra giữa `config.py` và `.env`, cần giải thích rõ cho hội 
   - `FALL_CENTER_DROP_RATIO` $\in \{0.10, 0.15, \mathbf{0.20}, 0.25, 0.30\}$
   - `FALL_TORSO_SHRINK_RATIO` $\in \{0.45, 0.50, \mathbf{0.55}, 0.60, 0.65\}$
   - `FALL_ASPECT_RATIO_THRESHOLD` $\in \{0.75, 0.85, \mathbf{0.90}, 1.00, 1.10\}$
-- **Đầu ra cần vẽ:** Biểu đồ **Precision – Recall – F1 theo từng giá trị ngưỡng**, chỉ rõ điểm giao tối ưu (ví dụ: tại $\theta = 30^\circ$ đạt F1 cao nhất $87.92\%$; nếu hạ xuống $20^\circ$ thì Recall tụt mạnh, nếu tăng lên $40^\circ$ thì False Positive tăng vọt do cúi người).
+- **Đầu ra cần vẽ:** Biểu đồ **Precision – Recall – F1 theo từng giá trị ngưỡng**, thể hiện rõ sự đánh đổi giữa Recall và số ca báo giả (FP) quanh ngưỡng đã chọn (xem số liệu thực nghiệm tại Mục 6.3).
 
 ### Thực nghiệm 2: Thử nghiệm loại bỏ thành phần (Ablation Study)
 
@@ -204,7 +204,7 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 2. **+ 3D Angle & Foreshortening (Pha 1 Candidate):** Bổ sung $\theta_{3D} < 30^\circ$, `shrink < 0.55`, `aspect < 0.90`.
 3. **+ Immobility FSM (Full Pipeline US-16 + US-17):** Kết hợp thêm kiểm tra bất động (`motionScore < 0.20`, `immobile > T`).
 
-- **Mục tiêu chứng minh:** Tầng 3D/Foreshortening cứu được các ca ngã dọc (tăng Recall), còn tầng FSM triệt tiêu các ca cúi nhặt đồ (tăng Precision và giảm False Positive Rate xuống gần $0\%$).
+- **Mục tiêu chứng minh:** Tầng 3D/Foreshortening hỗ trợ bắt thêm các ca ngã dọc (tăng Recall), còn tầng FSM lọc phần lớn các ca cúi nhặt đồ ngắn (tăng Precision và giảm False Positive Rate).
 
 ### Thực nghiệm 3: Đo phân phối `motionScore` & độ ổn định khớp ở hiện trường (Jitter Profiling)
 
@@ -217,7 +217,7 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 ### Thực nghiệm 4: Khoảng tin cậy thống kê (95% Confidence Interval bằng Bootstrap)
 
 - **Cách làm:** Dùng kỹ thuật **Bootstrap Resampling ($n = 1000$ lần lấy mẫu có hoàn lại)** trên kết quả dự đoán của 500 video để tính **khoảng tin cậy $95\%$ (95% CI)** cho `Precision`, `Recall`, `F1-Score`.
-- **Ý nghĩa:** Thay vì chỉ báo cáo một con số đơn lẻ (`F1 = 87.92%`), bạn báo cáo `F1 = 87.92% (95% CI: 84.8% – 90.8%)` — chuẩn mực khoa học rất thuyết phục trước hội đồng.
+- **Ý nghĩa:** Thay vì chỉ báo cáo một con số đơn lẻ (`F1 = 89.43%`), bạn báo cáo `F1 = 89.43% (95% CI: 86.73% – 91.76%)` — chuẩn mực khoa học rất thuyết phục trước hội đồng.
 
 ---
 
@@ -234,7 +234,7 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 | **Test 500 (`Test_Dataset_70_30`, 500 clip)** |            `CANDIDATE`            | **94.87%** (92.33% – 97.29%) | **84.57%** (80.81% – 88.15%) | **89.43%** (86.73% – 91.76%) |
 | **Test 500 (`Test_Dataset_70_30`, 500 clip)** | `CONFIRMED` (`3s`, `motion=0.20`) |  **100.0%** (0.0% – 100.0%)  |   **0.29%** (0.0% – 0.88%)   |   **0.57%** (0.0% – 1.74%)   |
 
-> **Lưu ý so với trước PR #107:** Trên Le2i `CANDIDATE`, việc quy đổi đúng trục `z` theo `crop_w / img_w` giúp **Precision tăng +9.62 điểm %** (`82.05% → 91.67%`, giảm FP từ `14 → 6`) và F1 tăng `+6.34` điểm %. Trên Test 500 `CANDIDATE`, Recall tăng `+2.57` điểm % (`82.00% → 84.57%`) và F1 tăng `+0.85` điểm %. Ở Pha 2 (`CONFIRMED`), Le2i tăng 1 TP (`18 → 19`) nhưng phát sinh 1 FP (`0 → 1`); Test 500 chỉ có `TP=1/350` do video ngắn không chứa đoạn nằm bất động đủ `3s`.
+> **Lưu ý phương pháp đối chiếu:** Các con số trong Mục 6 được đo lại hoàn toàn từ đầu trên cache `v2` mới (26/12/2026) bằng code của PR #107. Không quy kết nguyên nhân thay đổi so với lần đo trước đó cho riêng một sửa đổi đơn lẻ (ví dụ chỉ riêng trục `z`), vì hai đợt chạy khác phiên bản code/môi trường trích xuất (thể hiện ở việc nhánh chỉ dùng 2D trên Test 500 và tập Multi-cam toàn khung hình đều thay đổi) — muốn tách đóng góp nhân quả của từng thay đổi cần chạy đối chứng A/B trên cùng video và cùng môi trường. Ở Pha 2 (`CONFIRMED`), Test 500 chỉ có `TP=1/350` do video ngắn không chứa đoạn nằm bất động đủ `3s`.
 
 ### 6.2. Kết quả Ablation Study (Chứng minh đóng góp từng tầng thuật toán)
 
@@ -247,7 +247,7 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 | **Test 500**   | 2. + 3D Angle & Foreshortening (`CANDIDATE`) | 296 | 16  | 54  | 134 |     94.87     | **84.57**  |  **89.43**   |
 | **Test 500**   | 3. Full Pipeline (`+ Immobility FSM 3s`)     |  1  |  0  | 349 | 150 |     100.0     |    0.29    |   **0.57**   |
 
-> **Kết luận Ablation:** Tầng 3D Angle & Foreshortening giúp tăng mạnh Recall thêm **+23.61%** trên Le2i (từ $68.06\% \rightarrow 91.67\%$) và **+16.00%** trên tập 500 video (từ $68.57\% \rightarrow 84.57\%$). Khi qua tầng `Immobility FSM 3s` trên Le2i, FP giảm từ $6 \rightarrow 1$ (Precision đạt **$95.0\%$**); tuy nhiên cả Le2i và Test 500 đều là clip ngắn nên cần bổ sung đo thực tế trên video nằm bất động dài (`3s–15s`) trước khi deploy production.
+> **Kết luận Ablation:** Tầng 3D Angle & Foreshortening giúp tăng Recall thêm **+23.61 điểm %** trên Le2i (từ $68.06\% \rightarrow 91.67\%$) và **+16.00 điểm %** trên tập 500 video (từ $68.57\% \rightarrow 84.57\%$). Khi qua tầng `Immobility FSM 3s` trên Le2i, FP giảm từ $6 \rightarrow 1$ (Precision đạt **$95.0\%$**); tuy nhiên cả Le2i và Test 500 đều là clip ngắn nên cần bổ sung đo thực tế trên video nằm bất động dài (`3s–15s`) trước khi deploy production.
 
 ### 6.3. Kết quả Sensitivity Analysis (Quét lưới từng ngưỡng trên tập 500 video)
 
@@ -263,13 +263,13 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 
 #### B. `FALL_CENTER_DROP_RATIO` (`CANDIDATE`, tập 500 video)
 
-|    Ngưỡng `drop`     |   TP    |   FP   |   FN   |   TN    | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                              |
-| :------------------: | :-----: | :----: | :----: | :-----: | :-----------: | :--------: | :----------: | :----------------------------------- |
-|        `0.10`        |   311   |   28   |   39   |   122   |     91.74     |   88.86    |  **90.28**   | Báo giả tăng mạnh (`FP = 28`)        |
-|        `0.15`        |   304   |   21   |   46   |   129   |     93.54     |   86.86    |  **90.07**   | `FP = 21`                            |
-| **`0.20` (Đã chọn)** | **296** | **16** | **54** | **134** |   **94.87**   | **84.57**  |  **89.43**   | **Điểm cân bằng tối ưu (`FP = 16`)** |
-|        `0.25`        |   284   |   14   |   66   |   136   |     95.3      |   81.14    |  **87.65**   | Recall giảm mạnh                     |
-|        `0.30`        |   271   |   14   |   79   |   136   |     95.09     |   77.43    |  **85.35**   | Bỏ sót nhiều ca ngã                  |
+|    Ngưỡng `drop`     |   TP    |   FP   |   FN   |   TN    | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                                                    |
+| :------------------: | :-----: | :----: | :----: | :-----: | :-----------: | :--------: | :----------: | :--------------------------------------------------------- |
+|        `0.10`        |   311   |   28   |   39   |   122   |     91.74     |   88.86    |  **90.28**   | Báo giả tăng mạnh (`FP = 28`)                              |
+|        `0.15`        |   304   |   21   |   46   |   129   |     93.54     |   86.86    |  **90.07**   | `FP = 21`                                                  |
+| **`0.20` (Đã chọn)** | **296** | **16** | **54** | **134** |   **94.87**   | **84.57**  |  **89.43**   | **Chọn để giảm báo giả (`FP = 16` thay vì `28` ở `0.10`)** |
+|        `0.25`        |   284   |   14   |   66   |   136   |     95.3      |   81.14    |  **87.65**   | Recall giảm mạnh                                           |
+|        `0.30`        |   271   |   14   |   79   |   136   |     95.09     |   77.43    |  **85.35**   | Bỏ sót nhiều ca ngã                                        |
 
 #### C. `FALL_TORSO_SHRINK_RATIO` & `FALL_ASPECT_RATIO_THRESHOLD` (`CANDIDATE`, tập 500 video)
 
@@ -281,7 +281,7 @@ So sánh trên cùng tập dữ liệu với **3 phiên bản thuật toán**:
 |   Ngưỡng `motion`    |   TP   |  FP   |   FN   |   TN   | Precision (%) | Recall (%) | F1-Score (%) | Ghi chú                                        |
 | :------------------: | :----: | :---: | :----: | :----: | :-----------: | :--------: | :----------: | :--------------------------------------------- |
 | `0.05` (`config.py`) |   6    |   0   |   66   |   31   |     100.0     |    8.33    |  **15.38**   | Quá nhạy với jitter của MediaPipe Lite         |
-|        `0.10`        |   14   |   1   |   58   |   30   |     93.33     |   19.44    |  **32.18**   | Phát sinh $1$ FP sau nới visibility            |
+|        `0.10`        |   14   |   1   |   58   |   30   |     93.33     |   19.44    |  **32.18**   | Có $1$ FP trên Le2i                            |
 |        `0.15`        |   16   |   1   |   56   |   30   |     94.12     |   22.22    |  **35.96**   |                                                |
 | **`0.20` (`.env`)**  | **19** | **1** | **53** | **30** |   **95.0**    | **26.39**  |   **41.3**   | **Tăng >3.1x Recall so với `0.05` (`FP = 1`)** |
 |        `0.25`        |   21   |   1   |   51   |   30   |     95.45     |   29.17    |  **44.68**   |                                                |
@@ -323,9 +323,9 @@ Thực nghiệm trên bộ **Multiple Cameras Fall Dataset** (24 kịch bản ×
 Do các bộ dữ liệu benchmark chuẩn (như Le2i) thường cắt clip ngay sau khi người ngã chạm sàn mà không kéo dài đoạn nằm yên $15\text{ giây}$, các ngưỡng xác nhận bất động (`FALL_IMMOBILITY_SECONDS`, `FALL_MOTION_SPEED_THRESHOLD`) được luận giải dựa trên các công trình nghiên cứu và tiêu chuẩn y khoa sau:
 
 1. **Cơ sở cho cửa sổ xác nhận bất động sau ngã (`3s` – `15s`):**
-   - **ElderFallGuard (2025):** _"ElderFallGuard: Real-Time IoT and Computer Vision-Based Fall Detection System for Elderly Safety"_, arXiv:2505.11845 (05/2025). Hệ thống sử dụng **MediaPipe** trích xuất pose thời gian thực và quy định chỉ xác nhận ngã để gửi cảnh báo **Telegram kèm ảnh snapshot** khi tư thế nằm được duy trì **$> 3\text{ giây}$** kết hợp sụt giảm chuyển động **$> 2\text{ giây}$** — khớp trực tiếp với giá trị mặc định `FALL_IMMOBILITY_SECONDS = 3.0s` trong `config.py`.
+   - **ElderFallGuard (2025):** _"ElderFallGuard: Real-Time IoT and Computer Vision-Based Fall Detection System for Elderly Safety"_, arXiv:2505.11845 (05/2025). Hệ thống sử dụng **MediaPipe** trích xuất pose thời gian thực và quy định chỉ xác nhận ngã để gửi cảnh báo **Telegram kèm ảnh snapshot** khi tư thế nằm được duy trì **$> 3\text{ giây}$** kết hợp sụt giảm chuyển động **$> 2\text{ giây}$** — khớp trực tiếp với giá trị mặc định `FALL_IMMOBILITY_SECONDS = 3` (`int >= 1`) trong `config.py`.
    - **Charfi et al. (2013):** _"Optimised spatio-temporal descriptors for real-time fall detection: comparison of support vector machine and Adaboost-based classification"_, _Journal of Electronic Imaging_ (tác giả bộ dữ liệu **Le2i**). Công trình chỉ ra việc theo dõi trạng thái **bất động / không hoạt động (inactivity/immobility)** sau chuyển tiếp tư thế đột ngột là yếu tố then chốt để phân biệt té ngã thật với các hoạt động sinh hoạt (ADLs) như ngồi xuống hoặc cúi nhặt đồ.
 2. **Cơ sở y khoa cho giới hạn trên (`15s` thay vì đợi quá lâu):**
-   - **Định nghĩa y khoa "Long Lie" (PubMed / NIH):** Trong lão khoa, tình trạng người cao tuổi ngã và nằm bất động kéo dài trên sàn (**"long lie"**, định nghĩa lâm sàng $\ge 1\text{ giờ}$, và các nghiên cứu tiền viện đánh giá nguy cơ từ mốc $\ge 15\text{ phút}$) dẫn đến các biến chứng nghiêm trọng như tiêu cơ vân (rhabdomyolysis), tổn thương thận cấp (AKI), mất nước và hạ thân nhiệt. Do đó, ngưỡng `15 giây` trong cấu hình triển khai thực tế (`.env`) vừa đủ dài để loại bỏ hoàn toàn các hành vi cúi/ngồi tạm thời ($1 - 5\text{ giây}$), vừa kích hoạt cảnh báo khẩn cấp P1 đủ sớm để tránh nguy cơ "long lie".
+   - **Định nghĩa y khoa "Long Lie" (PubMed / NIH):** Trong lão khoa, tình trạng người cao tuổi ngã và nằm bất động kéo dài trên sàn (**"long lie"**, định nghĩa lâm sàng $\ge 1\text{ giờ}$, và các nghiên cứu tiền viện đánh giá nguy cơ từ mốc $\ge 15\text{ phút}$) dẫn đến các biến chứng nghiêm trọng như tiêu cơ vân (rhabdomyolysis), tổn thương thận cấp (AKI), mất nước và hạ thân nhiệt. Do đó, ngưỡng `15 giây` trong cấu hình triển khai thực tế (`.env`) vừa đủ dài để lọc phần lớn các hành vi cúi/ngồi tạm thời ($1 - 5\text{ giây}$), vừa kích hoạt cảnh báo khẩn cấp P1 đủ sớm để tránh nguy cơ "long lie".
 3. **Cơ sở cho ngưỡng góc thân & tỷ lệ khung bao (`< 30°`, `aspect_ratio < 0.90`):**
    - Các nghiên cứu dùng **MediaPipe Pose** kết hợp đặc trưng hình học đều sử dụng góc trục thân (vai–hông) và tỷ lệ khung bao ($H/W < 1.0$) làm đặc trưng nhận diện tư thế nằm, kết hợp bộ lọc thời gian (temporal state machine) để giảm thiểu báo động giả.
