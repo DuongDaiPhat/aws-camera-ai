@@ -41,6 +41,7 @@ describe('incident email content', () => {
   ])('describes the actual %s event', (event_type, label) => {
     const email = formatIncidentEmail({ ...incident, event_type }, 'staging');
     expect(email.subject).toBe(`[ArgusAI][STAGING] ${label} — Phòng khách`);
+    expect(email.message.startsWith('[ArgusAI][STAGING]')).toBe(true);
     expect(email.message).toContain(`CẢNH BÁO: ${label}`);
     expect(email.message).toContain('16:38:00 22/11/2026');
     expect(email.message).toContain('Asia/Ho_Chi_Minh');
@@ -137,6 +138,21 @@ describe('incident email content', () => {
     expect(
       formatIncidentEmail(incident, 'dev', undefined, 'https://app.example.test').message,
     ).toContain('Mở ArgusAI:');
+  });
+
+  it('renders clear plain-text sections and visual indicators for SNS email', () => {
+    const email = formatIncidentEmail(
+      { ...incident, event_type: 'FIRE_SMOKE_DETECTED', priority: 'P0' },
+      'staging',
+      undefined,
+      'https://argusai-staging.duckdns.org',
+    );
+    expect(email.message.startsWith('[ArgusAI][STAGING]')).toBe(true);
+    expect(email.message).toContain('[ArgusAI][STAGING] CẢNH BÁO: Phát hiện lửa/khói 🔥');
+    expect(email.message).toContain('[THÔNG TIN SỰ CỐ]');
+    expect(email.message).toContain('🔴 Khẩn cấp (P0)');
+    expect(email.message).toContain('[ẢNH BẰNG CHỨNG]');
+    expect(email.message).toContain('[XỬ LÝ NHANH]');
   });
 });
 
