@@ -23,6 +23,7 @@ export interface IPoseInferenceAdapter {
 
 const DEFAULT_FALL_IMMOBILITY_SECONDS = 3;
 const DEFAULT_FALL_RECOVERY_ANGLE_DEG = 60;
+const DEFAULT_FALL_CENTER_DROP_RATIO = 0.2;
 
 @Injectable()
 export class PoseInferenceAdapter implements IPoseInferenceAdapter {
@@ -32,6 +33,7 @@ export class PoseInferenceAdapter implements IPoseInferenceAdapter {
   private readonly timeoutMs: number;
   private readonly fallImmobilitySeconds: number;
   private readonly fallRecoveryAngleDeg: number;
+  private readonly fallCenterDropRatio: number;
 
   constructor(private readonly configService: ConfigService) {
     this.aiServiceUrl = this.configService
@@ -61,6 +63,16 @@ export class PoseInferenceAdapter implements IPoseInferenceAdapter {
       Number.isFinite(rawRecoveryAngle) && rawRecoveryAngle > 0 && rawRecoveryAngle <= 90
         ? rawRecoveryAngle
         : DEFAULT_FALL_RECOVERY_ANGLE_DEG;
+    const rawCenterDropRatio = Number(
+      this.configService.get<string | number>(
+        'FALL_CENTER_DROP_RATIO',
+        DEFAULT_FALL_CENTER_DROP_RATIO,
+      ),
+    );
+    this.fallCenterDropRatio =
+      Number.isFinite(rawCenterDropRatio) && rawCenterDropRatio > 0 && rawCenterDropRatio <= 1
+        ? rawCenterDropRatio
+        : DEFAULT_FALL_CENTER_DROP_RATIO;
   }
 
   async evaluateFall(request: EvaluateFallRequest): Promise<FallResponse | null> {
@@ -100,7 +112,13 @@ export class PoseInferenceAdapter implements IPoseInferenceAdapter {
 
       const data: unknown = await response.json();
       if (
-        !isValidFallResponse(data, request, this.fallImmobilitySeconds, this.fallRecoveryAngleDeg)
+        !isValidFallResponse(
+          data,
+          request,
+          this.fallImmobilitySeconds,
+          this.fallRecoveryAngleDeg,
+          this.fallCenterDropRatio,
+        )
       ) {
         this.logger.warn('Rejected invalid pose response identity or evidence');
         return null;

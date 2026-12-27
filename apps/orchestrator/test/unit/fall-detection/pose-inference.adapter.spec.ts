@@ -168,6 +168,159 @@ describe('PoseInferenceAdapter', () => {
     expect(result).toBeNull();
   });
 
+  it('accepts CONFIRMED narrow-crop axial fall when torsoAngleDeg >= 60 and centerDropRatio >= 0.20', async () => {
+    const axialNarrowCrop = {
+      trackId: 'track-1',
+      state: 'CONFIRMED',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-1',
+      frameId: 'frame-1',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 62.24,
+      centerDropRatio: 0.4348,
+      confidence: 1,
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue(axialNarrowCrop),
+    } as unknown as Response);
+
+    const result = await adapter.evaluateFall(createRequest());
+    expect(result).toEqual(axialNarrowCrop);
+  });
+
+  it('accepts CONFIRMED fall at exact centerDropRatio === 0.20 boundary when torsoAngleDeg >= 60', async () => {
+    const boundaryDrop = {
+      trackId: 'track-1',
+      state: 'CONFIRMED',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-1',
+      frameId: 'frame-1',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 62.24,
+      centerDropRatio: 0.2,
+      confidence: 1,
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue(boundaryDrop),
+    } as unknown as Response);
+
+    const result = await adapter.evaluateFall(createRequest());
+    expect(result).toEqual(boundaryDrop);
+  });
+
+  it.each([
+    ['below threshold (0.10)', { centerDropRatio: 0.1 }],
+    ['null centerDropRatio', { centerDropRatio: null }],
+    ['missing centerDropRatio', {}],
+  ])('rejects CONFIRMED fall when torsoAngleDeg is 62.24 with %s', async (_label, dropPatch) => {
+    const recoveredOrIncomplete = {
+      trackId: 'track-1',
+      state: 'CONFIRMED',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-1',
+      frameId: 'frame-1',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 62.24,
+      confidence: 1,
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+      ...dropPatch,
+    };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue(recoveredOrIncomplete),
+    } as unknown as Response);
+
+    const result = await adapter.evaluateFall(createRequest());
+    expect(result).toBeNull();
+  });
+
+  it('respects configured FALL_CENTER_DROP_RATIO and falls back to 0.20 on invalid values', async () => {
+    const strictConfig = {
+      get: jest.fn().mockImplementation((key: string, defaultVal: unknown) => {
+        if (key === 'FALL_CENTER_DROP_RATIO') return '0.35';
+        return defaultVal;
+      }),
+    } as unknown as jest.Mocked<ConfigService>;
+    const strictAdapter = new PoseInferenceAdapter(strictConfig);
+
+    const payload = {
+      trackId: 'track-1',
+      state: 'CONFIRMED',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-1',
+      frameId: 'frame-1',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 62.24,
+      centerDropRatio: 0.3,
+      confidence: 1,
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue(payload),
+    } as unknown as Response);
+
+    expect(await strictAdapter.evaluateFall(createRequest())).toBeNull();
+
+    const invalidConfig = {
+      get: jest.fn().mockImplementation((key: string, defaultVal: unknown) => {
+        if (key === 'FALL_CENTER_DROP_RATIO') return '0';
+        return defaultVal;
+      }),
+    } as unknown as jest.Mocked<ConfigService>;
+    const fallbackAdapter = new PoseInferenceAdapter(invalidConfig);
+
+    expect(await fallbackAdapter.evaluateFall(createRequest())).toEqual(payload);
+  });
+
   it('logs warning and returns null on TimeoutError abort', async () => {
     const timeoutErr = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' });
     global.fetch = jest.fn().mockRejectedValue(timeoutErr);

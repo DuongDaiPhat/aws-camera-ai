@@ -165,6 +165,39 @@ describe('QA fall safety regression', () => {
     expect(isValidFallResponse('bad', reqIdentity)).toBe(false);
     expect(isValidFallResponse(123, reqIdentity)).toBe(false);
 
+    // Direct validator boundary checks for axial narrow-crop falls (torsoAngleDeg >= 60)
+    expect(
+      isValidFallResponse(
+        { ...confirmed, torsoAngleDeg: 62.24, centerDropRatio: 0.4348 },
+        reqIdentity,
+      ),
+    ).toBe(true);
+    expect(
+      isValidFallResponse(
+        { ...confirmed, torsoAngleDeg: 62.24, centerDropRatio: 0.2 },
+        reqIdentity,
+      ),
+    ).toBe(true);
+    expect(
+      isValidFallResponse(
+        { ...confirmed, torsoAngleDeg: 62.24, centerDropRatio: 0.1 },
+        reqIdentity,
+      ),
+    ).toBe(false);
+    expect(
+      isValidFallResponse(
+        { ...confirmed, torsoAngleDeg: 62.24, centerDropRatio: null },
+        reqIdentity,
+      ),
+    ).toBe(false);
+    expect(isValidFallResponse({ ...confirmed, torsoAngleDeg: 62.24 }, reqIdentity)).toBe(false);
+    expect(
+      isValidFallResponse(
+        { ...confirmed, torsoAngleDeg: 91, centerDropRatio: 0.4348 },
+        reqIdentity,
+      ),
+    ).toBe(false);
+
     // CANDIDATE state logging branch in coordinator (covers line 122)
     const candidateResp = { ...confirmed, state: 'CANDIDATE', immobileSeconds: 1.5, error: null };
     const { coordinator, repository } = setup(candidateResp as typeof confirmed);
