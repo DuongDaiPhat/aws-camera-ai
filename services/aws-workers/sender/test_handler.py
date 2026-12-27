@@ -30,6 +30,8 @@ SOURCE_PHONE = "+12025550102"
 
 class SenderTests(unittest.TestCase):
     def setUp(self):
+        handler.SUPPRESSION_CACHE.clear()
+        self.addCleanup(handler.SUPPRESSION_CACHE.clear)
         self.job = copy.deepcopy(JOB)
         self.delivery = {
             "channel": "SNS_EMAIL",
@@ -736,7 +738,7 @@ class SenderTests(unittest.TestCase):
         context = MagicMock()
         # Enough for personal check (23s), SES gate (29s), and send (17s),
         # but below full inline-image + fallback headroom (32s).
-        context.get_remaining_time_in_millis.side_effect = [30_000, 30_000, 29_500, 18_000]
+        context.get_remaining_time_in_millis.side_effect = [31_000, 31_000, 31_500, 18_000]
         with (
             patch.dict(
                 os.environ,
@@ -866,7 +868,7 @@ class SenderTests(unittest.TestCase):
             {"Error": {"Code": "MessageRejected", "Message": "sandbox"}}, "SendEmail"
         )
         context = MagicMock()
-        context.get_remaining_time_in_millis.side_effect = [30_000, 30_000, 18_000, 5_000]
+        context.get_remaining_time_in_millis.side_effect = [31_000, 31_000, 18_000, 5_000]
         with (
             patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
             patch.object(handler, "_fetch_evidence_image", return_value=None),
@@ -938,7 +940,7 @@ class SenderTests(unittest.TestCase):
         personal = self.personal_email()
         self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
         context = MagicMock()
-        context.get_remaining_time_in_millis.side_effect = [28_000, 25_000, 18_000]
+        context.get_remaining_time_in_millis.side_effect = [28_000, 29_000, 18_000]
         with (
             patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}),
             self.assertLogs(handler.LOGGER, level="WARNING") as logs,
@@ -1206,3 +1208,82 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(
                 boto.call_args.kwargs["config"].retries["total_max_attempts"], 1
             )
+
+    def test_non_ses_connect_timeout_retries_once_then_logs_warning(self):
+        context = MagicMock()
+        context.get_remaining_time_in_millis.return_value = 30_000
+        lease = datetime(2099, 1, 1, tzinfo=handler.UTC)
+        send = MagicMock(
+            side_effect=[
+                handler.ConnectTimeoutError(endpoint_url="https://sns.example"),
+                {"MessageId": "sns-ok-2"},
+            ]
+        )
+        status, called, provider_id, reason, err = handler._invoke_with_connect_retry(
+            send, {"TopicArn": TOPIC}, "MessageId", "sns", ID, context, lease
+        )
+        self.assertEqual((status, called, provider_id, reason, err), ("PROVIDER_ACCEPTED", True, "sns-ok-2", None, None))
+        self.assertEqual(send.call_count, 2)
+
+        send_fail = MagicMock(
+            side_effect=handler.EndpointConnectionError(endpoint_url="https://sns.example")
+        )
+        with self.assertLogs(handler.LOGGER, level="WARNING") as logs:
+            status2, called2, _, reason2, err2 = handler._invoke_with_connect_retry(
+                send_fail, {"TopicArn": TOPIC}, "MessageId", "sns", ID, context, lease
+            )
+        self.assertEqual((status2, called2, reason2, err2), ("FAILED", False, "BLOCKED_PROVIDER", "EndpointConnectionError"))
+        self.assertIn("service=sns", logs.output[0])
+
+    def test_suppression_cache_hits_and_evicts_when_full(self):
+        ses = MagicMock()
+        ses.get_suppressed_destination.return_value = {}
+        self.assertTrue(handler._is_ses_suppressed(ses, "User@Example.com"))
+        self.assertTrue(handler._is_ses_suppressed(ses, "user@example.com"))
+        self.assertEqual(ses.get_suppressed_destination.call_count, 1)
+
+        with patch.object(handler, "SUPPRESSION_CACHE_MAX", 1):
+            ses.get_suppressed_destination.reset_mock()
+            self.assertTrue(handler._is_ses_suppressed(ses, "other@example.com"))
+            self.assertEqual(len(handler.SUPPRESSION_CACHE), 1)
+
+    def test_fetch_evidence_image_rejects_non_identity_content_encoding(self):
+        resp = MagicMock()
+        resp.headers = {"Content-Type": "image/jpeg", "Content-Encoding": "gzip"}
+        resp.__enter__ = MagicMock(return_value=resp)
+        resp.__exit__ = MagicMock(return_value=False)
+        opener = MagicMock()
+        opener.open.return_value = resp
+        with patch.object(handler, "build_opener", return_value=opener):
+            out = handler._fetch_evidence_image(
+                "https://argusai-staging-media.s3.ap-southeast-1.amazonaws.com/snap.jpg",
+                "staging",
+            )
+        self.assertIsNone(out)
+
+    def test_ses_raw_email_mime_root_and_layout_attributes(self):
+        raw_no_img = handler._build_ses_raw_email(
+            "alerts@argusai-mail.dns.army",
+            "user@example.com",
+            "[ArgusAI][STAGING] Fire",
+            f"{PREFIX} Fire\nCamera: Cam 1\nMã sự kiện: evt-1",
+            "staging",
+            allow_image=False,
+        )
+        text_no_img = raw_no_img.decode("utf-8", errors="replace")
+        self.assertIn("multipart/alternative", text_no_img)
+        self.assertNotIn("multipart/related", text_no_img)
+        self.assertIn("overflow-wrap:anywhere;word-break:break-word;", text_no_img)
+
+        with patch.object(handler, "_fetch_evidence_image", return_value=(b"\xff\xd8\xff", "jpeg")):
+            raw_with_img = handler._build_ses_raw_email(
+                "alerts@argusai-mail.dns.army",
+                "user@example.com",
+                "[ArgusAI][STAGING] Fire",
+                f"{PREFIX} Fire\nẢnh bằng chứng: https://argusai-staging-media.s3.ap-southeast-1.amazonaws.com/a.jpg",
+                "staging",
+                allow_image=True,
+            )
+        text_with_img = raw_with_img.decode("utf-8", errors="replace")
+        self.assertIn("multipart/related", text_with_img)
+        self.assertIn('width="532"', text_with_img)

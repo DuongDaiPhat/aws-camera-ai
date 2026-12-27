@@ -1,5 +1,6 @@
 """Send only notifications authorized by the internal notification API."""
 
+import hashlib
 import html
 import ipaddress
 import json
@@ -278,14 +279,32 @@ def _allowed_evidence_host(hostname):
     return host in s3_exact or host.endswith(s3_suffixes)
 
 
+SUPPRESSION_CACHE = {}
+SUPPRESSION_CACHE_TTL = 300
+SUPPRESSION_CACHE_MAX = 256
+
+
 def _is_ses_suppressed(ses_client, destination):
+    key = hashlib.sha256(destination.strip().lower().encode("utf-8")).hexdigest()
+    now = time.monotonic()
+    cached = SUPPRESSION_CACHE.get(key)
+    if cached is not None:
+        suppressed, expires_at = cached
+        if now < expires_at:
+            return suppressed
+        SUPPRESSION_CACHE.pop(key, None)
     try:
         ses_client.get_suppressed_destination(EmailAddress=destination)
-        return True
+        suppressed = True
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") == "NotFoundException":
-            return False
-        raise
+            suppressed = False
+        else:
+            raise
+    if len(SUPPRESSION_CACHE) >= SUPPRESSION_CACHE_MAX:
+        SUPPRESSION_CACHE.clear()
+    SUPPRESSION_CACHE[key] = (suppressed, now + SUPPRESSION_CACHE_TTL)
+    return suppressed
 
 
 def _fetch_evidence_image(url, env):
@@ -313,6 +332,9 @@ def _fetch_evidence_image(url, env):
                     return
                 subtype = IMAGE_SUBTYPES.get(content_type.split("/", 1)[1])
                 if subtype is None:
+                    return
+                encoding = (resp.headers.get("Content-Encoding") or "").strip().lower()
+                if encoding not in ("", "identity"):
                     return
                 raw_len = resp.headers.get("Content-Length")
                 if raw_len is not None:
@@ -362,11 +384,6 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
     badge_bg, banner_bg, banner_border, badge_label = _priority_badge(fields.get("Mức độ", ""))
     image_data = _fetch_evidence_image(evidence_url, env) if allow_image else None
 
-    msg = MIMEMultipart("related", policy=email_policy.SMTP)
-    msg["Subject"] = subject or f"[ArgusAI][{env.upper()}] {title}"
-    msg["From"] = header_from
-    msg["To"] = destination
-
     alt = MIMEMultipart("alternative", policy=email_policy.SMTP)
     alt.attach(MIMEText(message, "plain", "utf-8"))
 
@@ -375,7 +392,7 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
           <tr>
             <td style="padding:20px 24px 8px 24px;">
               <div style="border-radius:14px;overflow:hidden;border:1px solid #e6e1ee;background-color:#f3f0f8;">
-                <img src="cid:incident-snapshot" alt="Ảnh bằng chứng sự cố" style="display:block;width:100%;max-height:320px;object-fit:cover;border:0;" />
+                <img src="cid:incident-snapshot" alt="Ảnh bằng chứng sự cố" width="532" style="display:block;width:100%;max-width:532px;max-height:320px;object-fit:cover;border:0;" />
               </div>
               <div style="font-size:12px;color:#797086;margin-top:8px;">
                 Ảnh chụp tại thời điểm phát hiện · Đính kèm trực tiếp trong email
@@ -423,7 +440,7 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
         rows_html += (
             f'<tr><td style="padding:10px 16px;font-size:13px;color:#5d556e;width:40%;{border_css}">'
             f"{html.escape(label)}</td>"
-            f'<td style="padding:10px 16px;font-size:13px;font-weight:600;color:#241d36;{border_css}">'
+            f'<td style="padding:10px 16px;font-size:13px;font-weight:600;color:#241d36;overflow-wrap:anywhere;word-break:break-word;{border_css}">'
             f"{html.escape(val)}</td></tr>"
         )
 
@@ -501,14 +518,25 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
 </html>"""
 
     alt.attach(MIMEText(html_body, "html", "utf-8"))
+
+    resolved_subject = subject or f"[ArgusAI][{env.upper()}] {title}"
+    if image_data is None:
+        alt["Subject"] = resolved_subject
+        alt["From"] = header_from
+        alt["To"] = destination
+        return alt.as_bytes()
+
+    msg = MIMEMultipart("related", policy=email_policy.SMTP)
+    msg["Subject"] = resolved_subject
+    msg["From"] = header_from
+    msg["To"] = destination
     msg.attach(alt)
 
-    if image_data is not None:
-        raw_img, subtype = image_data
-        img = MIMEImage(raw_img, _subtype=subtype)
-        img.add_header("Content-ID", "<incident-snapshot>")
-        img.add_header("Content-Disposition", "inline", filename=f"incident-snapshot.{subtype}")
-        msg.attach(img)
+    raw_img, subtype = image_data
+    img = MIMEImage(raw_img, _subtype=subtype)
+    img.add_header("Content-ID", "<incident-snapshot>")
+    img.add_header("Content-Disposition", "inline", filename=f"incident-snapshot.{subtype}")
+    msg.attach(img)
 
     return msg.as_bytes()
 
@@ -653,7 +681,7 @@ def deliver(claim, job, context):
                 os.environ.get("SES_INLINE_IMAGE_ENABLED", "false").strip().lower() == "true"
             )
             try:
-                if not has_budget(context, DELIVERY_BUDGET + 2 * SDK_BUDGET):
+                if not has_budget(context, DELIVERY_BUDGET + 2 * SDK_BUDGET + 1):
                     LOGGER.warning(
                         "SES skipped; falling back to SNS notificationId=%s reason=INSUFFICIENT_BUDGET",
                         job["notificationId"],
@@ -667,7 +695,7 @@ def deliver(claim, job, context):
                     )
                     raise BlockedProviderError
                 allow_image = inline_image_enabled and has_budget(
-                    context, DELIVERY_BUDGET + 2 * SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
+                    context, DELIVERY_BUDGET + 2 * SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 2
                 )
                 raw_bytes = _build_ses_raw_email(
                     parsed_sender[1],
@@ -702,7 +730,9 @@ def deliver(claim, job, context):
         return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
 
     outcome_status, outcome_called, outcome_id, outcome_reason, error_code = (
-        _invoke_provider_detail(send, fields, id_key)
+        _invoke_with_connect_retry(
+            send, fields, id_key, service, job["notificationId"], context, lease
+        )
     )
     if service == "sesv2" and outcome_status == "FAILED" and outcome_reason == "BLOCKED_PROVIDER":
         if (
@@ -716,8 +746,14 @@ def deliver(claim, job, context):
                 job["notificationId"],
                 error_code,
             )
-            fb_status, fb_called, fb_id, fb_reason = invoke_provider(
-                sns_client.publish, sns_fallback_fields, "MessageId"
+            fb_status, fb_called, fb_id, fb_reason, _ = _invoke_with_connect_retry(
+                sns_client.publish,
+                sns_fallback_fields,
+                "MessageId",
+                "sns",
+                job["notificationId"],
+                context,
+                lease,
             )
             return fb_status, (outcome_called or fb_called), fb_id, fb_reason
         LOGGER.warning(
@@ -755,6 +791,31 @@ def _invoke_provider_detail(send, fields, id_key):
         # After invocation an unexpected error can conceal provider acceptance.
         pass
     return "UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN", "UNCERTAIN"
+
+
+def _invoke_with_connect_retry(send, fields, id_key, service, notification_id, context, lease):
+    status, called, provider_id, reason, error_code = _invoke_provider_detail(
+        send, fields, id_key
+    )
+    if (
+        service != "sesv2"
+        and status == "FAILED"
+        and not called
+        and error_code in ("ConnectTimeoutError", "EndpointConnectionError")
+        and lease > datetime.now(UTC)
+        and has_budget(context, DELIVERY_BUDGET)
+    ):
+        status, called, provider_id, reason, error_code = _invoke_provider_detail(
+            send, fields, id_key
+        )
+    if service != "sesv2" and status == "FAILED":
+        LOGGER.warning(
+            "Provider send failed service=%s notificationId=%s errorCode=%s",
+            service,
+            notification_id,
+            error_code,
+        )
+    return status, called, provider_id, reason, error_code
 
 
 def invoke_provider(send, fields, id_key):
