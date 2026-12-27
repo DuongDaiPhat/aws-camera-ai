@@ -38,7 +38,7 @@ export function readNotificationConfig(config: ConfigService) {
     cap: positiveInteger('SENDER_NOTIFICATION_CAP', '5'),
     cooldown: positiveInteger('SENDER_COOLDOWN_SECONDS', '60'),
     lease: positiveInteger('SENDER_LEASE_SECONDS', '120'),
-    intentTtl: positiveInteger('SENDER_INTENT_TTL_SECONDS', '300'),
+    intentTtl: positiveInteger('SENDER_INTENT_TTL_SECONDS', '600'),
     topicArn: text('SNS_TOPIC_ARN'),
     emailTopicPrefix,
     smsEnabled: boolean('SNS_SMS_ENABLED', 'false'),

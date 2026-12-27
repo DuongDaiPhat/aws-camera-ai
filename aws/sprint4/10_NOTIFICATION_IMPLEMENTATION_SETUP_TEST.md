@@ -91,7 +91,7 @@ SNS_TOPIC_ARN=<topic của người nhận đã xác minh>
 SENDER_NOTIFICATION_CAP=5
 SENDER_COOLDOWN_SECONDS=60
 SENDER_LEASE_SECONDS=120
-SENDER_INTENT_TTL_SECONDS=300
+SENDER_INTENT_TTL_SECONDS=600
 SNS_SMS_ENABLED=false
 ```
 
@@ -127,7 +127,7 @@ Get-FileHash services/aws-workers/.build/sender.zip -Algorithm SHA256
 
 `build.py` không có `--worker` sẽ build cả Face và Sender. ZIP nằm trong `.build` và không đưa binary/dependency đã cài lên Git. Máy khác cài lại từ requirements và chạy script build.
 
-Lambda phải có Python 3.12, x86_64, timeout 30 giây, handler **`handler.lambda_handler`**. Biến môi trường:
+Lambda phải có Python 3.12, x86_64, timeout 30 giây (45 giây và memory >= 256 MB nếu bật SES), handler **`handler.lambda_handler`**. Biến môi trường:
 
 ```dotenv
 APP_ENV=dev
@@ -315,7 +315,7 @@ Chưa push hoặc mở PR trong đợt tạo commit này. Kích thước thay đ
 
 ## 11. Email SNS chi tiết và liên kết ảnh — cập nhật 22/11/2026
 
-Theo lựa chọn của người dùng, tiếp tục dùng SNS email dạng văn bản, không thêm SES. Nội dung gửi thật được lấy từ đúng event khi claim đã qua kiểm tra owner, người nhận, phiên bản, hạn mức và cooldown.
+Theo lựa chọn của người dùng tại thời điểm 22/11/2026, baseline tiếp tục dùng SNS email dạng văn bản, không thêm SES. Sau đó, PR #109 đã bổ sung tùy chọn gửi email HTML qua Amazon SES (`SES_FROM_EMAIL`, opt-in; mặc định vẫn là SNS và tự động fallback về SNS nếu SES từ chối hoặc lỗi kết nối). Nội dung gửi thật được lấy từ đúng event khi claim đã qua kiểm tra owner, người nhận, phiên bản, hạn mức và cooldown.
 
 Email mới gồm:
 

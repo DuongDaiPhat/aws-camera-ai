@@ -106,7 +106,7 @@ WEB_ORIGIN=http://localhost:3000
 SENDER_NOTIFICATION_CAP=5
 SENDER_COOLDOWN_SECONDS=60
 SENDER_LEASE_SECONDS=120
-SENDER_INTENT_TTL_SECONDS=300
+SENDER_INTENT_TTL_SECONDS=600
 SNS_SMS_ENABLED=false
 ```
 
@@ -273,7 +273,7 @@ py -3.12 services/aws-workers/build.py --worker sender
 Get-FileHash services/aws-workers/.build/sender.zip -Algorithm SHA256
 ```
 
-ZIP cần handler ở root; cấu hình Lambda Python 3.12, x86_64, timeout 30 giây,
+ZIP cần handler ở root; cấu hình Lambda Python 3.12, x86_64, timeout 30 giây (45 giây và memory >= 256 MB nếu bật SES),
 handler `handler.lambda_handler`. Lambda còn dùng handler khung phải được cập nhật.
 Không commit ZIP/venv/dependencies đã cài lên Git.
 

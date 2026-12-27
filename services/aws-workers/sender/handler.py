@@ -243,6 +243,7 @@ def _parse_incident_message(message, subject, env):
             "Khu vực",
             "Độ tin cậy nhận diện",
             "Mã sự kiện",
+            "Liên kết ảnh hết hạn",
         ):
             if cleaned.startswith(f"{key}:"):
                 fields[key] = cleaned.split(":", 1)[1].strip()
@@ -313,11 +314,21 @@ def _fetch_evidence_image(url, env):
                 subtype = IMAGE_SUBTYPES.get(content_type.split("/", 1)[1])
                 if subtype is None:
                     return
+                raw_len = resp.headers.get("Content-Length")
+                if raw_len is not None:
+                    try:
+                        expected_len = int(raw_len.strip())
+                    except ValueError:
+                        return
+                    if expected_len <= 0 or expected_len > MAX_IMAGE_BYTES:
+                        return
+                else:
+                    expected_len = None
                 chunks = bytearray()
                 while not cancel_event.is_set() and time.monotonic() < deadline:
                     chunk = resp.read(IMAGE_CHUNK_BYTES)
                     if not chunk:
-                        if chunks:
+                        if chunks and (expected_len is None or len(chunks) == expected_len):
                             result[0] = (bytes(chunks), subtype)
                         return
                     chunks.extend(chunk)
@@ -372,13 +383,20 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
             </td>
           </tr>"""
     elif evidence_url:
+        expiry_text = fields.get("Liên kết ảnh hết hạn")
+        expiry_html = (
+            f'<div style="font-size:12px;color:#797086;margin-top:6px;">'
+            f"Liên kết ảnh hết hạn: {html.escape(expiry_text)} · "
+            "Sau khi hết hạn, mở sự kiện trên Argus AI để xem lại ảnh.</div>"
+            if expiry_text
+            else ""
+        )
         image_block = f"""
           <tr>
             <td style="padding:16px 24px 4px 24px;">
               <div style="padding:12px 16px;border-radius:12px;background-color:#f3f0f8;border:1px solid #e6e1ee;font-size:13px;color:#5d556e;">
-                Không thể nhúng trực tiếp ảnh vào email.
-                <a href="{html.escape(evidence_url, quote=True)}" target="_blank" rel="noopener noreferrer" style="color:#8754e8;font-weight:600;">Xem ảnh bằng chứng tạm thời</a>
-                hoặc mở Argus AI.
+                <a href="{html.escape(evidence_url, quote=True)}" target="_blank" rel="noopener noreferrer" style="color:#8754e8;font-weight:600;">Xem ảnh bằng chứng</a>
+                {expiry_html}
               </div>
             </td>
           </tr>"""
@@ -519,8 +537,11 @@ def provider_request(delivery, notice_id):
             or any(ord(char) < 32 or ord(char) == 127 for char in subject)
         ):
             raise BlockedProviderError
-        parsed_sender = _parse_ses_sender(os.environ.get("SES_FROM_EMAIL", ""))
+        raw_ses_from = os.environ.get("SES_FROM_EMAIL", "").strip()
+        parsed_sender = _parse_ses_sender(raw_ses_from)
         destination = delivery.get("destination")
+        if raw_ses_from and parsed_sender is None:
+            LOGGER.warning("SES_FROM_EMAIL invalid; using SNS notificationId=%s", notice_id)
         if (
             parsed_sender is not None
             and personal_email_topic(topic)
@@ -632,13 +653,21 @@ def deliver(claim, job, context):
                 os.environ.get("SES_INLINE_IMAGE_ENABLED", "false").strip().lower() == "true"
             )
             try:
-                if not has_budget(context, DELIVERY_BUDGET + SDK_BUDGET):
+                if not has_budget(context, DELIVERY_BUDGET + 2 * SDK_BUDGET):
+                    LOGGER.warning(
+                        "SES skipped; falling back to SNS notificationId=%s reason=INSUFFICIENT_BUDGET",
+                        job["notificationId"],
+                    )
                     raise BlockedProviderError
                 provider = client("sesv2")
                 if _is_ses_suppressed(provider, delivery["destination"]):
+                    LOGGER.warning(
+                        "SES skipped; falling back to SNS notificationId=%s reason=SUPPRESSED",
+                        job["notificationId"],
+                    )
                     raise BlockedProviderError
                 allow_image = inline_image_enabled and has_budget(
-                    context, DELIVERY_BUDGET + SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
+                    context, DELIVERY_BUDGET + 2 * SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 1
                 )
                 raw_bytes = _build_ses_raw_email(
                     parsed_sender[1],
@@ -649,7 +678,13 @@ def deliver(claim, job, context):
                     allow_image=allow_image,
                 )
                 fields["Content"] = {"Raw": {"Data": raw_bytes}}
-            except Exception:  # noqa: BLE001 -- Fall back cleanly to confirmed SNS topic
+            except Exception as exc:  # noqa: BLE001 -- Fall back cleanly to confirmed SNS topic
+                if not isinstance(exc, BlockedProviderError):
+                    LOGGER.warning(
+                        "SES preparation failed; falling back to SNS notificationId=%s errorCode=%s",
+                        job["notificationId"],
+                        _error_code(exc),
+                    )
                 service = "sns"
                 operation = "publish"
                 fields = sns_fallback_fields
@@ -666,43 +701,64 @@ def deliver(claim, job, context):
     if not has_budget(context, DELIVERY_BUDGET):
         return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
 
-    outcome = invoke_provider(send, fields, id_key)
-    if (
-        service == "sesv2"
-        and outcome[0] == "FAILED"
-        and outcome[3] == "BLOCKED_PROVIDER"
-        and sns_client is not None
-        and sns_fallback_fields is not None
-        and lease > datetime.now(UTC)
-        and has_budget(context, DELIVERY_BUDGET)
-    ):
-        fb_status, fb_called, fb_id, fb_reason = invoke_provider(
-            sns_client.publish, sns_fallback_fields, "MessageId"
+    outcome_status, outcome_called, outcome_id, outcome_reason, error_code = (
+        _invoke_provider_detail(send, fields, id_key)
+    )
+    if service == "sesv2" and outcome_status == "FAILED" and outcome_reason == "BLOCKED_PROVIDER":
+        if (
+            sns_client is not None
+            and sns_fallback_fields is not None
+            and lease > datetime.now(UTC)
+            and has_budget(context, DELIVERY_BUDGET)
+        ):
+            LOGGER.warning(
+                "SES send failed; falling back to SNS notificationId=%s errorCode=%s",
+                job["notificationId"],
+                error_code,
+            )
+            fb_status, fb_called, fb_id, fb_reason = invoke_provider(
+                sns_client.publish, sns_fallback_fields, "MessageId"
+            )
+            return fb_status, (outcome_called or fb_called), fb_id, fb_reason
+        LOGGER.warning(
+            "SES send failed without SNS fallback notificationId=%s errorCode=%s",
+            job["notificationId"],
+            error_code,
         )
-        return fb_status, (outcome[1] or fb_called), fb_id, fb_reason
-    return outcome
+    return outcome_status, outcome_called, outcome_id, outcome_reason
 
 
-def invoke_provider(send, fields, id_key):
+def _error_code(exc):
+    if isinstance(exc, ClientError):
+        return exc.response.get("Error", {}).get("Code", "ClientError")
+    return type(exc).__name__
+
+
+def _invoke_provider_detail(send, fields, id_key):
     try:
         provider_id = send(**fields)[id_key]
         if isinstance(provider_id, str) and provider_id:
-            return "PROVIDER_ACCEPTED", True, provider_id, None
+            return "PROVIDER_ACCEPTED", True, provider_id, None, None
     except (
         NoCredentialsError,
         PartialCredentialsError,
         ParamValidationError,
         ConnectTimeoutError,
         EndpointConnectionError,
-    ):
-        return "FAILED", False, None, "BLOCKED_PROVIDER"
+    ) as error:
+        return "FAILED", False, None, "BLOCKED_PROVIDER", type(error).__name__
     except ClientError as error:
-        if error.response.get("Error", {}).get("Code") in DEFINITE_REJECTIONS:
-            return "FAILED", True, None, "BLOCKED_PROVIDER"
+        code = error.response.get("Error", {}).get("Code", "ClientError")
+        if code in DEFINITE_REJECTIONS:
+            return "FAILED", True, None, "BLOCKED_PROVIDER", code
     except Exception:  # noqa: BLE001, S110 -- Fence all ambiguous sends without logging provider PII.
         # After invocation an unexpected error can conceal provider acceptance.
         pass
-    return "UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN"
+    return "UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN", "UNCERTAIN"
+
+
+def invoke_provider(send, fields, id_key):
+    return _invoke_provider_detail(send, fields, id_key)[:4]
 
 
 def make_outcome(claim, job, context):

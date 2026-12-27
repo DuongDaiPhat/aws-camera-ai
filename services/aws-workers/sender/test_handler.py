@@ -684,12 +684,14 @@ class SenderTests(unittest.TestCase):
             "Argus AI\nReply-To: evil@example.test",
             "not-an-email",
             "a@b.test, c@d.test",
-            "",
         ):
             with self.subTest(bad_from=bad_from):
                 self.sns.publish.reset_mock()
                 self.sesv2.send_email.reset_mock()
-                with patch.dict(os.environ, {"SES_FROM_EMAIL": bad_from}):
+                with (
+                    patch.dict(os.environ, {"SES_FROM_EMAIL": bad_from}),
+                    self.assertLogs(handler.LOGGER, level="WARNING") as logs,
+                ):
                     status, called, provider_id, reason = handler.deliver(
                         self.claim, self.job["payload"], None
                     )
@@ -699,6 +701,11 @@ class SenderTests(unittest.TestCase):
                 )
                 self.sns.publish.assert_called_once()
                 self.sesv2.send_email.assert_not_called()
+                joined = "\n".join(logs.output)
+                self.assertIn(ID, joined)
+                self.assertIn("SES_FROM_EMAIL invalid", joined)
+                self.assertNotIn("caregiver@example.test", joined)
+                self.assertNotIn(bad_from, joined)
 
     def test_ses_build_or_client_failure_falls_back_to_sns(self):
         personal = self.personal_email()
@@ -722,13 +729,14 @@ class SenderTests(unittest.TestCase):
         self.delivery["message"] = (
             f"{PREFIX} CẢNH BÁO: Té ngã\n"
             "Ảnh bằng chứng của sự kiện:\n"
-            "https://evidence.example.test/snap.jpg?signed=1"
+            "https://evidence.example.test/snap.jpg?signed=1\n"
+            "- Liên kết ảnh hết hạn: 16:53:00 22/11/2026 (Asia/Ho_Chi_Minh)"
         )
         del self.delivery["subject"]
         context = MagicMock()
-        # Enough for personal check (23s), suppression check (23s), and send (17s),
-        # but below full inline-image + fallback headroom (26s).
-        context.get_remaining_time_in_millis.side_effect = [24_000, 24_000, 20_000, 18_000]
+        # Enough for personal check (23s), SES gate (29s), and send (17s),
+        # but below full inline-image + fallback headroom (32s).
+        context.get_remaining_time_in_millis.side_effect = [30_000, 30_000, 29_500, 18_000]
         with (
             patch.dict(
                 os.environ,
@@ -755,6 +763,9 @@ class SenderTests(unittest.TestCase):
             if p.get_content_type() == "text/html"
         )
         self.assertIn("https://evidence.example.test/snap.jpg?signed=1", html_part)
+        self.assertIn("Xem ảnh bằng chứng", html_part)
+        self.assertIn("16:53:00 22/11/2026 (Asia/Ho_Chi_Minh)", html_part)
+        self.assertNotIn("Không thể nhúng trực tiếp ảnh", html_part)
 
     def test_ses_inline_image_disabled_by_default_keeps_expiring_link(self):
         personal = self.personal_email()
@@ -787,6 +798,9 @@ class SenderTests(unittest.TestCase):
         )
         self.assertNotIn("cid:incident-snapshot", html_part)
         self.assertIn("https://evidence.example.test/snap.jpg?signed=1", html_part)
+        self.assertIn("Xem ảnh bằng chứng", html_part)
+        self.assertIn("16:53:00 22/11/2026 (Asia/Ho_Chi_Minh)", html_part)
+        self.assertNotIn("Không thể nhúng trực tiếp ảnh", html_part)
 
     def test_ses_definite_rejection_falls_back_to_confirmed_sns_topic(self):
         personal = self.personal_email()
@@ -806,8 +820,11 @@ class SenderTests(unittest.TestCase):
                 self.sesv2.send_email.side_effect = ClientError(
                     {"Error": {"Code": code, "Message": "rejected"}}, "SendEmail"
                 )
-                with patch.dict(
-                    os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}
+                with (
+                    patch.dict(
+                        os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}
+                    ),
+                    self.assertLogs(handler.LOGGER, level="WARNING") as logs,
                 ):
                     status, called, provider_id, reason = handler.deliver(
                         self.claim, self.job["payload"], None
@@ -817,6 +834,10 @@ class SenderTests(unittest.TestCase):
                     ("PROVIDER_ACCEPTED", True, "provider-42", None),
                 )
                 self.sns.publish.assert_called_once()
+                joined = "\n".join(logs.output)
+                self.assertIn(ID, joined)
+                self.assertIn(code, joined)
+                self.assertNotIn("caregiver@example.test", joined)
 
     def test_ses_rejection_then_sns_local_error_preserves_provider_called_true(self):
         personal = self.personal_email()
@@ -844,7 +865,7 @@ class SenderTests(unittest.TestCase):
             {"Error": {"Code": "MessageRejected", "Message": "sandbox"}}, "SendEmail"
         )
         context = MagicMock()
-        context.get_remaining_time_in_millis.side_effect = [24_000, 24_000, 18_000, 5_000]
+        context.get_remaining_time_in_millis.side_effect = [30_000, 30_000, 18_000, 5_000]
         with (
             patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <noreply@example.test>"}),
             patch.object(handler, "_fetch_evidence_image", return_value=None),
@@ -916,8 +937,11 @@ class SenderTests(unittest.TestCase):
         personal = self.personal_email()
         self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
         context = MagicMock()
-        context.get_remaining_time_in_millis.side_effect = [24_000, 18_000, 18_000]
-        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+        context.get_remaining_time_in_millis.side_effect = [28_000, 25_000, 18_000]
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}),
+            self.assertLogs(handler.LOGGER, level="WARNING") as logs,
+        ):
             status, called, provider_id, reason = handler.deliver(
                 self.claim, self.job["payload"], context
             )
@@ -927,13 +951,17 @@ class SenderTests(unittest.TestCase):
         )
         self.sesv2.send_email.assert_not_called()
         self.sns.publish.assert_called_once()
+        self.assertIn("INSUFFICIENT_BUDGET", "\n".join(logs.output))
 
         self.sns.publish.reset_mock()
         self.sesv2.get_suppressed_destination.side_effect = ClientError(
             {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
             "GetSuppressedDestination",
         )
-        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}),
+            self.assertLogs(handler.LOGGER, level="WARNING") as logs,
+        ):
             status, called, provider_id, reason = handler.deliver(
                 self.claim, self.job["payload"], None
             )
@@ -942,6 +970,7 @@ class SenderTests(unittest.TestCase):
             ("PROVIDER_ACCEPTED", True, "provider-42", None),
         )
         self.sns.publish.assert_called_once()
+        self.assertIn("AccessDeniedException", "\n".join(logs.output))
 
     def test_ses_uncertain_error_does_not_fallback_to_sns(self):
         personal = self.personal_email()
@@ -1005,9 +1034,25 @@ class SenderTests(unittest.TestCase):
             self.assertFalse(handler._is_global_host("missing.invalid"))
 
         ok_resp = MagicMock()
-        ok_resp.headers = {"Content-Type": "image/png"}
+        ok_resp.headers = {"Content-Type": "image/png", "Content-Length": "4"}
         ok_resp.read.side_effect = [b"\x89PNG", b""]
         ok_resp.__enter__.return_value = ok_resp
+
+        trunc_resp = MagicMock()
+        trunc_resp.headers = {"Content-Type": "image/jpeg", "Content-Length": "200000"}
+        trunc_resp.read.side_effect = [b"\xff\xd8" * 2500, b""]
+        trunc_resp.__enter__.return_value = trunc_resp
+
+        bad_len_resp = MagicMock()
+        bad_len_resp.headers = {"Content-Type": "image/jpeg", "Content-Length": "abc"}
+        bad_len_resp.__enter__.return_value = bad_len_resp
+
+        over_len_resp = MagicMock()
+        over_len_resp.headers = {
+            "Content-Type": "image/jpeg",
+            "Content-Length": str(handler.MAX_IMAGE_BYTES + 1),
+        }
+        over_len_resp.__enter__.return_value = over_len_resp
 
         no_ct_resp = MagicMock()
         no_ct_resp.headers = {}
@@ -1037,11 +1082,24 @@ class SenderTests(unittest.TestCase):
 
         s3_host = "bucket.s3.ap-southeast-1.amazonaws.com"
         with (
-            patch.object(handler, "_is_global_host", side_effect=[False, True, True, True, True, True]),
+            patch.object(
+                handler,
+                "_is_global_host",
+                side_effect=[False, True, True, True, True, True, True, True, True],
+            ),
             patch.object(
                 handler.BACKEND_OPENER,
                 "open",
-                side_effect=[ok_resp, no_ct_resp, svg_resp, big_resp, ValueError("redirect")],
+                side_effect=[
+                    ok_resp,
+                    trunc_resp,
+                    bad_len_resp,
+                    over_len_resp,
+                    no_ct_resp,
+                    svg_resp,
+                    big_resp,
+                    ValueError("redirect"),
+                ],
             ),
         ):
             self.assertIsNone(handler._fetch_evidence_image("https://rebind.attacker.test/a.png", "staging"))
@@ -1050,6 +1108,9 @@ class SenderTests(unittest.TestCase):
                 handler._fetch_evidence_image(f"https://{s3_host}/a.png", "staging"),
                 (b"\x89PNG", "png"),
             )
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/trunc.jpg", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/badlen.jpg", "staging"))
+            self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/overlen.jpg", "staging"))
             self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/noct", "staging"))
             self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/a.svg", "staging"))
             self.assertIsNone(handler._fetch_evidence_image(f"https://{s3_host}/big.jpg", "staging"))
