@@ -357,7 +357,10 @@ class FallTracker:
             or geometry.aspect_ratio < self.settings.fall_aspect_ratio_threshold
         )
 
-        axial_hysteresis_angle = max(self.settings.fall_torso_angle_threshold_deg, 45.0)
+        # Align 3D axial candidate hysteresis with fall_recovery_angle_deg (default 60 deg)
+        # while requiring frozen_drop >= fall_center_drop_ratio so lying axial falls at
+        # 45..59 deg do not repeatedly reset immobility, yet lifting up (drop < 0.20) still resets.
+        axial_hysteresis_angle = self.settings.fall_recovery_angle_deg
         is_3d_axial_hysteresis = (
             not is_2d_angle_fall
             and geometry.torso_angle_3d_deg is not None

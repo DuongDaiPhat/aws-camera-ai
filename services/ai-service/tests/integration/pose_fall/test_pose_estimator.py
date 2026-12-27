@@ -347,3 +347,46 @@ def test_select_pose_scales_z_by_crop_width_and_guards_nonfinite() -> None:
         assert geom_bad is not None
         assert geom_bad.torso_angle_3d_deg == pytest.approx(round(geom_bad.torso_angle_deg, 2))
         assert geom_bad.torso_angle_3d_deg > 80.0
+
+
+def test_select_pose_containment_accepts_occluded_axial_torso_and_rejects_tiny_background() -> None:
+    """Guarded containment rescues upper-torso axial poses (IoU 0.12..0.29) while rejecting tiny/outside poses."""
+    estimator = PoseEstimator.__new__(PoseEstimator)
+    estimator._min_visibility = 0.3
+    estimator._min_association_iou = 0.3
+
+    person_bbox = {"x": 0.30, "y": 0.10, "width": 0.30, "height": 0.70}  # area = 0.21
+
+    def make_pose(x1: float, y1: float, x2: float, y2: float) -> list[SimpleNamespace]:
+        lms = [
+            SimpleNamespace(x=(x1 + x2) / 2, y=(y1 + y2) / 2, z=0.0, visibility=0.1)
+            for _ in range(33)
+        ]
+        lms[11] = SimpleNamespace(x=x1, y=y1, z=0.0, visibility=0.95)
+        lms[12] = SimpleNamespace(x=x2, y=y1, z=0.0, visibility=0.95)
+        lms[23] = SimpleNamespace(x=x1, y=y2, z=0.0, visibility=0.95)
+        lms[24] = SimpleNamespace(x=x2, y=y2, z=0.0, visibility=0.95)
+        return lms
+
+    # 1. Occluded lower body during front-facing axial fall: upper torso fully inside bbox,
+    #    pose_area = 0.18 * 0.25 = 0.045 -> IoU = 0.045 / 0.21 = 0.214 (< 0.30, >= 0.12), containment = 1.0
+    occluded_axial = make_pose(0.36, 0.20, 0.54, 0.45)
+    selected, reason = estimator._select_pose(
+        [occluded_axial], person_bbox, 1920, 1080, 1920, 1080, 0, 0
+    )
+    assert selected is not None and reason == "NORMAL_POSTURE"
+
+    # 2. Tiny background person inside large foreground bbox:
+    #    pose_area = 0.06 * 0.10 = 0.006 -> IoU = 0.006 / 0.21 = 0.028 (< 0.12) -> MUST reject
+    tiny_bg = make_pose(0.42, 0.25, 0.48, 0.35)
+    selected_tiny, reason_tiny = estimator._select_pose(
+        [tiny_bg], person_bbox, 1920, 1080, 1920, 1080, 0, 0
+    )
+    assert selected_tiny is None and reason_tiny == "POSE_ASSOCIATION_FAILED"
+
+    # 3. Neighbor person overlapping edge with torso center outside bbox -> MUST reject
+    edge_neighbor = make_pose(0.55, 0.20, 0.80, 0.50)
+    selected_edge, reason_edge = estimator._select_pose(
+        [edge_neighbor], person_bbox, 1920, 1080, 1920, 1080, 0, 0
+    )
+    assert selected_edge is None and reason_edge == "POSE_ASSOCIATION_FAILED"

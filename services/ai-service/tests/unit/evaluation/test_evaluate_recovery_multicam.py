@@ -240,3 +240,154 @@ def test_incompatible_schema_version_raises_value_error(tmp_path: Path) -> None:
             limit=None,
             force_extract=False,
         )
+
+
+def test_force_extract_all_videos_fail_preserves_existing_cache_byte_for_byte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _BrokenVideoCapture(_FakeVideoCapture):
+        def isOpened(self) -> bool:  # noqa: N802
+            return False
+
+    monkeypatch.setattr(erm.cv2, "VideoCapture", _BrokenVideoCapture)
+    monkeypatch.setattr(erm, "PoseEstimator", _FakeEstimator)
+
+    dataset_dir = tmp_path / "dataset"
+    _make_fake_dataset(dataset_dir, count=3)
+    cache_path = tmp_path / "cache.json.gz"
+    _write_cache(cache_path, ["chute01/cam1.avi", "chute01/cam2.avi"])
+    original_bytes = cache_path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="No clips extracted"):
+        erm.extract_or_load_cache(
+            dataset_dir=dataset_dir,
+            cache_path=cache_path,
+            model_path=None,
+            sample_fps=5.0,
+            limit=None,
+            force_extract=True,
+        )
+
+    assert cache_path.read_bytes() == original_bytes
+    assert not cache_path.with_name(f"{cache_path.name}.tmp").exists()
+
+
+def test_force_extract_partial_video_failure_preserves_existing_cache_byte_for_byte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _PartialFailVideoCapture(_FakeVideoCapture):
+        def __init__(self, path: str) -> None:
+            super().__init__(path)
+            self._should_fail = path.endswith("cam2.avi")
+
+        def isOpened(self) -> bool:  # noqa: N802
+            return not self._should_fail
+
+    monkeypatch.setattr(erm.cv2, "VideoCapture", _PartialFailVideoCapture)
+    monkeypatch.setattr(erm, "PoseEstimator", _FakeEstimator)
+
+    dataset_dir = tmp_path / "dataset"
+    _make_fake_dataset(dataset_dir, count=3)
+    cache_path = tmp_path / "cache.json.gz"
+    _write_cache(cache_path, ["chute01/cam1.avi", "chute01/cam2.avi", "chute01/cam3.avi"])
+    original_bytes = cache_path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="existing cache"):
+        erm.extract_or_load_cache(
+            dataset_dir=dataset_dir,
+            cache_path=cache_path,
+            model_path=None,
+            sample_fps=5.0,
+            limit=None,
+            force_extract=True,
+        )
+
+    assert cache_path.read_bytes() == original_bytes
+    assert not cache_path.with_name(f"{cache_path.name}.tmp").exists()
+
+
+def test_extract_without_existing_cache_all_videos_fail_does_not_create_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _BrokenVideoCapture(_FakeVideoCapture):
+        def isOpened(self) -> bool:  # noqa: N802
+            return False
+
+    monkeypatch.setattr(erm.cv2, "VideoCapture", _BrokenVideoCapture)
+    monkeypatch.setattr(erm, "PoseEstimator", _FakeEstimator)
+
+    dataset_dir = tmp_path / "dataset"
+    _make_fake_dataset(dataset_dir, count=3)
+    cache_path = tmp_path / "nested" / "cache.json.gz"
+
+    with pytest.raises(RuntimeError, match="No clips extracted"):
+        erm.extract_or_load_cache(
+            dataset_dir=dataset_dir,
+            cache_path=cache_path,
+            model_path=None,
+            sample_fps=5.0,
+            limit=None,
+            force_extract=False,
+        )
+
+    assert not cache_path.exists()
+    assert not cache_path.parent.exists()
+
+
+def test_force_extract_all_videos_succeed_replaces_existing_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_video_and_pose(monkeypatch)
+    dataset_dir = tmp_path / "dataset"
+    _make_fake_dataset(dataset_dir, count=4)
+    cache_path = tmp_path / "cache.json.gz"
+    _write_cache(cache_path, ["chute01/old_only.avi"])
+
+    clips = erm.extract_or_load_cache(
+        dataset_dir=dataset_dir,
+        cache_path=cache_path,
+        model_path=None,
+        sample_fps=5.0,
+        limit=None,
+        force_extract=True,
+    )
+
+    assert len(clips) == 4
+    data = _read_cache(cache_path)
+    assert data["totalClips"] == 4
+    assert data["errors"] == []
+    assert [c["clipId"] for c in data["clips"]] == [
+        "chute01/cam1.avi",
+        "chute01/cam2.avi",
+        "chute01/cam3.avi",
+        "chute01/cam4.avi",
+    ]
+
+
+def test_force_extract_with_limit_all_videos_fail_raises_and_preserves_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _BrokenVideoCapture(_FakeVideoCapture):
+        def isOpened(self) -> bool:  # noqa: N802
+            return False
+
+    monkeypatch.setattr(erm.cv2, "VideoCapture", _BrokenVideoCapture)
+    monkeypatch.setattr(erm, "PoseEstimator", _FakeEstimator)
+
+    dataset_dir = tmp_path / "dataset"
+    _make_fake_dataset(dataset_dir, count=3)
+    cache_path = tmp_path / "cache.json.gz"
+    _write_cache(cache_path, ["chute01/cam1.avi", "chute01/cam2.avi"])
+    original_bytes = cache_path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="No clips extracted"):
+        erm.extract_or_load_cache(
+            dataset_dir=dataset_dir,
+            cache_path=cache_path,
+            model_path=None,
+            sample_fps=5.0,
+            limit=2,
+            force_extract=True,
+        )
+
+    assert cache_path.read_bytes() == original_bytes

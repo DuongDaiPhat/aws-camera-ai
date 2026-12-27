@@ -764,3 +764,209 @@ def test_fall_tracker_confidence_and_threshold_contract(monkeypatch: pytest.Monk
     finally:
         monkeypatch.delenv("FALL_IMMOBILITY_SECONDS", raising=False)
         get_settings.cache_clear()
+
+
+def test_axial_fall_narrow_crop_confirms_with_angle_ge_60_and_drop_ge_020() -> None:
+    """PR #107 Bug 1: nga doc trong crop hep (z quy doi theo crop_w/img_w) dat CONFIRMED
+    voi torsoAngleDeg >= 60 va centerDropRatio >= 0.20, sau do dung day (drop < 0.20) thi RECOVERED."""
+    from app.services.pose_geometry import calculate_pose_geometry
+
+    img_w, img_h, crop_w = 1920, 1080, 200
+    scale = crop_w / img_w
+
+    def make_narrow_crop_pose(
+        shoulder_y: float, hip_y: float, dz_crop: float, bbox_h: float
+    ) -> tuple[list[NormalizedKeypoint], PoseGeometry]:
+        kps = [
+            NormalizedKeypoint(
+                x=960 / img_w, y=(shoulder_y + hip_y) / 2 / img_h, z=0.0, visibility=0.9
+            )
+            for _ in range(33)
+        ]
+        for idx, x_px in ((11, 930), (12, 990)):
+            kps[idx] = NormalizedKeypoint(
+                x=x_px / img_w, y=shoulder_y / img_h, z=-dz_crop * scale, visibility=0.9
+            )
+        for idx, x_px in ((23, 935), (24, 985)):
+            kps[idx] = NormalizedKeypoint(x=x_px / img_w, y=hip_y / img_h, z=0.0, visibility=0.9)
+        geom = calculate_pose_geometry(kps, img_w, img_h, crop_w / img_w, bbox_h / img_h, 0.30)
+        assert geom is not None
+        return kps, geom
+
+    tracker = FallTracker("cam1", "sess1", "track_narrow_axial")
+    t0 = datetime(2026, 10, 11, 17, 0, 0, tzinfo=UTC)
+    kps_stand, geom_stand = make_narrow_crop_pose(300.0, 480.0, 0.02, 460.0)
+    kps_fall, geom_fall = make_narrow_crop_pose(542.5, 637.5, 0.25, 250.0)
+
+    res: dict = {}
+    for i in range(45):
+        kps, geom = (kps_stand, geom_stand) if i < 12 else (kps_fall, geom_fall)
+        res = tracker.evaluate_frame(
+            t0 + timedelta(seconds=0.2 * i),
+            f"narrow_{i}",
+            kps,
+            geom,
+            True,
+            "NORMAL_POSTURE",
+        )
+        if res["state"] == "CONFIRMED":
+            break
+
+    assert res["state"] == "CONFIRMED"
+    assert res["reason"] == "IMMOBILE_CONFIRMED"
+    assert res["torsoAngleDeg"] is not None
+    assert res["torsoAngleDeg"] >= 60.0
+    assert res["torsoAngleDeg"] == pytest.approx(62.24, abs=0.01)
+    assert res["centerDropRatio"] is not None
+    assert res["centerDropRatio"] >= 0.20
+    assert res["centerDropRatio"] == pytest.approx(0.4348, abs=0.001)
+
+    # Standing back up (angle >= 60 and centerDropRatio < 0.20) re-arms to MONITORING (RECOVERED).
+    res_rec = tracker.evaluate_frame(
+        t0 + timedelta(seconds=15.0),
+        "narrow_recover",
+        kps_stand,
+        geom_stand,
+        True,
+        "NORMAL_POSTURE",
+    )
+    assert res_rec["state"] == "MONITORING"
+    assert res_rec["reason"] == "RECOVERED"
+
+
+def test_axial_fall_hysteresis_45_to_59_deg_confirms_without_immobility_reset() -> None:
+    """Nga doc co goc 3D dao dong 45..51 do (drop >= 0.20, shrink >= 0.55) tich luy lien tuc den CONFIRMED."""
+    tracker = FallTracker("cam1", "sess1", "track_axial_hysteresis_confirm")
+    t0 = datetime(2026, 10, 11, 18, 0, 0, tzinfo=UTC)
+    kps = make_kps()
+    geom_stand = make_geom(
+        angle=85.0, angle_3d=80.0, center_y=200.0, height=200.0, torso_length=120.0
+    )
+
+    for i in range(10):
+        tracker.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"ah_init_{i}",
+            kps,
+            geom_stand,
+            True,
+            "NORMAL_POSTURE",
+        )
+
+    # Enter CANDIDATE during initial axial drop (angle_3d < 30, drop = 0.67 >= 0.20)
+    geom_entry = make_geom(
+        angle=70.6,
+        angle_3d=27.4,
+        center_y=334.0,
+        height=180.0,
+        aspect_ratio=1.2,
+        torso_length=93.6,
+    )
+    res = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.0), "ah_entry", kps, geom_entry, True, "NORMAL_POSTURE"
+    )
+    assert res["state"] == "CANDIDATE"
+    assert res["reason"] == "FALL_CANDIDATE"
+
+    # Lying still while 3D angle oscillates across 43..51 deg (previous 45 deg cap would reset to 0s)
+    lying_angles_3d = [43.4, 45.8, 48.7, 46.5, 51.0, 47.6, 45.2, 49.8, 44.1, 46.9]
+    prev_immobile = 0.0
+    for step in range(1, 17):
+        ang_3d = lying_angles_3d[(step - 1) % len(lying_angles_3d)]
+        geom_lying = make_geom(
+            angle=70.0,
+            angle_3d=ang_3d,
+            center_y=330.0,  # drop = (330 - 200) / 200 = 0.65 >= 0.20
+            height=180.0,
+            aspect_ratio=1.2,
+            torso_length=93.6,  # shrink = 0.78 >= 0.55
+        )
+        res = tracker.evaluate_frame(
+            t0 + timedelta(seconds=2.0 + step * 0.2),
+            f"ah_still_{step}",
+            kps,
+            geom_lying,
+            True,
+            "NORMAL_POSTURE",
+        )
+        assert res["immobileSeconds"] > prev_immobile
+        prev_immobile = res["immobileSeconds"]
+
+    assert res["state"] == "CONFIRMED"
+    assert res["reason"] == "IMMOBILE_CONFIRMED"
+    assert res["torsoAngleDeg"] is not None
+    assert 45.0 <= res["torsoAngleDeg"] < 60.0
+    assert res["centerDropRatio"] == pytest.approx(0.65, abs=0.001)
+
+
+def test_axial_fall_hysteresis_does_not_affect_entry_gate_or_sitting_up_reset() -> None:
+    """Cung goc 48..52 do: khong lot cong MONITORING->CANDIDATE, va khi ngoi day (drop < 0.20) van reset immobile."""
+    tracker = FallTracker("cam1", "sess1", "track_axial_hysteresis_guard")
+    t0 = datetime(2026, 10, 11, 19, 0, 0, tzinfo=UTC)
+    kps = make_kps()
+    geom_stand = make_geom(
+        angle=85.0, angle_3d=80.0, center_y=200.0, height=200.0, torso_length=120.0
+    )
+
+    for i in range(10):
+        tracker.evaluate_frame(
+            t0 + timedelta(milliseconds=i * 200),
+            f"ag_init_{i}",
+            kps,
+            geom_stand,
+            True,
+            "NORMAL_POSTURE",
+        )
+
+    # Bending/sitting at angle_3d = 48 deg must NOT enter CANDIDATE (entry gate remains < 30 deg)
+    geom_bend = make_geom(
+        angle=72.0,
+        angle_3d=48.0,
+        center_y=330.0,
+        height=180.0,
+        aspect_ratio=1.2,
+        torso_length=95.0,
+    )
+    res_bend = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.0), "ag_bend", kps, geom_bend, True, "NORMAL_POSTURE"
+    )
+    assert res_bend["state"] == "MONITORING"
+
+    # Trigger real axial fall entry (angle_3d < 30, drop >= 0.20) and build 0.6s immobility
+    geom_entry = make_geom(
+        angle=70.0,
+        angle_3d=22.0,
+        center_y=330.0,
+        height=180.0,
+        aspect_ratio=1.2,
+        torso_length=95.0,
+    )
+    res = tracker.evaluate_frame(
+        t0 + timedelta(seconds=2.2), "ag_entry", kps, geom_entry, True, "NORMAL_POSTURE"
+    )
+    assert res["state"] == "CANDIDATE"
+    for step in range(1, 4):
+        res = tracker.evaluate_frame(
+            t0 + timedelta(seconds=2.2 + step * 0.2),
+            f"ag_hold_{step}",
+            kps,
+            geom_bend,
+            True,
+            "NORMAL_POSTURE",
+        )
+    assert res["immobileSeconds"] == pytest.approx(0.6, abs=0.01)
+
+    # Person sits up partially (angle_3d = 50 deg < 60, but drop = 0.10 < 0.20) -> must reset immobility
+    geom_sit_up = make_geom(
+        angle=75.0,
+        angle_3d=50.0,
+        center_y=220.0,  # drop = (220 - 200) / 200 = 0.10 < 0.20
+        height=190.0,
+        aspect_ratio=1.4,
+        torso_length=100.0,
+    )
+    res_sit = tracker.evaluate_frame(
+        t0 + timedelta(seconds=3.0), "ag_sit_up", kps, geom_sit_up, True, "NORMAL_POSTURE"
+    )
+    assert res_sit["state"] == "CANDIDATE"
+    assert res_sit["immobileSeconds"] == 0.0

@@ -177,6 +177,64 @@ class PoseEstimator:
             return None
         return fallback_kps, fallback_geom
 
+    def _matches_person_bbox(
+        self,
+        kps: list[NormalizedKeypoint],
+        person_bbox: dict[str, float],
+    ) -> bool:
+        """Verify pose belongs to person_bbox via IoU, or guarded containment for occluded axial poses."""
+        visible = [
+            kp
+            for kp in kps
+            if math.isfinite(kp.x)
+            and math.isfinite(kp.y)
+            and math.isfinite(kp.visibility)
+            and kp.visibility >= self._min_visibility
+        ]
+        if not visible:
+            return False
+        x1 = max(0.0, min(kp.x for kp in visible))
+        y1 = max(0.0, min(kp.y for kp in visible))
+        x2 = min(1.0, max(kp.x for kp in visible))
+        y2 = min(1.0, max(kp.y for kp in visible))
+        bx, by = person_bbox["x"], person_bbox["y"]
+        bw, bh = person_bbox["width"], person_bbox["height"]
+        pose_area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        intersection = max(0.0, min(x2, bx + bw) - max(x1, bx)) * max(
+            0.0, min(y2, by + bh) - max(y1, by)
+        )
+        union = pose_area + bw * bh - intersection
+        if union <= 0:
+            return False
+        iou = intersection / union
+        if iou >= self._min_association_iou:
+            return True
+
+        # Guarded containment fallback for front-facing/axial self-occlusion (visible upper torso
+        # smaller than full person_bbox): require torso midpoint inside bbox, >=70% pose area
+        # contained in bbox, and minimum IoU >=0.12 to reject tiny background persons.
+        if pose_area <= 0 or iou < 0.12 or (intersection / pose_area) < 0.70:
+            return False
+        shoulders = [
+            kps[i]
+            for i in (11, 12)
+            if math.isfinite(kps[i].visibility) and kps[i].visibility >= self._min_visibility
+        ]
+        hips = [
+            kps[i]
+            for i in (23, 24)
+            if math.isfinite(kps[i].visibility) and kps[i].visibility >= self._min_visibility
+        ]
+        if not shoulders or not hips:
+            return False
+        torso_cx = (
+            sum(p.x for p in shoulders) / len(shoulders) + sum(p.x for p in hips) / len(hips)
+        ) / 2.0
+        torso_cy = (
+            sum(p.y for p in shoulders) / len(shoulders) + sum(p.y for p in hips) / len(hips)
+        ) / 2.0
+        return bx <= torso_cx <= (bx + bw) and by <= torso_cy <= (by + bh)
+
     def _select_pose(
         self,
         poses: list,
@@ -216,27 +274,8 @@ class PoseEstimator:
                 )
                 for lm in landmarks
             ]
-            if person_bbox is not None:
-                visible = [
-                    kp
-                    for kp in kps
-                    if math.isfinite(kp.x)
-                    and math.isfinite(kp.y)
-                    and math.isfinite(kp.visibility)
-                    and kp.visibility >= self._min_visibility
-                ]
-                x1 = max(0.0, min(kp.x for kp in visible))
-                y1 = max(0.0, min(kp.y for kp in visible))
-                x2 = min(1.0, max(kp.x for kp in visible))
-                y2 = min(1.0, max(kp.y for kp in visible))
-                bx, by = person_bbox["x"], person_bbox["y"]
-                bw, bh = person_bbox["width"], person_bbox["height"]
-                intersection = max(0.0, min(x2, bx + bw) - max(x1, bx)) * max(
-                    0.0, min(y2, by + bh) - max(y1, by)
-                )
-                union = max(0.0, x2 - x1) * max(0.0, y2 - y1) + bw * bh - intersection
-                if union <= 0 or intersection / union < self._min_association_iou:
-                    continue
+            if person_bbox is not None and not self._matches_person_bbox(kps, person_bbox):
+                continue
             matches.append(kps)
         if len(matches) > 1:
             return None, "AMBIGUOUS_POSE"

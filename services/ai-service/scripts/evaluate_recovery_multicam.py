@@ -219,6 +219,42 @@ def _write_cache_atomically(
     print(f"Saved cache: {cache_path} ({size_mb:.2f} MB, {len(cached_clips)} clips)", flush=True)
 
 
+def _extract_videos(
+    videos: list[Path],
+    dataset_dir: Path,
+    model_path: Path | None,
+    sample_fps: float,
+) -> tuple[list[dict], list[dict]]:
+    """Run PoseEstimator over all selected videos and collect (clips, errors)."""
+    estimator = PoseEstimator(model_path)
+    started = time.perf_counter()
+    cached_clips: list[dict] = []
+    errors: list[dict] = []
+
+    try:
+        total = len(videos)
+        for i, video_path in enumerate(videos, start=1):
+            clip, err = _extract_single_video(video_path, dataset_dir, estimator, sample_fps)
+            if err is not None:
+                errors.append(err)
+                continue
+            if clip is not None:
+                cached_clips.append(clip)
+
+            if i % 10 == 0 or i == total:
+                elapsed = time.perf_counter() - started
+                eta = (elapsed / i) * (total - i)
+                rel_id = clip["clipId"] if clip is not None else video_path.name
+                print(
+                    f"[{i}/{total}] {rel_id} | elapsed={elapsed:.1f}s | eta={eta:.1f}s",
+                    flush=True,
+                )
+    finally:
+        estimator.close()
+
+    return cached_clips, errors
+
+
 def extract_or_load_cache(
     dataset_dir: Path | None,
     cache_path: Path,
@@ -248,39 +284,29 @@ def extract_or_load_cache(
             flush=True,
         )
 
-    estimator = PoseEstimator(model_path)
-    started = time.perf_counter()
-    cached_clips: list[dict] = []
-    errors: list[dict] = []
+    cached_clips, errors = _extract_videos(videos, dataset_dir, model_path, sample_fps)
 
-    try:
-        total = len(videos)
-        for i, video_path in enumerate(videos, start=1):
-            clip, err = _extract_single_video(video_path, dataset_dir, estimator, sample_fps)
-            if err is not None:
-                errors.append(err)
-                continue
-            if clip is not None:
-                cached_clips.append(clip)
-
-            if i % 10 == 0 or i == total:
-                elapsed = time.perf_counter() - started
-                eta = (elapsed / i) * (total - i)
-                rel_id = clip["clipId"] if clip is not None else video_path.name
-                print(
-                    f"[{i}/{total}] {rel_id} | elapsed={elapsed:.1f}s | eta={eta:.1f}s",
-                    flush=True,
-                )
-    finally:
-        estimator.close()
+    if not cached_clips:
+        raise RuntimeError(f"No clips extracted ({len(errors)} error(s)); cache was not written")
 
     if limit is not None:
+        if errors:
+            print(
+                f"WARNING: {len(errors)} video(s) failed during --limit={limit} extraction.",
+                flush=True,
+            )
         print(
             f"WARNING: Skipping cache write to {cache_path} because --limit={limit} was set "
             f"(kept {len(cached_clips)} extracted clip(s) in-memory only).",
             flush=True,
         )
         return cached_clips
+
+    if errors and cache_path.exists():
+        raise RuntimeError(
+            f"{len(errors)} video(s) failed; existing cache {cache_path} was kept. "
+            "Fix the errors or use a new --cache path."
+        )
 
     _write_cache_atomically(cache_path, sample_fps, cached_clips, errors)
     return cached_clips
