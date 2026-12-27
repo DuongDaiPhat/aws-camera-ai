@@ -1236,6 +1236,8 @@ class TransportTests(unittest.TestCase):
         self.assertIn("service=sns", logs.output[0])
 
     def test_suppression_cache_hits_and_evicts_when_full(self):
+        self.addCleanup(handler.SUPPRESSION_CACHE.clear)
+        handler.SUPPRESSION_CACHE.clear()
         ses = MagicMock()
         ses.get_suppressed_destination.return_value = {}
         self.assertTrue(handler._is_ses_suppressed(ses, "User@Example.com"))
@@ -1254,11 +1256,16 @@ class TransportTests(unittest.TestCase):
         resp.__exit__ = MagicMock(return_value=False)
         opener = MagicMock()
         opener.open.return_value = resp
-        with patch.object(handler, "build_opener", return_value=opener):
+        with (
+            patch.dict(os.environ, {"AWS_REGION": "ap-southeast-1"}),
+            patch.object(handler, "_is_global_host", return_value=True),
+            patch.object(handler, "BACKEND_OPENER", opener),
+        ):
             out = handler._fetch_evidence_image(
                 "https://argusai-staging-media.s3.ap-southeast-1.amazonaws.com/snap.jpg",
                 "staging",
             )
+        opener.open.assert_called_once()
         self.assertIsNone(out)
 
     def test_ses_raw_email_mime_root_and_layout_attributes(self):
