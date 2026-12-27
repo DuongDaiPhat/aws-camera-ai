@@ -1051,7 +1051,7 @@ components:
           type: ["number", "null"]
           minimum: 0
           maximum: 90
-          description: Degrees to horizontal from shoulder/hip midpoints in full-image pixels. atan2(abs(dy),abs(dx)); strictly below configured 30 degrees is horizontal. Null without valid geometry.
+          description: Effective torso angle in degrees to horizontal, computed as min(2D, 3D) from shoulder/hip midpoints in full-image pixels. Standard horizontal falls use <30 degrees; axial falls toward the camera remain fallen below FALL_RECOVERY_ANGLE_DEG (default 60 degrees), or at >=60 degrees when centerDropRatio >= FALL_CENTER_DROP_RATIO (default 0.20). Null without valid geometry.
         aspectRatio:
           type: ["number", "null"]
           exclusiveMinimum: 0
@@ -1061,7 +1061,7 @@ components:
           description: 1 minus torso-center y normalized by full-image height. Torso center is the mean of shoulder and hip midpoints; 2D proxy, not height in meters.
         centerDropRatio:
           type: ["number", "null"]
-          description: Current torso-center y minus median y of the 10 preceding valid poses, divided by their median bbox height in pixels. Positive means downward motion. Default candidate gate >=0.20; baseline frozen during candidate tracking.
+          description: Current torso-center y minus median y of the preceding valid poses, divided by their median bbox height in pixels. Positive means downward motion. Default candidate and non-recovery gate >=0.20 (FALL_CENTER_DROP_RATIO); baseline frozen during candidate tracking.
         motionScore:
           type: ["number", "null"]
           minimum: 0

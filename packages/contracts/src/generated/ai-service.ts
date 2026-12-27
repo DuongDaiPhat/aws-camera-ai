@@ -357,13 +357,13 @@ export interface components {
       confidence?: number | null;
       /** @example fall-rule-evidence-v1 */
       confidencePolicyVersion?: string;
-      /** @description Degrees to horizontal from shoulder/hip midpoints in full-image pixels. atan2(abs(dy),abs(dx)); strictly below configured 30 degrees is horizontal. Null without valid geometry. */
+      /** @description Effective torso angle in degrees to horizontal, computed as min(2D, 3D) from shoulder/hip midpoints in full-image pixels. Standard horizontal falls use <30 degrees; axial falls toward the camera remain fallen below FALL_RECOVERY_ANGLE_DEG (default 60 degrees), or at >=60 degrees when centerDropRatio >= FALL_CENTER_DROP_RATIO (default 0.20). Null without valid geometry. */
       torsoAngleDeg?: number | null;
       /** @description Person bounding-box height/width in full-image pixels; diagnostic in v1, not an extra confirmation gate. */
       aspectRatio?: number | null;
       /** @description 1 minus torso-center y normalized by full-image height. Torso center is the mean of shoulder and hip midpoints; 2D proxy, not height in meters. */
       centerHeight?: number | null;
-      /** @description Current torso-center y minus median y of the 10 preceding valid poses, divided by their median bbox height in pixels. Positive means downward motion. Default candidate gate >=0.20; baseline frozen during candidate tracking. */
+      /** @description Current torso-center y minus median y of the preceding valid poses, divided by their median bbox height in pixels. Positive means downward motion. Default candidate and non-recovery gate >=0.20 (FALL_CENTER_DROP_RATIO); baseline frozen during candidate tracking. */
       centerDropRatio?: number | null;
       /** @description Median displacement of quality-matched full-image landmark pairs divided by frozen baseline bbox height and frame delta seconds, in body-heights/second. Default immobile gate <0.05; both frames must pass torso visibility validation and share at least 4 matched pairs (from the 10 torso/limb landmarks) including at least 1 shared torso landmark (left/right shoulder or hip, MediaPipe 11/12/23/24). Missing/invalid frame gaps return null and reset continuity. */
       motionScore?: number | null;
