@@ -41,14 +41,14 @@ Hệ thống sử dụng mô hình **MediaPipe Pose Landmarker Lite** của Goog
 
 ### 2.1. Nhóm ngưỡng trích xuất Pose & Bộ đệm lịch sử
 
-| Tham số                    | Giá trị trong `config.py` | Giá trị trong `.env` |  Đơn vị  | Vai trò                                                                       |
-| :------------------------- | :-----------------------: | :------------------: | :------: | :---------------------------------------------------------------------------- |
-| `POSE_SAMPLE_FPS`          |             —             |         `5`          |   FPS    | Tần suất lấy mẫu frame gửi từ Frigate sang AI Service ($200\text{ ms/frame}$) |
-| `POSE_MIN_VISIBILITY`      |  `0.30` (cap $\le 0.30$)  |        `0.30`        | $[0, 1]$ | Độ tin cậy tối thiểu để chấp nhận một landmark hợp lệ                         |
-| `POSE_MIN_ASSOCIATION_IOU` |          `0.30`           |        `0.30`        | $[0, 1]$ | Ngưỡng IoU tối thiểu để ghép pose với bounding box của Frigate                |
-| `POSE_ROI_PADDING_RATIO`   |          `0.10`           |        `0.20`        |  Tỷ lệ   | Mở rộng vùng crop quanh bbox người để không cắt mất đầu/tay khi ngã           |
-| `FALL_HISTORY_FRAME_COUNT` |           `10`            |         `5`          |  frame   | Số frame hợp lệ tối thiểu trong bộ đệm trước khi bắt đầu xét ngã              |
-| `FALL_HISTORY_MAX_SECONDS` |           `3.0`           |        `4.0`         |   giây   | Cửa sổ thời gian tối đa của bộ đệm lịch sử làm baseline                       |
+| Tham số                    | Giá trị trong `config.py` | Giá trị trong `.env` |  Đơn vị  | Vai trò                                                                                                                                                                     |
+| :------------------------- | :-----------------------: | :------------------: | :------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSE_SAMPLE_FPS`          |             —             |         `5`          |   FPS    | Tần suất lấy mẫu frame gửi từ Frigate sang AI Service ($200\text{ ms/frame}$)                                                                                               |
+| `POSE_MIN_VISIBILITY`      |  `0.30` (cap $\le 0.30$)  |        `0.30`        | $[0, 1]$ | Độ tin cậy tối thiểu để chấp nhận một landmark hợp lệ                                                                                                                       |
+| `POSE_MIN_ASSOCIATION_IOU` |          `0.30`           |        `0.30`        | $[0, 1]$ | Ngưỡng IoU tối thiểu để ghép pose với bounding box của Frigate (có fallback containment $\ge 0.70$, $\text{IoU} \ge 0.12$ và tâm thân trong bbox cho ngã dọc che thân dưới) |
+| `POSE_ROI_PADDING_RATIO`   |          `0.10`           |        `0.20`        |  Tỷ lệ   | Mở rộng vùng crop quanh bbox người để không cắt mất đầu/tay khi ngã                                                                                                         |
+| `FALL_HISTORY_FRAME_COUNT` |           `10`            |         `5`          |  frame   | Số frame hợp lệ tối thiểu trong bộ đệm trước khi bắt đầu xét ngã                                                                                                            |
+| `FALL_HISTORY_MAX_SECONDS` |           `3.0`           |        `4.0`         |   giây   | Cửa sổ thời gian tối đa của bộ đệm lịch sử làm baseline                                                                                                                     |
 
 ### 2.2. Nhóm ngưỡng Pha 1 — Phát hiện khoảnh khắc ngã (`MONITORING` $\rightarrow$ `CANDIDATE`)
 
@@ -61,14 +61,14 @@ Hệ thống sử dụng mô hình **MediaPipe Pose Landmarker Lite** của Goog
 
 ### 2.3. Nhóm ngưỡng Pha 2 — Xác nhận bất động & Hủy (`CANDIDATE` $\rightarrow$ `CONFIRMED` / `CANCELLED`)
 
-| Tham số                            | Giá trị trong `config.py` | Giá trị trong `.env` |    Đơn vị     | Vai trò                                                                                        |
-| :--------------------------------- | :-----------------------: | :------------------: | :-----------: | :--------------------------------------------------------------------------------------------- |
-| `FALL_IMMOBILITY_SECONDS`          |     `3` (`int >= 1`)      |         `15`         |     giây      | Thời gian bất động liên tục tối thiểu để xác nhận `CONFIRMED` (`int`, khớp `thresholdSeconds`) |
-| `FALL_MOTION_SPEED_THRESHOLD`      |          `0.05`           |        `0.20`        | body-height/s | Tốc độ chuyển động dưới ngưỡng này được coi là "bất động"                                      |
-| `FALL_RECOVERY_ANGLE_DEG`          |          `60.0`           |         `60`         | độ ($^\circ$) | Góc thân $\ge 60^\circ$ $\rightarrow$ người đã đứng dậy (`RECOVERED`)                          |
-| `FALL_MAX_VALID_FRAME_GAP_SECONDS` |          `0.60`           |        `5.00`        |     giây      | Khoảng trống tối đa giữa 2 frame hợp lệ trước khi reset bộ đếm bất động                        |
-| `FALL_MISSING_POSE_GRACE_SECONDS`  |           `5.0`           |         `10`         |     giây      | Thời gian mất pose liên tục tối đa trong `CANDIDATE` trước khi hủy (`MISSING_TIMEOUT`)         |
-| `FALL_CANDIDATE_MAX_SECONDS`       |          `60.0`           |         `60`         |     giây      | Thời gian tối đa giữ trạng thái `CANDIDATE` nếu không xác nhận được                            |
+| Tham số                            | Giá trị trong `config.py` | Giá trị trong `.env` |    Đơn vị     | Vai trò                                                                                                                                                                    |
+| :--------------------------------- | :-----------------------: | :------------------: | :-----------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FALL_IMMOBILITY_SECONDS`          |     `3` (`int >= 1`)      |         `15`         |     giây      | Thời gian bất động liên tục tối thiểu để xác nhận `CONFIRMED` (`int`, khớp `thresholdSeconds`)                                                                             |
+| `FALL_MOTION_SPEED_THRESHOLD`      |          `0.05`           |        `0.20`        | body-height/s | Tốc độ chuyển động dưới ngưỡng này được coi là "bất động"                                                                                                                  |
+| `FALL_RECOVERY_ANGLE_DEG`          |          `60.0`           |         `60`         | độ ($^\circ$) | Góc thân $\ge 60^\circ$ **và** $\text{centerDropRatio} < 0.20$ $\rightarrow$ người đã đứng dậy (`RECOVERED`); đồng thời làm ngưỡng hysteresis ngã dọc 3D trong `CANDIDATE` |
+| `FALL_MAX_VALID_FRAME_GAP_SECONDS` |          `0.60`           |        `5.00`        |     giây      | Khoảng trống tối đa giữa 2 frame hợp lệ trước khi reset bộ đếm bất động                                                                                                    |
+| `FALL_MISSING_POSE_GRACE_SECONDS`  |           `5.0`           |         `10`         |     giây      | Thời gian mất pose liên tục tối đa trong `CANDIDATE` trước khi hủy (`MISSING_TIMEOUT`)                                                                                     |
+| `FALL_CANDIDATE_MAX_SECONDS`       |          `60.0`           |         `60`         |     giây      | Thời gian tối đa giữ trạng thái `CANDIDATE` nếu không xác nhận được                                                                                                        |
 
 ---
 
