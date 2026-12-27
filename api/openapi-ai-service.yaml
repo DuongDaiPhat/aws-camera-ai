@@ -1065,7 +1065,7 @@ components:
         motionScore:
           type: ["number", "null"]
           minimum: 0
-          description: Median displacement of quality-matched full-image landmark pairs divided by frozen baseline bbox height and frame delta seconds, in body-heights/second. Default immobile gate <0.05; require at least 6 pairs including shoulders/hips. Missing/invalid frame gaps return null and reset continuity.
+          description: Median displacement of quality-matched full-image landmark pairs divided by frozen baseline bbox height and frame delta seconds, in body-heights/second. Default immobile gate <0.05; both frames must pass torso visibility validation and share at least 4 matched pairs (from the 10 torso/limb landmarks) including at least 1 shared torso landmark (left/right shoulder or hip, MediaPipe 11/12/23/24). Missing/invalid frame gaps return null and reset continuity.
         immobileSeconds:
           type: number
           minimum: 0

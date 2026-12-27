@@ -365,7 +365,7 @@ export interface components {
       centerHeight?: number | null;
       /** @description Current torso-center y minus median y of the 10 preceding valid poses, divided by their median bbox height in pixels. Positive means downward motion. Default candidate gate >=0.20; baseline frozen during candidate tracking. */
       centerDropRatio?: number | null;
-      /** @description Median displacement of quality-matched full-image landmark pairs divided by frozen baseline bbox height and frame delta seconds, in body-heights/second. Default immobile gate <0.05; require at least 6 pairs including shoulders/hips. Missing/invalid frame gaps return null and reset continuity. */
+      /** @description Median displacement of quality-matched full-image landmark pairs divided by frozen baseline bbox height and frame delta seconds, in body-heights/second. Default immobile gate <0.05; both frames must pass torso visibility validation and share at least 4 matched pairs (from the 10 torso/limb landmarks) including at least 1 shared torso landmark (left/right shoulder or hip, MediaPipe 11/12/23/24). Missing/invalid frame gaps return null and reset continuity. */
       motionScore?: number | null;
       /** @description Continuously observed abnormal and immobile interval; resets on movement, missing pose or invalid gap. Confirmation requires strictly greater than thresholdSeconds, never wall-clock time through a blind interval. */
       immobileSeconds?: number;
