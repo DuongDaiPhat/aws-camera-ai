@@ -773,7 +773,8 @@ class SenderTests(unittest.TestCase):
         self.delivery["message"] = (
             f"{PREFIX} CẢNH BÁO: Người lạ\n"
             "Ảnh bằng chứng của sự kiện:\n"
-            "https://evidence.example.test/snap.jpg?signed=1"
+            "https://evidence.example.test/snap.jpg?signed=1\n"
+            "- Liên kết ảnh hết hạn: 16:53:00 22/11/2026 (Asia/Ho_Chi_Minh)"
         )
         with (
             patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}),
