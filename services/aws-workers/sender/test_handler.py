@@ -1212,7 +1212,7 @@ class TransportTests(unittest.TestCase):
     def test_non_ses_connect_timeout_retries_once_then_logs_warning(self):
         context = MagicMock()
         context.get_remaining_time_in_millis.return_value = 30_000
-        lease = datetime(2099, 1, 1, tzinfo=handler.UTC)
+        lease = handler.datetime(2099, 1, 1, tzinfo=handler.UTC)
         send = MagicMock(
             side_effect=[
                 handler.ConnectTimeoutError(endpoint_url="https://sns.example"),
@@ -1270,10 +1270,16 @@ class TransportTests(unittest.TestCase):
             "staging",
             allow_image=False,
         )
-        text_no_img = raw_no_img.decode("utf-8", errors="replace")
-        self.assertIn("multipart/alternative", text_no_img)
-        self.assertNotIn("multipart/related", text_no_img)
-        self.assertIn("overflow-wrap:anywhere;word-break:break-word;", text_no_img)
+        import email as email_pkg
+
+        msg_no_img = email_pkg.message_from_bytes(raw_no_img)
+        self.assertEqual(msg_no_img.get_content_type(), "multipart/alternative")
+        html_no_img = next(
+            p.get_payload(decode=True).decode("utf-8")
+            for p in msg_no_img.walk()
+            if p.get_content_type() == "text/html"
+        )
+        self.assertIn("overflow-wrap:anywhere;word-break:break-word;", html_no_img)
 
         with patch.object(handler, "_fetch_evidence_image", return_value=(b"\xff\xd8\xff", "jpeg")):
             raw_with_img = handler._build_ses_raw_email(
@@ -1284,6 +1290,11 @@ class TransportTests(unittest.TestCase):
                 "staging",
                 allow_image=True,
             )
-        text_with_img = raw_with_img.decode("utf-8", errors="replace")
-        self.assertIn("multipart/related", text_with_img)
-        self.assertIn('width="532"', text_with_img)
+        msg_with_img = email_pkg.message_from_bytes(raw_with_img)
+        self.assertEqual(msg_with_img.get_content_type(), "multipart/related")
+        html_with_img = next(
+            p.get_payload(decode=True).decode("utf-8")
+            for p in msg_with_img.walk()
+            if p.get_content_type() == "text/html"
+        )
+        self.assertIn('width="532"', html_with_img)
