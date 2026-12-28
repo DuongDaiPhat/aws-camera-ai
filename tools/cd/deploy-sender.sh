@@ -34,7 +34,7 @@ read -r runtime architecture handler timeout memory ses_from < <(
     --query '[Runtime, Architectures[0], Handler, Timeout, MemorySize, Environment.Variables.SES_FROM_EMAIL]' --output text
 )
 if [ -n "$ses_from" ] && [ "$ses_from" != "None" ]; then
-  if [ "${timeout:-0}" -lt 45 ] || [ "${memory:-0}" -lt 256 ]; then
+  if ! [[ "${timeout:-}" =~ ^[0-9]+$ && "${memory:-}" =~ ^[0-9]+$ ]] || [ "$timeout" -lt 45 ] || [ "$memory" -lt 256 ]; then
     echo "Error: $function_name has SES_FROM_EMAIL set, requiring Timeout >= 45 (got ${timeout:-0}) and MemorySize >= 256 (got ${memory:-0})." >&2
     exit 1
   fi

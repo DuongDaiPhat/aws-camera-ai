@@ -24,7 +24,12 @@ aws() {
     's3 cp') cp "$MOCK_ARTIFACTS/${3##*/}" "$4" ;;
     'lambda get-function-configuration')
       if [[ "$*" == *Runtime* ]]; then
-        printf '%s\tx86_64\t%s\n' "${MOCK_RUNTIME:-python3.12}" "${MOCK_HANDLER:-handler.lambda_handler}"
+        printf '%s\tx86_64\t%s\t%s\t%s\t%s\n' \
+          "${MOCK_RUNTIME:-python3.12}" \
+          "${MOCK_HANDLER:-handler.lambda_handler}" \
+          "${MOCK_TIMEOUT:-30}" \
+          "${MOCK_MEMORY:-128}" \
+          "${MOCK_SES_FROM:-None}"
       else
         printf '%s\thandler.lambda_handler\n' "${MOCK_CODE:-$MOCK_DIGEST}"
       fi
@@ -112,6 +117,15 @@ assert_no_call 'lambda publish-version'
 
 reset_calls
 MOCK_VERSION=99 run_failure
+grep -q 'lambda update-alias.*--function-version 43' "$MOCK_CALLS"
+
+reset_calls
+MOCK_SES_FROM='Argus AI <alerts@example.com>' MOCK_TIMEOUT=30 MOCK_MEMORY=256 run_failure
+MOCK_SES_FROM='Argus AI <alerts@example.com>' MOCK_TIMEOUT=45 MOCK_MEMORY=128 run_failure
+assert_no_call 'lambda update-function-code'
+
+reset_calls
+MOCK_SES_FROM='Argus AI <alerts@example.com>' MOCK_TIMEOUT=45 MOCK_MEMORY=256 bash "$deploy_script"
 grep -q 'lambda update-alias.*--function-version 43' "$MOCK_CALLS"
 
 reset_calls
