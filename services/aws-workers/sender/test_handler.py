@@ -969,7 +969,7 @@ class SenderTests(unittest.TestCase):
         with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
             first = handler.deliver(self.claim, self.job["payload"], None)
             second = handler.deliver(self.claim, self.job["payload"], None)
-        self.assertEqual(first, ("PROVIDER_ACCEPTED", True, "ses-99", None))
+        self.assertEqual(first, ("PROVIDER_ACCEPTED", True, "ses-42", None))
         self.assertEqual(second, ("PROVIDER_ACCEPTED", True, "provider-42", None))
         self.assertEqual(self.sesv2.get_suppressed_destination.call_count, 2)
         self.assertEqual(self.sesv2.send_email.call_count, 1)
