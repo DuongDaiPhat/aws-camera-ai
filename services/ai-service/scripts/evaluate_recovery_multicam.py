@@ -13,6 +13,7 @@ import argparse
 import gzip
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -36,6 +37,27 @@ from app.services.pose_geometry import (  # noqa: E402
 )
 
 VIDEO_EXTENSIONS = (".avi", ".mp4", ".mov", ".mkv")
+MULTICAM_CACHE_SCHEMA_VERSION = "multicam-pose-cache-v2"
+
+
+def _safe_round(value: float, digits: int) -> float | None:
+    return round(value, digits) if math.isfinite(value) else None
+
+
+def _restore_float(value: float | int | None) -> float:
+    return float("nan") if value is None else float(value)
+
+
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid positive integer value: {raw!r} (must be an integer >= 1)"
+        ) from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"value must be >= 1, got {value}")
+    return value
 
 
 @contextmanager
@@ -68,28 +90,142 @@ def discover_multicam_videos(dataset_dir: Path) -> list[Path]:
     return videos
 
 
-def extract_or_load_cache(
-    dataset_dir: Path | None,
+def _load_existing_cache(cache_path: Path, limit: int | None) -> list[dict]:
+    """Load and validate an existing .json.gz cache without modifying the file."""
+    print(f"Loading existing cache: {cache_path}", flush=True)
+    with gzip.open(cache_path, "rt", encoding="utf-8") as gz:
+        data = json.load(gz)
+    schema_version = data.get("schemaVersion")
+    if schema_version != MULTICAM_CACHE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Incompatible cache schemaVersion={schema_version!r} in {cache_path} "
+            f"(expected {MULTICAM_CACHE_SCHEMA_VERSION!r}). "
+            "Delete the stale cache or rerun with --force-extract and --dataset."
+        )
+    clips = data["clips"]
+    if limit is not None:
+        selected = clips[:limit]
+        print(
+            f"WARNING: --limit={limit} active; using {len(selected)}/{len(clips)} clips "
+            f"in-memory (cache file {cache_path} left untouched).",
+            flush=True,
+        )
+        return selected
+    return clips
+
+
+def _extract_single_video(
+    video_path: Path,
+    dataset_dir: Path,
+    estimator: PoseEstimator,
+    sample_fps: float,
+) -> tuple[dict | None, dict | None]:
+    """Extract 5 FPS keypoints from one video file. Returns (clip_dict, error_dict)."""
+    rel_id = str(video_path.relative_to(dataset_dir)).replace("\\", "/")
+    capture = cv2.VideoCapture(str(video_path))
+    if not capture.isOpened():
+        return None, {"clipId": rel_id, "error": "Cannot decode video"}
+
+    fps = float(capture.get(cv2.CAP_PROP_FPS))
+    count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+    if not np.isfinite(fps) or fps <= 0 or count <= 0:
+        capture.release()
+        return None, {"clipId": rel_id, "error": f"Invalid timing ({fps=}, {count=})"}
+
+    samples: list[dict] = []
+    next_sample = 0.0
+    index = 0
+    width, height = 0, 0
+    try:
+        while True:
+            ok, image = capture.read()
+            if not ok:
+                break
+            index += 1
+            seconds = (index - 1) / fps
+            if seconds + 1e-6 < next_sample:
+                continue
+            next_sample += 1.0 / sample_fps
+
+            frame_h, frame_w = image.shape[:2]
+            width, height = frame_w, frame_h
+            keypoints, _geom, available, reason = estimator.estimate(image, None)
+            kp_compact = (
+                [
+                    [
+                        _safe_round(kp.x, 5),
+                        _safe_round(kp.y, 5),
+                        _safe_round(kp.z, 5),
+                        _safe_round(kp.visibility, 4),
+                    ]
+                    for kp in keypoints
+                ]
+                if keypoints is not None
+                else None
+            )
+            samples.append(
+                {
+                    "frameIndex": index,
+                    "timestampS": round(seconds, 4),
+                    "poseAvailable": bool(available),
+                    "reason": reason,
+                    "keypoints": kp_compact,
+                }
+            )
+    finally:
+        capture.release()
+
+    return (
+        {
+            "clipId": rel_id,
+            "fps": round(fps, 4),
+            "frameCount": index,
+            "width": width,
+            "height": height,
+            "durationSeconds": round(index / fps, 3),
+            "samples": samples,
+        },
+        None,
+    )
+
+
+def _write_cache_atomically(
     cache_path: Path,
+    sample_fps: float,
+    cached_clips: list[dict],
+    errors: list[dict],
+) -> None:
+    """Write full extracted cache atomically via temporary file replacement."""
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schemaVersion": MULTICAM_CACHE_SCHEMA_VERSION,
+        "createdAt": datetime.now(UTC).isoformat(),
+        "sampleFps": sample_fps,
+        "totalClips": len(cached_clips),
+        "errors": errors,
+        "clips": cached_clips,
+    }
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    tmp_path = cache_path.with_name(f"{cache_path.name}.tmp")
+    try:
+        with gzip.open(tmp_path, "wt", encoding="utf-8") as gz:
+            gz.write(raw_json)
+        tmp_path.replace(cache_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+    size_mb = cache_path.stat().st_size / (1024 * 1024)
+    print(f"Saved cache: {cache_path} ({size_mb:.2f} MB, {len(cached_clips)} clips)", flush=True)
+
+
+def _extract_videos(
+    videos: list[Path],
+    dataset_dir: Path,
     model_path: Path | None,
     sample_fps: float,
-    limit: int | None,
-) -> list[dict]:
-    """Load existing .json.gz cache or extract 5 FPS keypoints from videos."""
-    if cache_path.exists():
-        print(f"Loading existing cache: {cache_path}", flush=True)
-        with gzip.open(cache_path, "rt", encoding="utf-8") as gz:
-            data = json.load(gz)
-        clips = data["clips"]
-        return clips[:limit] if limit else clips
-
-    if dataset_dir is None:
-        raise ValueError("--dataset is required when --cache does not exist yet")
-
-    videos = discover_multicam_videos(dataset_dir)
-    if limit:
-        videos = videos[:limit]
-
+) -> tuple[list[dict], list[dict]]:
+    """Run PoseEstimator over all selected videos and collect (clips, errors)."""
     estimator = PoseEstimator(model_path)
     started = time.perf_counter()
     cached_clips: list[dict] = []
@@ -98,77 +234,17 @@ def extract_or_load_cache(
     try:
         total = len(videos)
         for i, video_path in enumerate(videos, start=1):
-            rel_id = str(video_path.relative_to(dataset_dir)).replace("\\", "/")
-            capture = cv2.VideoCapture(str(video_path))
-            if not capture.isOpened():
-                errors.append({"clipId": rel_id, "error": "Cannot decode video"})
+            clip, err = _extract_single_video(video_path, dataset_dir, estimator, sample_fps)
+            if err is not None:
+                errors.append(err)
                 continue
-
-            fps = float(capture.get(cv2.CAP_PROP_FPS))
-            count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
-            if not np.isfinite(fps) or fps <= 0 or count <= 0:
-                capture.release()
-                errors.append({"clipId": rel_id, "error": f"Invalid timing ({fps=}, {count=})"})
-                continue
-
-            samples: list[dict] = []
-            next_sample = 0.0
-            index = 0
-            width, height = 0, 0
-            try:
-                while True:
-                    ok, image = capture.read()
-                    if not ok:
-                        break
-                    index += 1
-                    seconds = (index - 1) / fps
-                    if seconds + 1e-6 < next_sample:
-                        continue
-                    next_sample += 1.0 / sample_fps
-
-                    frame_h, frame_w = image.shape[:2]
-                    width, height = frame_w, frame_h
-                    keypoints, _geom, available, reason = estimator.estimate(image, None)
-                    kp_compact = (
-                        [
-                            [
-                                round(kp.x, 5),
-                                round(kp.y, 5),
-                                round(kp.z, 5),
-                                round(kp.visibility, 4),
-                            ]
-                            for kp in keypoints
-                        ]
-                        if keypoints is not None
-                        else None
-                    )
-                    samples.append(
-                        {
-                            "frameIndex": index,
-                            "timestampS": round(seconds, 4),
-                            "poseAvailable": bool(available),
-                            "reason": reason,
-                            "keypoints": kp_compact,
-                        }
-                    )
-            finally:
-                capture.release()
-
-            cached_clips.append(
-                {
-                    "clipId": rel_id,
-                    "fps": round(fps, 4),
-                    "frameCount": index,
-                    "width": width,
-                    "height": height,
-                    "durationSeconds": round(index / fps, 3),
-                    "samples": samples,
-                }
-            )
+            if clip is not None:
+                cached_clips.append(clip)
 
             if i % 10 == 0 or i == total:
                 elapsed = time.perf_counter() - started
                 eta = (elapsed / i) * (total - i)
+                rel_id = clip["clipId"] if clip is not None else video_path.name
                 print(
                     f"[{i}/{total}] {rel_id} | elapsed={elapsed:.1f}s | eta={eta:.1f}s",
                     flush=True,
@@ -176,20 +252,63 @@ def extract_or_load_cache(
     finally:
         estimator.close()
 
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "schemaVersion": "multicam-pose-cache-v1",
-        "createdAt": datetime.now(UTC).isoformat(),
-        "sampleFps": sample_fps,
-        "totalClips": len(cached_clips),
-        "errors": errors,
-        "clips": cached_clips,
-    }
-    with gzip.open(cache_path, "wt", encoding="utf-8") as gz:
-        gz.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    return cached_clips, errors
 
-    size_mb = cache_path.stat().st_size / (1024 * 1024)
-    print(f"Saved cache: {cache_path} ({size_mb:.2f} MB, {len(cached_clips)} clips)", flush=True)
+
+def extract_or_load_cache(
+    dataset_dir: Path | None,
+    cache_path: Path,
+    model_path: Path | None,
+    sample_fps: float,
+    limit: int | None,
+    force_extract: bool = False,
+) -> list[dict]:
+    """Load existing .json.gz cache or extract 5 FPS keypoints from videos."""
+    if limit is not None and limit < 1:
+        raise ValueError(f"limit must be >= 1, got {limit}")
+
+    if cache_path.exists() and not force_extract:
+        return _load_existing_cache(cache_path, limit)
+
+    if dataset_dir is None:
+        raise ValueError(
+            "--dataset is required when --cache does not exist yet or --force-extract is set"
+        )
+
+    videos = discover_multicam_videos(dataset_dir)
+    if limit is not None:
+        videos = videos[:limit]
+        print(
+            f"WARNING: --limit={limit} active; extracting {len(videos)} clip(s) in-memory only — "
+            f"cache file {cache_path} will NOT be written or overwritten.",
+            flush=True,
+        )
+
+    cached_clips, errors = _extract_videos(videos, dataset_dir, model_path, sample_fps)
+
+    if not cached_clips:
+        raise RuntimeError(f"No clips extracted ({len(errors)} error(s)); cache was not written")
+
+    if limit is not None:
+        if errors:
+            print(
+                f"WARNING: {len(errors)} video(s) failed during --limit={limit} extraction.",
+                flush=True,
+            )
+        print(
+            f"WARNING: Skipping cache write to {cache_path} because --limit={limit} was set "
+            f"(kept {len(cached_clips)} extracted clip(s) in-memory only).",
+            flush=True,
+        )
+        return cached_clips
+
+    if errors and cache_path.exists():
+        raise RuntimeError(
+            f"{len(errors)} video(s) failed; existing cache {cache_path} was kept. "
+            "Fix the errors or use a new --cache path."
+        )
+
+    _write_cache_atomically(cache_path, sample_fps, cached_clips, errors)
     return cached_clips
 
 
@@ -203,7 +322,7 @@ def estimate_bbox_size_from_keypoints(
         if kp.visibility >= min_vis and 0.0 <= kp.x <= 1.0 and 0.0 <= kp.y <= 1.0
     ]
     if len(pts) < 2:
-        pts = [(kp.x, kp.y) for kp in kps]
+        pts = [(kp.x, kp.y) for kp in kps if math.isfinite(kp.x) and math.isfinite(kp.y)]
     if len(pts) < 2:
         return 1.0, 1.0
     xs = [p[0] for p in pts]
@@ -214,7 +333,7 @@ def estimate_bbox_size_from_keypoints(
 
 
 def evaluate_recovery_angle(
-    clips: list[dict], recovery_angle_deg: float, immobility_seconds: float
+    clips: list[dict], recovery_angle_deg: float, immobility_seconds: int
 ) -> dict:
     """Replay all clips at a given FALL_RECOVERY_ANGLE_DEG and collect recovery stats."""
     base_time = datetime(2026, 10, 19, tzinfo=UTC)
@@ -261,7 +380,12 @@ def evaluate_recovery_angle(
                     res = tracker.evaluate_frame(ts, frame_id, None, None, False, s["reason"])
                 else:
                     kps = [
-                        NormalizedKeypoint(x=kp[0], y=kp[1], z=kp[2], visibility=kp[3])
+                        NormalizedKeypoint(
+                            x=_restore_float(kp[0]),
+                            y=_restore_float(kp[1]),
+                            z=_restore_float(kp[2]),
+                            visibility=_restore_float(kp[3]),
+                        )
                         for kp in raw_kps
                     ]
                     bbox_w, bbox_h = estimate_bbox_size_from_keypoints(kps, min_vis)
@@ -357,12 +481,33 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True, help="Output directory")
     parser.add_argument("--model", type=Path, help="Optional path to pose_landmarker_lite.task")
     parser.add_argument("--sample-fps", type=float, default=5.0)
-    parser.add_argument("--immobility-seconds", type=float, default=3.0)
-    parser.add_argument("--limit", type=int)
+    parser.add_argument(
+        "--immobility-seconds",
+        type=_positive_int,
+        default=3,
+        help="Integer immobility seconds >= 1 matching FALL_IMMOBILITY_SECONDS (default: 3)",
+    )
+    parser.add_argument(
+        "--force-extract",
+        action="store_true",
+        help="Ignore existing --cache and re-extract poses from --dataset",
+    )
+    parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        help="Optional positive integer limit on clips (in-memory only; never writes/overwrites --cache)",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.WARNING)
-    clips = extract_or_load_cache(args.dataset, args.cache, args.model, args.sample_fps, args.limit)
+    clips = extract_or_load_cache(
+        args.dataset,
+        args.cache,
+        args.model,
+        args.sample_fps,
+        args.limit,
+        force_extract=args.force_extract,
+    )
 
     angles = [40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0]
     rows = [evaluate_recovery_angle(clips, angle, args.immobility_seconds) for angle in angles]

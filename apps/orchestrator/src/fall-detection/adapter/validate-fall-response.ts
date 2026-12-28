@@ -39,10 +39,30 @@ function validConfirmationTime(data: Record<string, unknown>, threshold: number)
   );
 }
 
+function hasFallenPosture(
+  data: Record<string, unknown>,
+  recoveryAngleDeg: number,
+  centerDropThreshold: number,
+): boolean {
+  if (!finiteRange(data.torsoAngleDeg, 0, 90)) return false;
+  if (data.torsoAngleDeg < recoveryAngleDeg) return true;
+  if (
+    typeof centerDropThreshold !== 'number' ||
+    !Number.isFinite(centerDropThreshold) ||
+    centerDropThreshold <= 0 ||
+    centerDropThreshold > 1
+  ) {
+    return false;
+  }
+  // Matches FallTracker._is_recovered_posture: angle >= recoveryAngleDeg is still fallen when center drop >= threshold.
+  return finiteRange(data.centerDropRatio, centerDropThreshold, Number.MAX_VALUE);
+}
+
 function validConfirmation(
   data: Record<string, unknown>,
   threshold: number,
   recoveryAngleDeg: number,
+  centerDropThreshold: number,
 ): boolean {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   return (
@@ -53,8 +73,7 @@ function validConfirmation(
     finiteRange(data.immobileSeconds, threshold, Number.MAX_VALUE) &&
     data.immobileSeconds > threshold &&
     data.thresholdSeconds === threshold &&
-    finiteRange(data.torsoAngleDeg, 0, recoveryAngleDeg) &&
-    data.torsoAngleDeg < recoveryAngleDeg &&
+    hasFallenPosture(data, recoveryAngleDeg, centerDropThreshold) &&
     finiteRange(data.confidence, 0, 1) &&
     validConfirmationTime(data, threshold)
   );
@@ -66,6 +85,7 @@ export function isValidFallResponse(
   request: FrameIdentity,
   thresholdSeconds = 3,
   recoveryAngleDeg = 60,
+  centerDropThreshold = 0.2,
 ): value is FallResponse {
   if (!value || typeof value !== 'object') return false;
   const data = value as Record<string, unknown>;
@@ -79,5 +99,8 @@ export function isValidFallResponse(
     !isTimestamp(data.processedAt)
   )
     return false;
-  return data.state !== 'CONFIRMED' || validConfirmation(data, thresholdSeconds, recoveryAngleDeg);
+  return (
+    data.state !== 'CONFIRMED' ||
+    validConfirmation(data, thresholdSeconds, recoveryAngleDeg, centerDropThreshold)
+  );
 }

@@ -318,4 +318,76 @@ describe('FallIncidentCoordinator', () => {
     expect(mockFallIncidentRepository.createConfirmedIncident).toHaveBeenCalledTimes(1);
     expect(mockAiResultsService.submit).toHaveBeenCalledTimes(1);
   });
+
+  it('creates incident for CONFIRMED narrow-crop axial fall (torsoAngleDeg=62.24, centerDropRatio=0.4348)', async () => {
+    const context = createContext();
+    const axialNarrowCropResponse: FallResponse = {
+      trackId: 'track-1',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-abc',
+      frameId: 'frame-100',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      state: 'CONFIRMED',
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 62.24,
+      aspectRatio: 0.8,
+      centerHeight: 0.45,
+      centerDropRatio: 0.4348,
+      motionScore: 0.0,
+      confidence: 1.0,
+      confidencePolicyVersion: 'fall-rule-evidence-v1',
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    mockPoseInferenceAdapter.evaluateFall.mockResolvedValue(axialNarrowCropResponse);
+
+    await coordinator.processFrame(context);
+
+    expect(mockFallIncidentRepository.createConfirmedIncident).toHaveBeenCalledTimes(1);
+    expect(mockAiResultsService.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects CONFIRMED response when person has stood back up (torsoAngleDeg >= 60 and centerDropRatio < 0.20)', async () => {
+    const context = createContext();
+    const recoveredResponse: FallResponse = {
+      trackId: 'track-1',
+      cameraSlug: 'cam-livingroom',
+      sourceSessionId: 'sess-abc',
+      frameId: 'frame-100',
+      observedAt: '2026-10-11T10:00:00.000Z',
+      poseAvailable: true,
+      state: 'CONFIRMED',
+      reason: 'IMMOBILE_CONFIRMED',
+      episodeId: '22222222-2222-4222-8222-222222222222',
+      candidateStartedAt: '2026-10-11T09:59:56.000Z',
+      confirmedAt: '2026-10-11T10:00:00.000Z',
+      immobileSeconds: 3.2,
+      thresholdSeconds: 3,
+      torsoAngleDeg: 62.24,
+      aspectRatio: 2.0,
+      centerHeight: 0.7,
+      centerDropRatio: 0.1,
+      motionScore: 0.0,
+      confidence: 1.0,
+      confidencePolicyVersion: 'fall-rule-evidence-v1',
+      modelVersion: 'pose-landmarker-lite-v1',
+      processedAt: '2026-10-11T10:00:00.100Z',
+      error: null,
+    };
+
+    mockPoseInferenceAdapter.evaluateFall.mockResolvedValue(recoveredResponse);
+
+    await coordinator.processFrame(context);
+
+    expect(mockFallIncidentRepository.createConfirmedIncident).not.toHaveBeenCalled();
+    expect(mockAiResultsService.submit).not.toHaveBeenCalled();
+  });
 });

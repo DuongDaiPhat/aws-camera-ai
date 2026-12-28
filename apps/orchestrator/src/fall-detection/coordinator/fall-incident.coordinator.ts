@@ -12,6 +12,7 @@ import { FallIncidentRepository } from '../repository/fall-incident.repository';
 
 const DEFAULT_FALL_IMMOBILITY_SECONDS = 3;
 const DEFAULT_FALL_RECOVERY_ANGLE_DEG = 60;
+const DEFAULT_FALL_CENTER_DROP_RATIO = 0.2;
 
 export interface ProcessFrameContext {
   cameraId: string;
@@ -28,6 +29,7 @@ export class FallIncidentCoordinator {
   private readonly logger = new Logger(FallIncidentCoordinator.name);
   private readonly fallImmobilitySeconds: number;
   private readonly fallRecoveryAngleDeg: number;
+  private readonly fallCenterDropRatio: number;
 
   constructor(
     private readonly configService: ConfigService,
@@ -53,6 +55,16 @@ export class FallIncidentCoordinator {
       Number.isFinite(rawRecoveryAngle) && rawRecoveryAngle > 0 && rawRecoveryAngle <= 90
         ? rawRecoveryAngle
         : DEFAULT_FALL_RECOVERY_ANGLE_DEG;
+    const rawCenterDropRatio = Number(
+      this.configService.get<string | number>(
+        'FALL_CENTER_DROP_RATIO',
+        DEFAULT_FALL_CENTER_DROP_RATIO,
+      ),
+    );
+    this.fallCenterDropRatio =
+      Number.isFinite(rawCenterDropRatio) && rawCenterDropRatio > 0 && rawCenterDropRatio <= 1
+        ? rawCenterDropRatio
+        : DEFAULT_FALL_CENTER_DROP_RATIO;
   }
 
   /**
@@ -105,6 +117,7 @@ export class FallIncidentCoordinator {
         },
         this.fallImmobilitySeconds,
         this.fallRecoveryAngleDeg,
+        this.fallCenterDropRatio,
       )
     ) {
       return;

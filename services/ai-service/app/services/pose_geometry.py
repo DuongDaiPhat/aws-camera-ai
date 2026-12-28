@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,41 @@ KEY_LANDMARK_PAIRS = (
 )
 
 
+def _is_visible(kp: Any, min_visibility: float) -> bool:
+    return math.isfinite(kp.visibility) and kp.visibility >= min_visibility
+
+
+def has_valid_torso_visibility(keypoints: Sequence[Any], min_visibility: float) -> bool:
+    """Kiem tra visibility hop le cua khung than tren (vai 11/12, hong 23/24).
+
+    Ho tro ca MediaPipe landmark objects va NormalizedKeypoint (duck-typed .visibility).
+    Hop le khi thoa it nhat 1 dieu kien:
+    - Ca ben trai (vai 11 & hong 23) visible.
+    - Ca ben phai (vai 12 & hong 24) visible.
+    - Ca 2 vai visible va it nhat 1 hong visible.
+    - Ca 2 hong visible va it nhat 1 vai visible.
+    """
+    if len(keypoints) <= max(LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP):
+        return False
+
+    ls = _is_visible(keypoints[LEFT_SHOULDER], min_visibility)
+    rs = _is_visible(keypoints[RIGHT_SHOULDER], min_visibility)
+    lh = _is_visible(keypoints[LEFT_HIP], min_visibility)
+    rh = _is_visible(keypoints[RIGHT_HIP], min_visibility)
+
+    has_left_pair = ls and lh
+    has_right_pair = rs and rh
+    has_both_shoulders = ls and rs
+    has_both_hips = lh and rh
+
+    return (
+        has_left_pair
+        or has_right_pair
+        or (has_both_shoulders and (lh or rh))
+        or (has_both_hips and (ls or rs))
+    )
+
+
 def calculate_torso_angle(
     shoulder_mid: PixelPoint,
     hip_mid: PixelPoint,
@@ -104,7 +140,7 @@ def calculate_pose_geometry(
 
     Yeu cau bat buoc:
     - Du 33 landmarks.
-    - Hai vai (11, 12) va hai hong (23, 24) co visibility >= min_visibility.
+    - Khung than tren thoa `has_valid_torso_visibility(keypoints, min_visibility)`.
     """
     if (
         len(keypoints) < 33
@@ -121,45 +157,12 @@ def calculate_pose_geometry(
     ):
         return None
 
-    # Phải nhìn thấy ít nhất 1 vai và 1 hông (đặc biệt khi ngã dọc/nằm nghiêng 1 bên bị che khuất)
-    has_left_pair = (
-        keypoints[LEFT_SHOULDER].visibility >= min_visibility
-        and keypoints[LEFT_HIP].visibility >= min_visibility
-    )
-    has_right_pair = (
-        keypoints[RIGHT_SHOULDER].visibility >= min_visibility
-        and keypoints[RIGHT_HIP].visibility >= min_visibility
-    )
-    has_both_shoulders = (
-        keypoints[LEFT_SHOULDER].visibility >= min_visibility
-        and keypoints[RIGHT_SHOULDER].visibility >= min_visibility
-    )
-    has_both_hips = (
-        keypoints[LEFT_HIP].visibility >= min_visibility
-        and keypoints[RIGHT_HIP].visibility >= min_visibility
-    )
-
-    if not (
-        (has_left_pair or has_right_pair)
-        or (
-            has_both_shoulders
-            and (
-                keypoints[LEFT_HIP].visibility >= min_visibility
-                or keypoints[RIGHT_HIP].visibility >= min_visibility
-            )
-        )
-        or (
-            has_both_hips
-            and (
-                keypoints[LEFT_SHOULDER].visibility >= min_visibility
-                or keypoints[RIGHT_SHOULDER].visibility >= min_visibility
-            )
-        )
-    ):
+    # Phải nhìn thấy ít nhất 1 cặp cùng bên hoặc đủ 2 vai/2 hông kèm khớp đối diện
+    if not has_valid_torso_visibility(keypoints, min_visibility):
         return None
 
     # Tinh so keypoints dat visibility
-    detected_count = sum(1 for kp in keypoints if kp.visibility >= min_visibility)
+    detected_count = sum(1 for kp in keypoints if _is_visible(kp, min_visibility))
 
     # Chuyen vai va hong sang pixel anh goc
     s_left = PixelPoint(
@@ -180,25 +183,30 @@ def calculate_pose_geometry(
     )
 
     # Uu tien trung diem neu ca 2 ben deu ro, hoac fallback ve ben nhin ro nhat khi nga doc bi che
-    if (
-        keypoints[LEFT_SHOULDER].visibility >= min_visibility
-        and keypoints[RIGHT_SHOULDER].visibility >= min_visibility
-    ):
+    ls_vis = _is_visible(keypoints[LEFT_SHOULDER], min_visibility)
+    rs_vis = _is_visible(keypoints[RIGHT_SHOULDER], min_visibility)
+    lh_vis = _is_visible(keypoints[LEFT_HIP], min_visibility)
+    rh_vis = _is_visible(keypoints[RIGHT_HIP], min_visibility)
+
+    if ls_vis and rs_vis:
         s_mid = PixelPoint((s_left.x + s_right.x) / 2.0, (s_left.y + s_right.y) / 2.0)
-    elif keypoints[LEFT_SHOULDER].visibility >= min_visibility:
+        s_z_raw = (keypoints[LEFT_SHOULDER].z + keypoints[RIGHT_SHOULDER].z) / 2.0
+    elif ls_vis:
         s_mid = s_left
+        s_z_raw = keypoints[LEFT_SHOULDER].z
     else:
         s_mid = s_right
+        s_z_raw = keypoints[RIGHT_SHOULDER].z
 
-    if (
-        keypoints[LEFT_HIP].visibility >= min_visibility
-        and keypoints[RIGHT_HIP].visibility >= min_visibility
-    ):
+    if lh_vis and rh_vis:
         h_mid = PixelPoint((h_left.x + h_right.x) / 2.0, (h_left.y + h_right.y) / 2.0)
-    elif keypoints[LEFT_HIP].visibility >= min_visibility:
+        h_z_raw = (keypoints[LEFT_HIP].z + keypoints[RIGHT_HIP].z) / 2.0
+    elif lh_vis:
         h_mid = h_left
+        h_z_raw = keypoints[LEFT_HIP].z
     else:
         h_mid = h_right
+        h_z_raw = keypoints[RIGHT_HIP].z
 
     torso_len_px = math.hypot(s_mid.x - h_mid.x, s_mid.y - h_mid.y)
     if torso_len_px <= 1e-6:
@@ -207,13 +215,19 @@ def calculate_pose_geometry(
     torso_angle = calculate_torso_angle(s_mid, h_mid)
 
     # Tinh goc than trong khong gian 3D (truc chieu sau Z)
-    s_z = (keypoints[LEFT_SHOULDER].z + keypoints[RIGHT_SHOULDER].z) / 2.0 * image_width
-    h_z = (keypoints[LEFT_HIP].z + keypoints[RIGHT_HIP].z) / 2.0 * image_width
-    vx_2d = abs(s_mid.x - h_mid.x)
-    vy_2d = abs(s_mid.y - h_mid.y)
-    vz = abs(s_z - h_z)
-    v_horiz_3d = math.sqrt(vx_2d**2 + vz**2)
-    torso_angle_3d = round(math.degrees(math.atan2(vy_2d, max(1.0, v_horiz_3d))), 2)
+    s_z = s_z_raw * image_width
+    h_z = h_z_raw * image_width
+    if math.isfinite(s_z) and math.isfinite(h_z):
+        vx_2d = abs(s_mid.x - h_mid.x)
+        vy_2d = abs(s_mid.y - h_mid.y)
+        vz = abs(s_z - h_z)
+        if math.isfinite(vz):
+            v_horiz_3d = math.hypot(vx_2d, vz)
+            torso_angle_3d = round(math.degrees(math.atan2(vy_2d, max(1.0, v_horiz_3d))), 2)
+        else:
+            torso_angle_3d = round(torso_angle, 2)
+    else:
+        torso_angle_3d = round(torso_angle, 2)
 
     # Trong tam dai dien than C = (S + H) / 2
     c_y_px = (s_mid.y + h_mid.y) / 2.0
@@ -264,6 +278,25 @@ def calculate_center_drop_ratio(
     return drop_ratio
 
 
+def _pairwise_displacement(
+    kp_cur: NormalizedKeypoint,
+    kp_prev: NormalizedKeypoint,
+    image_width: int,
+    image_height: int,
+    min_visibility: float,
+) -> float | None:
+    if not (_is_visible(kp_cur, min_visibility) and _is_visible(kp_prev, min_visibility)):
+        return None
+    if not all(math.isfinite(v) for v in (kp_cur.x, kp_cur.y, kp_prev.x, kp_prev.y)):
+        return None
+    dx = (kp_cur.x - kp_prev.x) * image_width
+    dy = (kp_cur.y - kp_prev.y) * image_height
+    if not (math.isfinite(dx) and math.isfinite(dy)):
+        return None
+    dist = math.hypot(dx, dy)
+    return dist if math.isfinite(dist) else None
+
+
 def calculate_motion_score(
     current_keypoints: Sequence[NormalizedKeypoint],
     previous_keypoints: Sequence[NormalizedKeypoint],
@@ -273,41 +306,55 @@ def calculate_motion_score(
     baseline_scale_px: float,
     min_visibility: float = 0.60,
     max_gap_seconds: float = 0.60,
+    min_valid_pairs: int = 4,
 ) -> float | None:
     """Tinh diem chuyen dong giua hai frame lien tiep.
 
     motionScore = median_displacement / (scale_prev * dt)
     - scale_prev la chieu cao bbox median duoc dong bang luc bat dau candidate.
     - dt_seconds phai hop le (0 < dt <= max_gap_seconds).
-    - Bat buoc ca hai frame deu co du vai va hong dat visibility.
+    - Ca hai frame thoa `has_valid_torso_visibility`, co it nhat 1 khop than tren
+      (11/12/23/24) visible o ca 2 frame, va toi thieu `min_valid_pairs` cap landmark.
     """
-    if dt_seconds <= 0 or dt_seconds > max_gap_seconds or baseline_scale_px <= 0:
+    if (
+        not all(math.isfinite(v) for v in (dt_seconds, baseline_scale_px, max_gap_seconds))
+        or dt_seconds <= 0
+        or dt_seconds > max_gap_seconds
+        or baseline_scale_px <= 0
+        or image_width <= 0
+        or image_height <= 0
+        or min_valid_pairs <= 0
+    ):
         return None
 
     if len(current_keypoints) < 33 or len(previous_keypoints) < 33:
         return None
 
-    # Bat buoc vai va hong dat chat luong
-    vital_joints = (LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP)
-    for idx in vital_joints:
-        if (
-            current_keypoints[idx].visibility < min_visibility
-            or previous_keypoints[idx].visibility < min_visibility
-        ):
-            return None
+    if not (
+        has_valid_torso_visibility(current_keypoints, min_visibility)
+        and has_valid_torso_visibility(previous_keypoints, min_visibility)
+    ):
+        return None
 
+    vital_torso = (LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP)
+    shared_vital_count = 0
     displacements: list[float] = []
     for idx in KEY_LANDMARK_PAIRS:
-        kp_cur = current_keypoints[idx]
-        kp_prev = previous_keypoints[idx]
-        if kp_cur.visibility >= min_visibility and kp_prev.visibility >= min_visibility:
-            dx = (kp_cur.x - kp_prev.x) * image_width
-            dy = (kp_cur.y - kp_prev.y) * image_height
-            dist = math.sqrt(dx * dx + dy * dy)
-            displacements.append(dist)
+        dist = _pairwise_displacement(
+            current_keypoints[idx],
+            previous_keypoints[idx],
+            image_width,
+            image_height,
+            min_visibility,
+        )
+        if dist is None:
+            continue
+        displacements.append(dist)
+        if idx in vital_torso:
+            shared_vital_count += 1
 
-    # Toi thieu 6 cap landmark hop le
-    if len(displacements) < 6:
+    # Can it nhat 1 khop than tren chung giua 2 frame va du so cap landmark hop le
+    if shared_vital_count < 1 or len(displacements) < min_valid_pairs:
         return None
 
     displacements.sort()
@@ -318,4 +365,4 @@ def calculate_motion_score(
         median_disp = (displacements[mid - 1] + displacements[mid]) / 2.0
 
     motion_score = median_disp / (baseline_scale_px * dt_seconds)
-    return round(motion_score, 4)
+    return round(motion_score, 4) if math.isfinite(motion_score) else None

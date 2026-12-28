@@ -3162,13 +3162,13 @@ export interface components {
       immobileSeconds: number;
       /** @default 3 */
       thresholdSeconds: number;
-      /** @description Torso angle in degrees to horizontal, computed in full-image pixels. Must be strictly below the active threshold (default 30 degrees). */
+      /** @description Effective torso angle in degrees to horizontal, computed as min(2D, 3D) in full-image pixels. Standard horizontal falls use <30 degrees; axial falls toward the camera remain fallen below FALL_RECOVERY_ANGLE_DEG (default 60 degrees), or at >=60 degrees when centerDropRatio >= FALL_CENTER_DROP_RATIO (default 0.20). */
       torsoAngleDeg: number;
       /** @description Full-image person bbox height/width; diagnostic, not an extra gate in v1. */
       aspectRatio: number;
       /** @description 1 minus torso-center y/full-image height; 2D proxy, not meters. Torso center is the mean of shoulder and hip midpoints. */
       centerHeight: number;
-      /** @description Center drop relative to the frozen median center/height of 10 preceding valid pose frames; positive means downward. Candidate gate uses configurable threshold, default >=0.20. */
+      /** @description Center drop relative to the frozen median center/height of preceding valid pose frames; positive means downward. Candidate gate uses configurable FALL_CENTER_DROP_RATIO (default >=0.20), which also confirms unrecovered posture when torsoAngleDeg >= FALL_RECOVERY_ANGLE_DEG (default 60 degrees). */
       centerDropRatio: number;
       /** @description Median displacement of quality-matched full-image landmark pairs divided by frozen bbox height and elapsed frame seconds, in body-heights/second. Strictly below configured motion threshold, default 0.05. */
       motionScore: number;

@@ -152,6 +152,7 @@ describe('IT-FALL-003 M2a REST_AREA, multi-track/multi-session, and fail-safe pa
       M2A_ENABLED: 'true',
       FALL_IMMOBILITY_SECONDS: 3,
       FALL_RECOVERY_ANGLE_DEG: 60,
+      FALL_CENTER_DROP_RATIO: 0.2,
       POSE_MAX_STALE_FRAME_SECONDS: 2,
       AI_SERVICE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       MINIO_ENDPOINT: minioEndpoint,

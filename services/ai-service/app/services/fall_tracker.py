@@ -357,7 +357,10 @@ class FallTracker:
             or geometry.aspect_ratio < self.settings.fall_aspect_ratio_threshold
         )
 
-        axial_hysteresis_angle = max(self.settings.fall_torso_angle_threshold_deg, 45.0)
+        # Align 3D axial candidate hysteresis with fall_recovery_angle_deg (default 60 deg)
+        # while requiring frozen_drop >= fall_center_drop_ratio so lying axial falls at
+        # 45..59 deg do not repeatedly reset immobility, yet lifting up (drop < 0.20) still resets.
+        axial_hysteresis_angle = self.settings.fall_recovery_angle_deg
         is_3d_axial_hysteresis = (
             not is_2d_angle_fall
             and geometry.torso_angle_3d_deg is not None
@@ -589,6 +592,9 @@ class FallTracker:
                 (geometry.center_y_px - self.baseline_center_y_px) / self.baseline_scale_px, 4
             )
 
+        # Contract fall-rule-evidence-v1 (api/openapi-ai-service.yaml:1048):
+        # 1.0 only when CONFIRMED with complete rule evidence, otherwise None.
+        # Evidence completeness score, not a calibrated model probability.
         confidence_val: float | None = 1.0 if self.state == "CONFIRMED" else None
 
         logger.debug(
@@ -636,7 +642,7 @@ class FallTracker:
             "centerDropRatio": drop_val,
             "motionScore": motion_score,
             "immobileSeconds": round(self.immobile_seconds, 6),
-            "thresholdSeconds": int(self.settings.fall_immobility_seconds),
+            "thresholdSeconds": self.settings.fall_immobility_seconds,
             "missingPoseSeconds": round(self.missing_pose_seconds, 2),
             "keypointsDetected": geometry.keypoints_detected if geometry else 0,
             "boundingBox": {"x": 0.0, "y": 0.0, "width": 0.0, "height": 0.0} if geometry else None,
