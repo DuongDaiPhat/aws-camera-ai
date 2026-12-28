@@ -43,6 +43,35 @@ def _safe_round(value: float, digits: int) -> float | None:
     return round(value, digits) if math.isfinite(value) else None
 
 
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid positive integer value: {raw!r} (must be an integer >= 1)"
+        ) from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"value must be >= 1, got {value}")
+    return value
+
+
+def _write_cache_atomically(output_path: Path, payload: dict) -> None:
+    """Write extracted pose cache atomically via temporary file replacement."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    tmp_path = output_path.with_name(f"{output_path.name}.tmp")
+    try:
+        if output_path.suffix == ".gz":
+            with gzip.open(tmp_path, "wt", encoding="utf-8") as gz:
+                gz.write(raw_json)
+        else:
+            tmp_path.write_text(raw_json, encoding="utf-8")
+        tmp_path.replace(output_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def load_le2i_annotations(path: Path) -> dict[int, tuple[int, int, int, int]]:
     """Parse Le2i per-frame xyxy pixel bounding boxes."""
     boxes: dict[int, tuple[int, int, int, int]] = {}
@@ -233,7 +262,7 @@ def extract_clip(
     }
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True, help="Path to dataset directory")
     parser.add_argument(
@@ -241,12 +270,23 @@ def main() -> None:
     )
     parser.add_argument("--model", type=Path, help="Optional path to pose_landmarker_lite.task")
     parser.add_argument("--sample-fps", type=float, default=5.0, help="Sampling rate (default: 5)")
-    parser.add_argument("--limit", type=int, help="Optional limit on number of clips for testing")
+    parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        help="Optional positive integer limit (>= 1) on number of clips for testing",
+    )
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.WARNING)
     clips_meta = discover_clips(args.dataset)
-    if args.limit:
+    if args.limit is not None:
+        if args.limit < 1:
+            raise ValueError(f"limit must be >= 1, got {args.limit}")
         clips_meta = clips_meta[: args.limit]
 
     estimator = PoseEstimator(args.model)
@@ -290,15 +330,7 @@ def main() -> None:
         "clips": cached_clips,
     }
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    tmp_path = args.output.with_name(f"{args.output.name}.tmp")
-    if args.output.suffix == ".gz":
-        with gzip.open(tmp_path, "wt", encoding="utf-8") as gz:
-            gz.write(raw_json)
-    else:
-        tmp_path.write_text(raw_json, encoding="utf-8")
-    tmp_path.replace(args.output)
+    _write_cache_atomically(args.output, payload)
 
     size_mb = args.output.stat().st_size / (1024 * 1024)
     print(

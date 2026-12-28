@@ -32,7 +32,7 @@ Nhánh này giải quyết **2 nhóm vấn đề lớn** của Module Phát hi�
   - Đặt `num_poses=1` cho landmarker mặc định trong [`pose_estimator.py`](../../services/ai-service/app/services/pose_estimator.py) để tránh `AMBIGUOUS_POSE` khi crop ROI dính cạnh người khác, đồng thời bổ sung nhánh _guarded containment_ (`containment >= 0.70`, `IoU >= 0.12`, tâm thân trong bbox) để cứu các frame ngã dọc trực diện ~90° bị che thân dưới.
 - **Script benchmark & test hồi quy:**
   - [`services/ai-service/scripts/extract_pose_cache.py`](../../services/ai-service/scripts/extract_pose_cache.py), [`benchmark_fall_thresholds.py`](../../services/ai-service/scripts/benchmark_fall_thresholds.py), [`evaluate_recovery_multicam.py`](../../services/ai-service/scripts/evaluate_recovery_multicam.py): trích xuất pose cache và kiểm chứng Precision/Recall trên tập dataset.
-  - Bổ sung test ca ngã dọc có `center_y` trôi nhẹ vẫn `CONFIRMED` trong [`test_fall_tracker.py`](../../services/ai-service/tests/test_fall_tracker.py).
+  - Bổ sung test ca ngã dọc có `center_y` trôi nhẹ vẫn `CONFIRMED` trong [`test_fall_tracker.py`](../../services/ai-service/tests/unit/pose_fall/test_fall_tracker.py).
 - **Tài liệu & Hạ tầng local:**
   - Thêm bộ báo cáo kỹ thuật và hướng dẫn triển khai trong `docs/sprint-3/` (`BAO_CAO_AI_TE_NGA_GIUA_KY.md`, `BAO_CAO_TRIEN_KHAI_PRODUCTION_TE_NGA.md`, `CHUNG_MINH_NGUONG_VA_THUAT_TOAN_TE_NGA.md`, `GIAI_THICH_TRUC_QUAN_CONG_THUC_TE_NGA.md`, `KICH_BAN_QUAY_VIDEO_DEMO_TE_NGA.md`).
   - Cập nhật [`.gitignore`](../../.gitignore) bỏ qua `.venv-*`.
@@ -54,18 +54,18 @@ Nhánh này giải quyết **2 nhóm vấn đề lớn** của Module Phát hi�
 
 ### Backend Orchestrator (`apps/orchestrator`)
 
-- [`src/fall-detection/adapter/validate-fall-response.ts`](../../apps/orchestrator/src/fall-detection/adapter/validate-fall-response.ts) & [`pose-inference.adapter.spec.ts`](../../apps/orchestrator/src/fall-detection/adapter/pose-inference.adapter.spec.ts)
+- [`src/fall-detection/adapter/validate-fall-response.ts`](../../apps/orchestrator/src/fall-detection/adapter/validate-fall-response.ts) & [`pose-inference.adapter.spec.ts`](../../apps/orchestrator/test/unit/fall-detection/pose-inference.adapter.spec.ts)
 - [`src/fall-detection/adapter/pose-inference.adapter.ts`](../../apps/orchestrator/src/fall-detection/adapter/pose-inference.adapter.ts)
-- [`src/fall-detection/coordinator/fall-incident.coordinator.ts`](../../apps/orchestrator/src/fall-detection/coordinator/fall-incident.coordinator.ts) & [`fall-incident.coordinator.spec.ts`](../../apps/orchestrator/src/fall-detection/coordinator/fall-incident.coordinator.spec.ts)
-- [`src/fall-detection/consumer/pose-frame.consumer.ts`](../../apps/orchestrator/src/fall-detection/consumer/pose-frame.consumer.ts) & [`pose-frame.consumer.spec.ts`](../../apps/orchestrator/src/fall-detection/consumer/pose-frame.consumer.spec.ts)
-- [`test/qa-fall.spec.ts`](../../apps/orchestrator/test/qa-fall.spec.ts)
+- [`src/fall-detection/coordinator/fall-incident.coordinator.ts`](../../apps/orchestrator/src/fall-detection/coordinator/fall-incident.coordinator.ts) & [`fall-incident.coordinator.spec.ts`](../../apps/orchestrator/test/unit/fall-detection/fall-incident.coordinator.spec.ts)
+- [`src/fall-detection/consumer/pose-frame.consumer.ts`](../../apps/orchestrator/src/fall-detection/consumer/pose-frame.consumer.ts) & [`pose-frame.consumer.spec.ts`](../../apps/orchestrator/test/unit/fall-detection/pose-frame.consumer.spec.ts)
+- [`test/unit/fall-detection/qa-fall.spec.ts`](../../apps/orchestrator/test/unit/fall-detection/qa-fall.spec.ts)
 
 ### AI Service & Frigate Bridge (`services/ai-service`, `infra/frigate`)
 
 - [`services/ai-service/app/config.py`](../../services/ai-service/app/config.py)
-- [`services/ai-service/app/routers/pose.py`](../../services/ai-service/app/routers/pose.py) & [`tests/test_pose_router.py`](../../services/ai-service/tests/test_pose_router.py)
-- [`services/ai-service/app/services/fall_tracker.py`](../../services/ai-service/app/services/fall_tracker.py) & [`tests/test_fall_tracker.py`](../../services/ai-service/tests/test_fall_tracker.py)
-- [`services/ai-service/app/services/pose_estimator.py`](../../services/ai-service/app/services/pose_estimator.py) & [`tests/test_pose_estimator.py`](../../services/ai-service/tests/test_pose_estimator.py)
+- [`services/ai-service/app/routers/pose.py`](../../services/ai-service/app/routers/pose.py) & [`tests/unit/pose_fall/test_pose_router.py`](../../services/ai-service/tests/unit/pose_fall/test_pose_router.py)
+- [`services/ai-service/app/services/fall_tracker.py`](../../services/ai-service/app/services/fall_tracker.py) & [`tests/unit/pose_fall/test_fall_tracker.py`](../../services/ai-service/tests/unit/pose_fall/test_fall_tracker.py)
+- [`services/ai-service/app/services/pose_estimator.py`](../../services/ai-service/app/services/pose_estimator.py) & [`tests/integration/pose_fall/test_pose_estimator.py`](../../services/ai-service/tests/integration/pose_fall/test_pose_estimator.py)
 - [`services/ai-service/scripts/extract_pose_cache.py`](../../services/ai-service/scripts/extract_pose_cache.py), [`benchmark_fall_thresholds.py`](../../services/ai-service/scripts/benchmark_fall_thresholds.py), [`evaluate_recovery_multicam.py`](../../services/ai-service/scripts/evaluate_recovery_multicam.py)
 - [`infra/frigate/frame-metadata/bridge.py`](../../infra/frigate/frame-metadata/bridge.py) & [`test_bridge.py`](../../infra/frigate/frame-metadata/test_bridge.py)
 

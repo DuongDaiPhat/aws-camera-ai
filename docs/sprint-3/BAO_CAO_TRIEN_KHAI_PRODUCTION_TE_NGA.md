@@ -133,7 +133,8 @@ sha256sum services/ai-service/models/pose_landmarker_lite.task
   - _(Pha `CONFIRMED` `3s`, `motion=0.20` chỉ ghi nhận `TP=1/350`, `FP=0` do đặc thù video ngắn không có đoạn nằm bất động đủ `3s`.)_
 - **Tập Le2i (`Dataset_Classified` — 103 video):**
   - Pha `CANDIDATE`: Precision = **91.67%** (95% CI: `85.29% – 97.3%`), Recall = **91.67%** (95% CI: `85.07% – 97.3%`), F1 = **91.67%** (`TP=66, FP=6, FN=6, TN=25`).
-  - Pha `CONFIRMED` (`3s`, `motion=0.20`): Precision = **95.0%** (`TP=19, FP=1`), Recall = **26.39%**, F1 = **41.3%** _(cần kiểm chứng thêm trên video nằm bất động dài `3s–15s` / camera thực tế trước khi bật production)_.
+  - Pha `CONFIRMED` (`3s`, `motion=0.20`): Precision = **95.0%** (`TP=19, FP=1`), Recall = **26.39%**, F1 = **41.3%**.
+- **Trạng thái Pha 2 (`CONFIRMED` `5s`/`15s`):** **`Pending`** — hiện **chưa có đủ dữ liệu video nằm bất động kéo dài (`5s`/`15s`)** nên chưa thể đánh giá Precision/Recall và false-alarm rate cho Pha 2 ở thời điểm hiện tại; sẽ bổ sung đầy đủ số đo sau khi thu thập đủ tập clip nằm bất động dài, trước khi bật `M2A_ENABLED=true` lên production.
 - **Tập Multiple Cameras (`Fall_dataset` — 192 video, kiểm chứng `FALL_RECOVERY_ANGLE_DEG = 60°`):**
   - **40/150** ca vào `CANDIDATE` (**26.67%**) tự hủy về `RECOVERED` với thời gian đứng dậy trung vị **`2.2s`** và góc thân trung bình **`71.17°`** (`1` clip vào `CONFIRMED`).
 
