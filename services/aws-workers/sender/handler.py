@@ -1,6 +1,5 @@
 """Send only notifications authorized by the internal notification API."""
 
-import hashlib
 import html
 import ipaddress
 import json
@@ -279,32 +278,20 @@ def _allowed_evidence_host(hostname):
     return host in s3_exact or host.endswith(s3_suffixes)
 
 
-SUPPRESSION_CACHE = {}
-SUPPRESSION_CACHE_TTL = 300
-SUPPRESSION_CACHE_MAX = 256
-
-
-def _is_ses_suppressed(ses_client, destination):
-    key = hashlib.sha256(destination.strip().lower().encode("utf-8")).hexdigest()
-    now = time.monotonic()
-    cached = SUPPRESSION_CACHE.get(key)
-    if cached is not None:
-        suppressed, expires_at = cached
-        if now < expires_at:
-            return suppressed
-        SUPPRESSION_CACHE.pop(key, None)
+def _ses_suppression_reason(ses_client, destination):
     try:
-        ses_client.get_suppressed_destination(EmailAddress=destination)
-        suppressed = True
+        response = ses_client.get_suppressed_destination(EmailAddress=destination)
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") == "NotFoundException":
-            suppressed = False
-        else:
-            raise
-    if len(SUPPRESSION_CACHE) >= SUPPRESSION_CACHE_MAX:
-        SUPPRESSION_CACHE.clear()
-    SUPPRESSION_CACHE[key] = (suppressed, now + SUPPRESSION_CACHE_TTL)
-    return suppressed
+            return None
+        raise
+    if isinstance(response, dict):
+        suppressed = response.get("SuppressedDestination")
+        if isinstance(suppressed, dict):
+            reason = suppressed.get("Reason")
+            if isinstance(reason, str) and reason.strip():
+                return reason.strip().upper()
+    return "SUPPRESSED"
 
 
 def _fetch_evidence_image(url, env):
@@ -688,10 +675,18 @@ def deliver(claim, job, context):
                     )
                     raise BlockedProviderError
                 provider = client("sesv2")
-                if _is_ses_suppressed(provider, delivery["destination"]):
+                suppression_reason = _ses_suppression_reason(provider, delivery["destination"])
+                if suppression_reason == "COMPLAINT":
                     LOGGER.warning(
-                        "SES skipped; falling back to SNS notificationId=%s reason=SUPPRESSED",
+                        "SES suppressed due to COMPLAINT; blocking delivery notificationId=%s reason=COMPLAINT",
                         job["notificationId"],
+                    )
+                    return "FAILED", False, None, "BLOCKED_PROVIDER"
+                if suppression_reason is not None:
+                    LOGGER.warning(
+                        "SES skipped; falling back to SNS notificationId=%s reason=%s",
+                        job["notificationId"],
+                        suppression_reason,
                     )
                     raise BlockedProviderError
                 allow_image = inline_image_enabled and has_budget(

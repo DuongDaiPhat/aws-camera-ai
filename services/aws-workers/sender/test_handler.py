@@ -30,8 +30,6 @@ SOURCE_PHONE = "+12025550102"
 
 class SenderTests(unittest.TestCase):
     def setUp(self):
-        handler.SUPPRESSION_CACHE.clear()
-        self.addCleanup(handler.SUPPRESSION_CACHE.clear)
         self.job = copy.deepcopy(JOB)
         self.delivery = {
             "channel": "SNS_EMAIL",
@@ -936,6 +934,47 @@ class SenderTests(unittest.TestCase):
         self.sesv2.send_email.assert_not_called()
         self.sns.publish.assert_called_once()
 
+    def test_ses_complaint_suppression_blocks_both_ses_and_sns(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        self.sesv2.get_suppressed_destination.side_effect = None
+        self.sesv2.get_suppressed_destination.return_value = {
+            "SuppressedDestination": {"EmailAddress": "caregiver@example.test", "Reason": "COMPLAINT"}
+        }
+        with (
+            patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}),
+            self.assertLogs(handler.LOGGER, level="WARNING") as logs,
+        ):
+            status, called, provider_id, reason = handler.deliver(
+                self.claim, self.job["payload"], None
+            )
+        self.assertEqual(
+            (status, called, provider_id, reason),
+            ("FAILED", False, None, "BLOCKED_PROVIDER"),
+        )
+        self.sesv2.send_email.assert_not_called()
+        self.sns.publish.assert_not_called()
+        self.assertIn("reason=COMPLAINT", logs.output[0])
+
+    def test_ses_suppression_status_change_between_alerts_is_not_cached(self):
+        personal = self.personal_email()
+        self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
+        self.sesv2.get_suppressed_destination.side_effect = [
+            ClientError(
+                {"Error": {"Code": "NotFoundException", "Message": "not suppressed"}},
+                "GetSuppressedDestination",
+            ),
+            {"SuppressedDestination": {"EmailAddress": "caregiver@example.test", "Reason": "BOUNCE"}},
+        ]
+        with patch.dict(os.environ, {"SES_FROM_EMAIL": "Argus AI <alerts@example.test>"}):
+            first = handler.deliver(self.claim, self.job["payload"], None)
+            second = handler.deliver(self.claim, self.job["payload"], None)
+        self.assertEqual(first, ("PROVIDER_ACCEPTED", True, "ses-99", None))
+        self.assertEqual(second, ("PROVIDER_ACCEPTED", True, "provider-42", None))
+        self.assertEqual(self.sesv2.get_suppressed_destination.call_count, 2)
+        self.assertEqual(self.sesv2.send_email.call_count, 1)
+        self.assertEqual(self.sns.publish.call_count, 1)
+
     def test_ses_suppression_check_tight_budget_or_error_falls_back_to_sns(self):
         personal = self.personal_email()
         self.sns.list_subscriptions_by_topic.return_value = {"Subscriptions": [personal]}
@@ -1235,19 +1274,10 @@ class TransportTests(unittest.TestCase):
         self.assertEqual((status2, called2, reason2, err2), ("FAILED", False, "BLOCKED_PROVIDER", "EndpointConnectionError"))
         self.assertIn("service=sns", logs.output[0])
 
-    def test_suppression_cache_hits_and_evicts_when_full(self):
-        self.addCleanup(handler.SUPPRESSION_CACHE.clear)
-        handler.SUPPRESSION_CACHE.clear()
+    def test_ses_suppression_reason_defaults_to_suppressed_when_reason_missing(self):
         ses = MagicMock()
         ses.get_suppressed_destination.return_value = {}
-        self.assertTrue(handler._is_ses_suppressed(ses, "User@Example.com"))
-        self.assertTrue(handler._is_ses_suppressed(ses, "user@example.com"))
-        self.assertEqual(ses.get_suppressed_destination.call_count, 1)
-
-        with patch.object(handler, "SUPPRESSION_CACHE_MAX", 1):
-            ses.get_suppressed_destination.reset_mock()
-            self.assertTrue(handler._is_ses_suppressed(ses, "other@example.com"))
-            self.assertEqual(len(handler.SUPPRESSION_CACHE), 1)
+        self.assertEqual(handler._ses_suppression_reason(ses, "user@example.com"), "SUPPRESSED")
 
     def test_fetch_evidence_image_rejects_non_identity_content_encoding(self):
         resp = MagicMock()
