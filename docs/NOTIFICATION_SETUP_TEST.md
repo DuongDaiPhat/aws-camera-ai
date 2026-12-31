@@ -50,7 +50,7 @@ batch size 1, batching window 0, `ReportBatchItemFailures`. Khi bật gửi emai
 **270 giây** (`6 × 45s`), cấp thêm `ses:SendEmail`, `ses:SendRawEmail` và `ses:GetSuppressedDestination` (`Resource: "*"` bắt buộc cho API suppression cấp account), và dùng **domain đã xác minh
 DKIM/DMARC** (không dùng địa chỉ `@gmail.com` vì lệch DMARC dễ vào spam). Mặc định
 `SES_INLINE_IMAGE_ENABLED=false` (chỉ đặt link ảnh S3 tự hết hạn trong thẻ HTML để tuân thủ chính sách
-tự xóa media 7 ngày; chỉ bật `true` khi nhóm đồng ý nhúng ảnh trực tiếp). Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
+tự xóa media 7 ngày; chỉ bật `true` khi nhóm đồng ý nhúng ảnh trực tiếp). Trong thời gian chờ AWS duyệt SES Production Access, có thể để trống `SES_FROM_EMAIL` và cấu hình tùy chọn SMTP qua TLS (`SMTP_HOST`, `SMTP_PORT` là `465` hoặc `587`, `SMTP_USERNAME`, `SMTP_PASSWORD` lưu trong secret ngoài Git, và `SMTP_FROM_EMAIL` tùy chọn) — giữ nguyên yêu cầu timeout **45 giây**, memory **>= 256 MB**, visibility **270 giây**, xác minh `sole_confirmed_email` và cơ chế fallback SNS. Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
 
 Role Lambda cần ReceiveMessage/DeleteMessage/GetQueueAttributes trên đúng Jobs,
 SendMessage trên đúng Results, Publish trên đúng SNS topic và Logs đúng function.

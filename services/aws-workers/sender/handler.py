@@ -6,7 +6,9 @@ import json
 import logging
 import os
 import re
+import smtplib
 import socket
+import ssl
 import threading
 import time
 from datetime import UTC, datetime
@@ -14,7 +16,7 @@ from email import policy as email_policy
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr, parseaddr
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -195,6 +197,58 @@ def _parse_ses_sender(raw_value):
     return addr, header_from
 
 
+SMTP_ALLOWED_PORTS = {465, 587}
+SMTP_HOST_RE = re.compile(r"^[A-Za-z0-9.-]+$")
+
+
+def _has_ctrl(value):
+    return any(ord(char) < 32 or ord(char) == 127 for char in value)
+
+
+def _parse_smtp_config():
+    raw_host = os.environ.get("SMTP_HOST", "").strip()
+    raw_port = os.environ.get("SMTP_PORT", "").strip()
+    username = os.environ.get("SMTP_USERNAME", "").strip()
+    password = os.environ.get("SMTP_PASSWORD", "")
+    raw_from = os.environ.get("SMTP_FROM_EMAIL", "").strip()
+    if not any((raw_host, raw_port, username, password, raw_from)):
+        return None, False
+    if (
+        not raw_host
+        or not username
+        or not password
+        or len(raw_host) > 253
+        or raw_host.startswith(".")
+        or raw_host.endswith(".")
+        or ".." in raw_host
+        or not SMTP_HOST_RE.fullmatch(raw_host)
+        or _has_ctrl(username)
+        or _has_ctrl(password)
+    ):
+        return None, True
+    port_text = raw_port or "465"
+    try:
+        port = int(port_text)
+    except ValueError:
+        return None, True
+    if port not in SMTP_ALLOWED_PORTS:
+        return None, True
+    parsed_from = _parse_ses_sender(raw_from or username)
+    if parsed_from is None:
+        return None, True
+    return (
+        {
+            "host": raw_host,
+            "port": port,
+            "username": username,
+            "password": password,
+            "from_addr": parsed_from[0],
+            "header_from": parsed_from[1],
+        },
+        True,
+    )
+
+
 def _safe_http_url(url, env):
     if not url:
         return None
@@ -366,7 +420,9 @@ def _priority_badge(priority_text):
     return "#087ea4", "#ecfeff", "#a5f3fc", "THÔNG BÁO"
 
 
-def _build_ses_raw_email(header_from, destination, subject, message, env, *, allow_image=True):
+def _build_ses_raw_email(
+    header_from, destination, subject, message, env, *, allow_image=True, message_id=None
+):
     title, fields, evidence_url, app_url = _parse_incident_message(message, subject, env)
     badge_bg, banner_bg, banner_border, badge_label = _priority_badge(fields.get("Mức độ", ""))
     image_data = _fetch_evidence_image(evidence_url, env) if allow_image else None
@@ -508,24 +564,97 @@ def _build_ses_raw_email(header_from, destination, subject, message, env, *, all
 
     resolved_subject = subject or f"[ArgusAI][{env.upper()}] {title}"
     if image_data is None:
-        alt["Subject"] = resolved_subject
-        alt["From"] = header_from
-        alt["To"] = destination
-        return alt.as_bytes()
+        root = alt
+    else:
+        root = MIMEMultipart("related", policy=email_policy.SMTP)
+        root.attach(alt)
+        raw_img, subtype = image_data
+        img = MIMEImage(raw_img, _subtype=subtype)
+        img.add_header("Content-ID", "<incident-snapshot>")
+        img.add_header("Content-Disposition", "inline", filename=f"incident-snapshot.{subtype}")
+        root.attach(img)
 
-    msg = MIMEMultipart("related", policy=email_policy.SMTP)
-    msg["Subject"] = resolved_subject
-    msg["From"] = header_from
-    msg["To"] = destination
-    msg.attach(alt)
+    root["Subject"] = resolved_subject
+    root["From"] = header_from
+    root["To"] = destination
+    if message_id is not None:
+        root["Message-ID"] = message_id
+        root["Date"] = formatdate(localtime=False)
 
-    raw_img, subtype = image_data
-    img = MIMEImage(raw_img, _subtype=subtype)
-    img.add_header("Content-ID", "<incident-snapshot>")
-    img.add_header("Content-Disposition", "inline", filename=f"incident-snapshot.{subtype}")
-    msg.attach(img)
+    return root.as_bytes()
 
-    return msg.as_bytes()
+
+def _smtp_set_timeout(conn, deadline):
+    rem = deadline - time.monotonic()
+    if rem <= 0.05:
+        raise TimeoutError("SMTP deadline exceeded")
+    if conn is not None and conn.sock is not None:
+        conn.sock.settimeout(rem)
+    return rem
+
+
+def _send_smtp_email(smtp_config, to_addr, raw_bytes, message_id, env):
+    host = smtp_config["host"]
+    port = smtp_config["port"]
+    deadline = time.monotonic() + SDK_BUDGET
+    if env != "dev" and not _is_global_host(host):
+        return "FAILED", False, None, "BLOCKED_PROVIDER", "SMTP_BLOCKED_HOST"
+
+    ssl_context = ssl.create_default_context()
+    conn = None
+    try:
+        # Phase 1: pre-DATA (any error here guarantees the email was not sent).
+        connect_timeout = min(SDK_CONNECT_TIMEOUT, _smtp_set_timeout(None, deadline))
+        if port == 465:
+            conn = smtplib.SMTP_SSL(host, port, timeout=connect_timeout, context=ssl_context)
+        else:
+            conn = smtplib.SMTP(host, port, timeout=connect_timeout)
+            _smtp_set_timeout(conn, deadline)
+            conn.ehlo()
+            _smtp_set_timeout(conn, deadline)
+            conn.starttls(context=ssl_context)
+        _smtp_set_timeout(conn, deadline)
+        conn.ehlo()
+        _smtp_set_timeout(conn, deadline)
+        conn.login(smtp_config["username"], smtp_config["password"])
+        _smtp_set_timeout(conn, deadline)
+        code, _ = conn.mail(smtp_config["from_addr"])
+        if code != 250:
+            conn.close()
+            return "FAILED", False, None, "BLOCKED_PROVIDER", f"SMTP_MAIL_{code}"
+        _smtp_set_timeout(conn, deadline)
+        code, _ = conn.rcpt(to_addr)
+        if code not in (250, 251):
+            conn.close()
+            return "FAILED", False, None, "BLOCKED_PROVIDER", f"SMTP_RCPT_{code}"
+        _smtp_set_timeout(conn, deadline)
+    except (OSError, smtplib.SMTPException, ValueError) as error:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001, S110
+                pass
+        return "FAILED", False, None, "BLOCKED_PROVIDER", type(error).__name__
+
+    # Phase 2: DATA (explicit SMTP rejection -> FAILED; drop/timeout -> UNCERTAIN).
+    try:
+        code, _ = conn.data(raw_bytes)
+        if code == 250:
+            try:
+                conn.quit()
+            except Exception:  # noqa: BLE001, S110 -- Message already accepted by server.
+                pass
+            return "PROVIDER_ACCEPTED", True, message_id, None, None
+        return "FAILED", True, None, "BLOCKED_PROVIDER", f"SMTP_DATA_{code}"
+    except smtplib.SMTPDataError as error:
+        return "FAILED", True, None, "BLOCKED_PROVIDER", f"SMTP_DATA_{error.smtp_code}"
+    except Exception:  # noqa: BLE001, S110 -- Fence ambiguous sends after DATA started.
+        return "UNCERTAIN", True, None, "PROVIDER_CALL_UNCERTAIN", "UNCERTAIN"
+    finally:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001, S110
+            pass
 
 
 def provider_request(delivery, notice_id):
@@ -571,6 +700,15 @@ def provider_request(delivery, notice_id):
                 },
                 "MessageId",
             )
+        smtp_config, smtp_configured = _parse_smtp_config()
+        if smtp_configured and smtp_config is None:
+            LOGGER.warning("SMTP config invalid; using SNS notificationId=%s", notice_id)
+        if (
+            smtp_config is not None
+            and personal_email_topic(topic)
+            and _valid_email_addr(destination)
+        ):
+            return ("smtp", "send_email", {"to_addr": destination}, "MessageId")
         fields = {"TopicArn": topic, "Message": message}
         if subject is not None:
             fields["Subject"] = subject
@@ -712,9 +850,52 @@ def deliver(claim, job, context):
                 operation = "publish"
                 fields = sns_fallback_fields
                 provider = sns_client
+        elif service == "smtp":
+            smtp_config, _ = _parse_smtp_config()
+            inline_image_enabled = (
+                os.environ.get("SES_INLINE_IMAGE_ENABLED", "false").strip().lower() == "true"
+            )
+            try:
+                if not has_budget(context, DELIVERY_BUDGET + 2 * SDK_BUDGET + 1):
+                    LOGGER.warning(
+                        "SMTP skipped; falling back to SNS notificationId=%s reason=INSUFFICIENT_BUDGET",
+                        job["notificationId"],
+                    )
+                    raise BlockedProviderError
+                allow_image = inline_image_enabled and has_budget(
+                    context, DELIVERY_BUDGET + 2 * SDK_BUDGET + IMAGE_FETCH_TIMEOUT + 2
+                )
+                message_id = make_msgid(domain=smtp_config["from_addr"].split("@", 1)[1])
+                raw_bytes = _build_ses_raw_email(
+                    smtp_config["header_from"],
+                    delivery["destination"],
+                    delivery.get("subject"),
+                    delivery["message"],
+                    os.environ["APP_ENV"],
+                    allow_image=allow_image,
+                    message_id=message_id,
+                )
+                fields = {
+                    "smtp_config": smtp_config,
+                    "to_addr": delivery["destination"],
+                    "raw_bytes": raw_bytes,
+                    "message_id": message_id,
+                    "env": os.environ["APP_ENV"],
+                }
+            except Exception as exc:  # noqa: BLE001 -- Fall back cleanly to confirmed SNS topic
+                if not isinstance(exc, BlockedProviderError):
+                    LOGGER.warning(
+                        "SMTP preparation failed; falling back to SNS notificationId=%s errorCode=%s",
+                        job["notificationId"],
+                        _error_code(exc),
+                    )
+                service = "sns"
+                operation = "publish"
+                fields = sns_fallback_fields
+                provider = sns_client
         else:
             provider = sns_client if service == "sns" and sns_client is not None else client(service)
-        send = getattr(provider, operation)
+        send = None if service == "smtp" else getattr(provider, operation)
     except (BlockedProviderError, BotoCoreError, ClientError, KeyError):
         return "FAILED", False, None, "BLOCKED_PROVIDER"
     # Client creation can take time, so check the lease again immediately before sending.
@@ -724,12 +905,28 @@ def deliver(claim, job, context):
     if not has_budget(context, DELIVERY_BUDGET):
         return "FAILED", False, None, "LAMBDA_TIME_BUDGET"
 
-    outcome_status, outcome_called, outcome_id, outcome_reason, error_code = (
-        _invoke_with_connect_retry(
-            send, fields, id_key, service, job["notificationId"], context, lease
+    if service == "smtp":
+        outcome_status, outcome_called, outcome_id, outcome_reason, error_code = (
+            _send_smtp_email(
+                fields["smtp_config"],
+                fields["to_addr"],
+                fields["raw_bytes"],
+                fields["message_id"],
+                fields["env"],
+            )
         )
-    )
-    if service == "sesv2" and outcome_status == "FAILED" and outcome_reason == "BLOCKED_PROVIDER":
+    else:
+        outcome_status, outcome_called, outcome_id, outcome_reason, error_code = (
+            _invoke_with_connect_retry(
+                send, fields, id_key, service, job["notificationId"], context, lease
+            )
+        )
+    if (
+        service in ("sesv2", "smtp")
+        and outcome_status == "FAILED"
+        and outcome_reason == "BLOCKED_PROVIDER"
+    ):
+        provider_label = "SES" if service == "sesv2" else "SMTP"
         if (
             sns_client is not None
             and sns_fallback_fields is not None
@@ -737,7 +934,8 @@ def deliver(claim, job, context):
             and has_budget(context, DELIVERY_BUDGET)
         ):
             LOGGER.warning(
-                "SES send failed; falling back to SNS notificationId=%s errorCode=%s",
+                "%s send failed; falling back to SNS notificationId=%s errorCode=%s",
+                provider_label,
                 job["notificationId"],
                 error_code,
             )
@@ -752,7 +950,8 @@ def deliver(claim, job, context):
             )
             return fb_status, (outcome_called or fb_called), fb_id, fb_reason
         LOGGER.warning(
-            "SES send failed without SNS fallback notificationId=%s errorCode=%s",
+            "%s send failed without SNS fallback notificationId=%s errorCode=%s",
+            provider_label,
             job["notificationId"],
             error_code,
         )
