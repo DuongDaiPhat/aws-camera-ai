@@ -44,9 +44,13 @@ aws @awsArgs sts get-caller-identity
 ```
 
 Dùng lại tài nguyên đã có; chỉ tạo phần thiếu sau khi đối chiếu môi trường. Cần Jobs,
-Results và DLQ cho từng queue; DLQ redrive phù hợp, Lambda/SQS cùng Region. Với timeout
-Lambda 30 giây, Jobs visibility tối thiểu theo khuyến nghị là 180 giây cộng batching window;
-batch size 1, batching window 0, `ReportBatchItemFailures`. Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
+Results và DLQ cho từng queue; DLQ redrive phù hợp, Lambda/SQS cùng Region. Với timeout Lambda 30 giây, Jobs visibility tối thiểu theo khuyến nghị là 180 giây cộng batching window;
+batch size 1, batching window 0, `ReportBatchItemFailures`. Khi bật gửi email HTML qua Amazon SES
+(`SES_FROM_EMAIL`), nâng timeout Lambda lên **45 giây**, memory **>= 256 MB**, Jobs visibility lên
+**270 giây** (`6 × 45s`), cấp thêm `ses:SendEmail`, `ses:SendRawEmail` và `ses:GetSuppressedDestination` (`Resource: "*"` bắt buộc cho API suppression cấp account), và dùng **domain đã xác minh
+DKIM/DMARC** (không dùng địa chỉ `@gmail.com` vì lệch DMARC dễ vào spam). Mặc định
+`SES_INLINE_IMAGE_ENABLED=false` (chỉ đặt link ảnh S3 tự hết hạn trong thẻ HTML để tuân thủ chính sách
+tự xóa media 7 ngày; chỉ bật `true` khi nhóm đồng ý nhúng ảnh trực tiếp). Trong thời gian chờ AWS duyệt SES Production Access, có thể để trống `SES_FROM_EMAIL` và cấu hình tùy chọn SMTP qua TLS (`SMTP_HOST`, `SMTP_PORT` là `465` hoặc `587`, `SMTP_USERNAME`, `SMTP_PASSWORD` lưu trong secret ngoài Git, và `SMTP_FROM_EMAIL` tùy chọn) — giữ nguyên yêu cầu timeout **45 giây**, memory **>= 256 MB**, visibility **270 giây**, xác minh `sole_confirmed_email` và cơ chế fallback SNS. Xem [AWS SQS/Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
 
 Role Lambda cần ReceiveMessage/DeleteMessage/GetQueueAttributes trên đúng Jobs,
 SendMessage trên đúng Results, Publish trên đúng SNS topic và Logs đúng function.
@@ -102,7 +106,7 @@ WEB_ORIGIN=http://localhost:3000
 SENDER_NOTIFICATION_CAP=5
 SENDER_COOLDOWN_SECONDS=60
 SENDER_LEASE_SECONDS=120
-SENDER_INTENT_TTL_SECONDS=300
+SENDER_INTENT_TTL_SECONDS=600
 SNS_SMS_ENABLED=false
 ```
 
@@ -269,7 +273,7 @@ py -3.12 services/aws-workers/build.py --worker sender
 Get-FileHash services/aws-workers/.build/sender.zip -Algorithm SHA256
 ```
 
-ZIP cần handler ở root; cấu hình Lambda Python 3.12, x86_64, timeout 30 giây,
+ZIP cần handler ở root; cấu hình Lambda Python 3.12, x86_64, timeout 30 giây (45 giây và memory >= 256 MB nếu bật SES),
 handler `handler.lambda_handler`. Lambda còn dùng handler khung phải được cập nhật.
 Không commit ZIP/venv/dependencies đã cài lên Git.
 

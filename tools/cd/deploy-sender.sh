@@ -29,10 +29,16 @@ printf '%s  sender.zip\n' "$expected_sha" | sha256sum -c -
 expected_b64=$(openssl dgst -sha256 -binary sender.zip | base64 -w0)
 unzip -Z1 sender.zip | awk '$0 == "handler.py" { found = 1 } END { exit !found }'
 
-read -r runtime architecture handler < <(
+read -r runtime architecture handler timeout memory smtp_host ses_from < <(
   aws lambda get-function-configuration --function-name "$function_name" \
-    --query '[Runtime, Architectures[0], Handler]' --output text
+    --query '[Runtime, Architectures[0], Handler, Timeout, MemorySize, Environment.Variables.SMTP_HOST, Environment.Variables.SES_FROM_EMAIL]' --output text
 )
+if { [ -n "$ses_from" ] && [ "$ses_from" != "None" ]; } || { [ -n "$smtp_host" ] && [ "$smtp_host" != "None" ]; }; then
+  if ! [[ "${timeout:-}" =~ ^[0-9]+$ && "${memory:-}" =~ ^[0-9]+$ ]] || [ "$timeout" -lt 45 ] || [ "$memory" -lt 256 ]; then
+    echo "Error: $function_name has SES_FROM_EMAIL or SMTP_HOST set, requiring Timeout >= 45 (got ${timeout:-0}) and MemorySize >= 256 (got ${memory:-0})." >&2
+    exit 1
+  fi
+fi
 if [[ "$runtime" != python3.12 || "$architecture" != x86_64 ]]; then
   echo "Sender Lambda must use Python 3.12 on x86_64." >&2
   exit 1

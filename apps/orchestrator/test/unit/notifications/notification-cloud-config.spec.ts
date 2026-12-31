@@ -9,6 +9,7 @@ describe('notification cloud configuration', () => {
       cap: 5,
       cooldown: 60,
       lease: 120,
+      intentTtl: 600,
     });
     expect(
       readNotificationConfig(new ConfigService({ NOTIFICATION_DRIVER: '', SENDER_DRY_RUN: ' ' })),
